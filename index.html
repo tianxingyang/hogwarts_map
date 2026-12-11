@@ -3,78 +3,50 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>霍格沃茨魔法学校 · 空间考据与建筑图谱</title>
+  <title>霍格沃茨全境立体图卷 · 空间考据与建筑图谱</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <div id="app-shell">
-    <!-- Top Header -->
+    <!-- Single-Tier Top Header -->
     <header id="app-header">
       <div class="header-brand">
         <div class="crest-seal" aria-hidden="true">
           <img class="crest-seal-img" src="assets/crest-seal.png" alt="">
         </div>
-        <div class="brand-text">
-          <h1 id="app-title">霍格沃茨魔法学校 · 空间考据与建筑图谱</h1>
-          <p id="app-subtitle" class="subtitle"></p>
-        </div>
+        <h1 id="app-title">霍格沃茨全境立体图卷</h1>
       </div>
 
       <div class="header-controls">
-        <span class="floor-rule-pill" title="英国建筑 Ground Floor 对应中文一楼，依次类推至 Seventh Floor = 八楼">
-          一楼=Ground Floor · 八楼=7th Floor
-        </span>
-
         <div class="search-box">
           <input
             id="search-input"
             type="search"
-            placeholder="搜索地点、楼层、塔楼或密道…"
+            placeholder="搜索地点、楼层或密道…"
             autocomplete="off"
             aria-label="搜索霍格沃茨地点或路线"
           >
           <div id="search-results" class="search-dropdown hidden" role="listbox"></div>
         </div>
 
+        <button id="btn-legend" class="header-btn" type="button" aria-expanded="false">方位与图例</button>
         <button id="btn-bvf" class="header-btn" type="button">书影对照</button>
-        <button id="btn-legend" class="header-btn" type="button" aria-expanded="false">图例</button>
         <button id="btn-tour" class="header-btn accent-btn" type="button" aria-pressed="false">导览模式</button>
       </div>
     </header>
 
-    <!-- Primary View Tabs & Filter Chips -->
-    <nav id="toolbar" aria-label="视图切换与筛选">
-      <div class="view-tabs" role="tablist">
-        <button class="view-tab active" type="button" role="tab" data-view="grounds" aria-selected="true">
-          校园与周边全景图
-        </button>
-        <button class="view-tab" type="button" role="tab" data-view="castle" aria-selected="false">
-          城堡楼层与塔楼纵览
-        </button>
-        <button class="view-tab" type="button" role="tab" data-view="routes" aria-selected="false">
-          路线与密道图谱
-        </button>
-      </div>
-
-      <div class="filter-strip" id="filter-strip">
-        <!-- Populated by app.js from CATEGORIES + Book-vs-Film toggle -->
-      </div>
-    </nav>
-
-    <!-- Main Split Workspace -->
+    <!-- Main Workspace -->
     <main id="workspace">
-      <!-- Left/Center Interactive Map Stage -->
+      <!-- Interactive Map Stage -->
       <section id="map-stage" aria-label="交互式地图画布">
-        <!-- Contextual Sub-controls Bar -->
-        <div id="stage-subbar">
-          <!-- Populated dynamically per active view -->
-        </div>
+        <!-- Contextual Region Sub-bar (hidden on overview) -->
+        <div id="stage-subbar" class="hidden"></div>
 
-        <!-- Grounds Orientation Note Banner (visible in grounds view) -->
-        <div id="orientation-strip" class="orientation-strip hidden"></div>
+        <!-- Sibling Category & Book-vs-Film Filter Strip (outside stage-subbar) -->
+        <div id="filter-strip" class="filter-strip hidden" aria-label="类别与书影筛选"></div>
 
-        <!-- SVG Canvas Container + Pan/Zoom Controls -->
+        <!-- SVG Canvas Viewport + Pan/Zoom Controls -->
         <div id="svg-viewport">
           <img class="scroll-corner scroll-corner-tr" src="assets/scroll-corner.png" alt="" aria-hidden="true">
           <img class="scroll-corner scroll-corner-bl" src="assets/scroll-corner.png" alt="" aria-hidden="true">
@@ -86,11 +58,11 @@
             <button type="button" class="empty-clear-btn" data-clear-filters>清除筛选</button>
           </div>
 
-          <!-- Legend Popover -->
-          <aside id="legend-panel" class="legend-panel hidden" aria-label="图例说明">
+          <!-- Legend & Orientation Chronicle Popover -->
+          <aside id="legend-panel" class="legend-panel hidden" aria-label="方位考据与图例说明">
             <div class="legend-head">
-              <strong>图谱图例与考据说明</strong>
-              <button id="btn-close-legend" class="icon-close" type="button" aria-label="关闭图例">×</button>
+              <strong>方位考据与图谱图例</strong>
+              <button id="btn-close-legend" class="icon-close" type="button" aria-label="关闭方位与图例">×</button>
             </div>
             <div id="legend-body" class="legend-body"></div>
           </aside>
@@ -104,7 +76,10 @@
           </div>
         </div>
 
-        <!-- Guided Tour Bar -->
+        <!-- Overview Visual-Novel Chronicle Bar (in-flow below #svg-viewport, mutually exclusive with #tour-bar) -->
+        <div id="overview-chronicle-bar" class="overview-chronicle-bar" aria-live="polite"></div>
+
+        <!-- Guided Tour Bar (in-flow below #svg-viewport, mutually exclusive with #overview-chronicle-bar) -->
         <div id="tour-bar" class="tour-bar hidden" aria-live="polite">
           <div class="tour-info">
             <span id="tour-step-badge" class="tour-step-badge">1 / 9</span>
@@ -121,12 +96,10 @@
         </div>
       </section>
 
-      <!-- Right Detail Inspector -->
-      <aside id="inspector" aria-label="地点与路线考据详情">
+      <!-- Contextual Visual-Novel Detail Inspector -->
+      <aside id="inspector" class="hidden" data-open="false" aria-hidden="true" aria-label="地点与路线考据手记">
         <img class="inspector-watermark" src="assets/castle-watermark.png" alt="" aria-hidden="true">
-        <div id="inspector-content" class="inspector-content">
-          <!-- Populated dynamically by app.js -->
-        </div>
+        <div id="inspector-content" class="inspector-content"></div>
       </aside>
     </main>
 

@@ -212,7 +212,7 @@ async function setViewport(cdp, width, height) {
     deviceScaleFactor: 1,
     mobile: false,
   });
-  await sleep(150);
+  await sleep(160);
 }
 
 async function capturePng(cdp, filePath) {
@@ -220,11 +220,159 @@ async function capturePng(cdp, filePath) {
   fs.writeFileSync(filePath, Buffer.from(data, 'base64'));
 }
 
+async function sendKey(cdp, key, code, virtualKeyCode) {
+  await cdp.send('Input.dispatchKeyEvent', {
+    type: 'keyDown',
+    key,
+    code,
+    windowsVirtualKeyCode: virtualKeyCode,
+    nativeVirtualKeyCode: virtualKeyCode,
+  });
+  await cdp.send('Input.dispatchKeyEvent', {
+    type: 'keyUp',
+    key,
+    code,
+    windowsVirtualKeyCode: virtualKeyCode,
+    nativeVirtualKeyCode: virtualKeyCode,
+  });
+}
+
+async function waitForSettle(cdp, contextLabel, { expectInspectorOpen = null, timeoutMs = 1500 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  let lastState = null;
+  while (Date.now() < deadline) {
+    lastState = await evalFn(cdp, (wantInsp) => {
+      const ghosts = document.querySelectorAll('.svg-ghost-exit').length;
+      const stage = document.querySelector('#map-stage');
+      const svgs = stage
+        ? Array.from(stage.querySelectorAll('svg:not(.svg-ghost-exit)')).filter((el) => {
+            const cs = getComputedStyle(el);
+            return cs.display !== 'none' && cs.visibility !== 'hidden';
+          })
+        : [];
+      const activeSvg = svgs[svgs.length - 1] || null;
+      const svgOpacity = activeSvg ? parseFloat(getComputedStyle(activeSvg).opacity) : 0;
+      const svgSettled = Boolean(activeSvg && svgOpacity >= 0.99);
+
+      const inspector = document.querySelector('#inspector');
+      const inspCs = inspector ? getComputedStyle(inspector) : null;
+      const inspOpen = Boolean(
+        inspector &&
+          !inspector.classList.contains('hidden') &&
+          inspector.getAttribute('data-open') !== 'false' &&
+          inspCs?.display !== 'none'
+      );
+      const inspOpacity = inspector && inspCs ? parseFloat(inspCs.opacity) : 0;
+
+      let inspOk = true;
+      if (wantInsp === true) {
+        inspOk = inspOpen && inspOpacity >= 0.99;
+      } else if (wantInsp === false) {
+        inspOk = !inspOpen || inspCs?.display === 'none' || inspOpacity <= 0.01;
+      }
+
+      return {
+        ghosts,
+        svgCount: svgs.length,
+        svgOpacity,
+        svgSettled,
+        inspOpen,
+        inspOpacity,
+        inspOk,
+      };
+    }, expectInspectorOpen);
+
+    if (lastState.ghosts === 0 && lastState.svgSettled && lastState.inspOk) {
+      return lastState;
+    }
+    await sleep(45);
+  }
+  throw new Error(`[${contextLabel}] Transition failed to settle within ${timeoutMs}ms: ${JSON.stringify(lastState)}`);
+}
+
+async function triggerAndMeasureTransition(
+  cdp,
+  triggerFn,
+  triggerArgs,
+  targetSelectors,
+  contextLabel,
+  { expectInspectorOpen = null } = {}
+) {
+  const probe = await evalJs(
+    cdp,
+    `(() => {
+      const fn = ${triggerFn.toString()};
+      const args = ${JSON.stringify(triggerArgs)};
+      const selectors = ${JSON.stringify(targetSelectors)};
+      const parseDurationListMs = (str) => {
+        if (!str) return 0;
+        let maxMs = 0;
+        for (const part of String(str).split(',')) {
+          const s = part.trim();
+          if (!s) continue;
+          if (s.endsWith('ms')) {
+            const v = parseFloat(s);
+            if (Number.isFinite(v)) maxMs = Math.max(maxMs, v);
+          } else if (s.endsWith('s')) {
+            const v = parseFloat(s) * 1000;
+            if (Number.isFinite(v)) maxMs = Math.max(maxMs, v);
+          }
+        }
+        return maxMs;
+      };
+
+      const triggered = fn(...args);
+      if (!triggered) return { triggered: false, maxMs: 0, details: [] };
+
+      return new Promise((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            let maxMs = 0;
+            const details = [];
+            for (const sel of selectors) {
+              for (const el of document.querySelectorAll(sel)) {
+                const cs = getComputedStyle(el);
+                const animMs = cs.animationName !== 'none' ? parseDurationListMs(cs.animationDuration) : 0;
+                const transMs = cs.transitionProperty !== 'none' ? parseDurationListMs(cs.transitionDuration) : 0;
+                const elMax = Math.max(animMs, transMs);
+                if (elMax > 0) {
+                  maxMs = Math.max(maxMs, elMax);
+                  details.push({ sel, animMs, transMs, animName: cs.animationName });
+                }
+              }
+            }
+            for (const anim of document.getAnimations({ subtree: true })) {
+              const dur = anim.effect?.getComputedTiming?.().duration;
+              if (typeof dur === 'number' && Number.isFinite(dur) && dur > 0) {
+                maxMs = Math.max(maxMs, dur);
+              }
+            }
+            resolve({ triggered: true, maxMs, details });
+          });
+        });
+      });
+    })()`
+  );
+
+  if (!probe || !probe.triggered) {
+    throw new Error(`[${contextLabel}] Trigger action did not find or activate target element`);
+  }
+  if (!(probe.maxMs > 0)) {
+    throw new Error(`[${contextLabel}] Expected measurable transition/animation duration (> 0ms), got ${JSON.stringify(probe)}`);
+  }
+
+  await sleep(160);
+  await waitForSettle(cdp, contextLabel, { expectInspectorOpen });
+  return probe.maxMs;
+}
+
 async function auditGeometry(cdp, contextLabel, { allowClip = false } = {}) {
   const result = await evalFn(cdp, (label, skipClip) => {
     const docOverflow = document.documentElement.scrollWidth > window.innerWidth + 1;
     const stage = document.querySelector('#map-stage');
     const inspector = document.querySelector('#inspector');
+    const zoomBar = document.querySelector('.zoom-bar');
+    const chronicleBar = document.querySelector('#overview-chronicle-bar');
 
     const errors = [];
     if (docOverflow) {
@@ -242,24 +390,38 @@ async function auditGeometry(cdp, contextLabel, { allowClip = false } = {}) {
     }
 
     const stageRect = stage.getBoundingClientRect();
-    const inspRect = inspector.getBoundingClientRect();
     if (stageRect.width <= 0 || stageRect.height <= 0) {
       errors.push(`[${label}] #map-stage has zero size: ${JSON.stringify(stageRect)}`);
     }
-    if (inspRect.width <= 0 || inspRect.height <= 0) {
-      errors.push(`[${label}] #inspector has zero size: ${JSON.stringify(inspRect)}`);
+
+    const inspCs = getComputedStyle(inspector);
+    const inspectorOpen =
+      !inspector.classList.contains('hidden') &&
+      inspector.getAttribute('data-open') !== 'false' &&
+      inspCs.display !== 'none';
+
+    if (inspectorOpen) {
+      const inspRect = inspector.getBoundingClientRect();
+      if (inspRect.width <= 0 || inspRect.height <= 0) {
+        errors.push(`[${label}] Open #inspector has zero size: ${JSON.stringify(inspRect)}`);
+      }
+      const panelIx = Math.max(0, Math.min(stageRect.right, inspRect.right) - Math.max(stageRect.left, inspRect.left));
+      const panelIy = Math.max(0, Math.min(stageRect.bottom, inspRect.bottom) - Math.max(stageRect.top, inspRect.top));
+      if (panelIx > 1 && panelIy > 1) {
+        errors.push(`[${label}] #map-stage and #inspector overlap by ${panelIx.toFixed(1)}x${panelIy.toFixed(1)}px`);
+      }
+      if (zoomBar && !zoomBar.classList.contains('hidden') && getComputedStyle(zoomBar).display !== 'none') {
+        const zbRect = zoomBar.getBoundingClientRect();
+        const zbIx = Math.max(0, Math.min(zbRect.right, inspRect.right) - Math.max(zbRect.left, inspRect.left));
+        const zbIy = Math.max(0, Math.min(zbRect.bottom, inspRect.bottom) - Math.max(zbRect.top, inspRect.top));
+        if (zbIx > 1 && zbIy > 1) {
+          errors.push(`[${label}] .zoom-bar and #inspector overlap by ${zbIx.toFixed(1)}x${zbIy.toFixed(1)}px`);
+        }
+      }
     }
 
-    const panelIx = Math.max(0, Math.min(stageRect.right, inspRect.right) - Math.max(stageRect.left, inspRect.left));
-    const panelIy = Math.max(0, Math.min(stageRect.bottom, inspRect.bottom) - Math.max(stageRect.top, inspRect.top));
-    if (panelIx > 1 && panelIy > 1) {
-      errors.push(
-        `[${label}] #map-stage and #inspector overlap by ${panelIx.toFixed(1)}x${panelIy.toFixed(1)}px`
-      );
-    }
-
-    // Find active visible SVG inside #map-stage
-    const svgs = Array.from(stage.querySelectorAll('svg')).filter((el) => {
+    // Active visible SVG inside #map-stage
+    const svgs = Array.from(stage.querySelectorAll('svg:not(.svg-ghost-exit)')).filter((el) => {
       const r = el.getBoundingClientRect();
       const cs = getComputedStyle(el);
       return r.width > 20 && r.height > 20 && cs.display !== 'none' && cs.visibility !== 'hidden';
@@ -339,6 +501,43 @@ async function auditGeometry(cdp, contextLabel, { allowClip = false } = {}) {
       }
     }
 
+    // Check #overview-chronicle-bar non-overlap when visible
+    if (
+      chronicleBar &&
+      !chronicleBar.classList.contains('hidden') &&
+      getComputedStyle(chronicleBar).display !== 'none'
+    ) {
+      const cbRect = chronicleBar.getBoundingClientRect();
+      if (cbRect.width <= 0 || cbRect.height <= 0) {
+        errors.push(`[${label}] Visible #overview-chronicle-bar has zero size`);
+      } else {
+        const svgViewport = document.querySelector('#svg-viewport');
+        if (svgViewport) {
+          const vpRect = svgViewport.getBoundingClientRect();
+          const ix = Math.max(0, Math.min(cbRect.right, vpRect.right) - Math.max(cbRect.left, vpRect.left));
+          const iy = Math.max(0, Math.min(cbRect.bottom, vpRect.bottom) - Math.max(cbRect.top, vpRect.top));
+          if (ix > 1 && iy > 1) {
+            errors.push(`[${label}] #overview-chronicle-bar overlaps #svg-viewport by ${ix.toFixed(1)}x${iy.toFixed(1)}px`);
+          }
+        }
+        if (zoomBar && !zoomBar.classList.contains('hidden') && getComputedStyle(zoomBar).display !== 'none') {
+          const zbRect = zoomBar.getBoundingClientRect();
+          const ix = Math.max(0, Math.min(cbRect.right, zbRect.right) - Math.max(cbRect.left, zbRect.left));
+          const iy = Math.max(0, Math.min(cbRect.bottom, zbRect.bottom) - Math.max(cbRect.top, zbRect.top));
+          if (ix > 1 && iy > 1) {
+            errors.push(`[${label}] #overview-chronicle-bar overlaps .zoom-bar by ${ix.toFixed(1)}x${iy.toFixed(1)}px`);
+          }
+        }
+        for (const tb of textBoxes) {
+          const ix = Math.max(0, Math.min(cbRect.right, tb.right) - Math.max(cbRect.left, tb.left));
+          const iy = Math.max(0, Math.min(cbRect.bottom, tb.bottom) - Math.max(cbRect.top, tb.top));
+          if (ix > 1 && iy > 1) {
+            errors.push(`[${label}] #overview-chronicle-bar overlaps SVG text "${tb.text}"`);
+          }
+        }
+      }
+    }
+
     return { errors, textCount: textBoxes.length };
   }, contextLabel, allowClip);
 
@@ -351,20 +550,26 @@ async function auditGeometry(cdp, contextLabel, { allowClip = false } = {}) {
 async function auditImages(cdp, contextLabel) {
   const result = await evalFn(cdp, async (label) => {
     const errors = [];
-    const htmlImgs = Array.from(document.querySelectorAll('img'));
-    if (htmlImgs.length === 0) {
-      errors.push(`[${label}] Expected HTML <img> raster assets, found 0`);
-    }
+    const isElementVisible = (el) => {
+      if (el.closest('.hidden')) return false;
+      let cur = el;
+      while (cur && cur !== document.documentElement) {
+        const cs = getComputedStyle(cur);
+        if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+        cur = cur.parentElement;
+      }
+      return true;
+    };
+
+    const htmlImgs = Array.from(document.querySelectorAll('img')).filter(isElementVisible);
     for (const img of htmlImgs) {
       const src = img.getAttribute('src') || '';
-      const cs = getComputedStyle(img);
-      if (cs.display === 'none' || cs.visibility === 'hidden') continue;
       if (!img.complete || img.naturalWidth <= 0) {
         errors.push(`[${label}] HTML <img> failed to load: src="${src}" complete=${img.complete} naturalWidth=${img.naturalWidth}`);
       }
     }
 
-    const svgImgs = Array.from(document.querySelectorAll('#map-stage svg image'));
+    const svgImgs = Array.from(document.querySelectorAll('#map-stage svg:not(.svg-ghost-exit) image'));
     const hrefs = Array.from(
       new Set(
         svgImgs
@@ -383,6 +588,11 @@ async function auditImages(cdp, contextLabel) {
         errors.push(`[${label}] SVG <image> probe failed: href="${href}" naturalWidth=${probe.w}`);
       }
     }
+
+    if (htmlImgs.length === 0 && hrefs.length === 0) {
+      errors.push(`[${label}] Expected visible HTML <img> or SVG <image> raster assets, found 0`);
+    }
+
     return { errors, htmlCount: htmlImgs.length, svgImageHrefs: hrefs };
   }, contextLabel);
 
@@ -395,7 +605,7 @@ async function auditImages(cdp, contextLabel) {
 async function auditInkGeometry(cdp, contextLabel) {
   const result = await evalFn(cdp, (label) => {
     const errors = [];
-    const svg = document.querySelector('#map-stage svg');
+    const svg = document.querySelector('#map-stage svg:not(.svg-ghost-exit)');
     if (!svg) {
       return { errors: [`[${label}] Missing #map-stage svg`], silhouetteCount: 0, bezierCount: 0 };
     }
@@ -459,30 +669,182 @@ async function dispatchMouseDrag(cdp, x1, y1, x2, y2, steps = 4) {
   });
 }
 
-async function clickView(cdp, viewName) {
-  const clicked = await evalFn(cdp, (v) => {
-    const byAttr = document.querySelector(`[data-view="${v}"]`);
-    if (byAttr) {
-      byAttr.click();
+async function clickOverviewPortal(cdp, regionId, contextLabel) {
+  const durMs = await triggerAndMeasureTransition(
+    cdp,
+    (reg) => {
+      const portal = document.querySelector(`#map-stage svg [data-region="${reg}"]`);
+      if (!portal) return false;
+      portal.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
       return true;
+    },
+    [regionId],
+    ['#svg-pan-layer > svg', '.svg-ghost-exit', '#stage-subbar'],
+    `${contextLabel}/enter-${regionId}`
+  );
+
+  const check = await evalFn(cdp, (reg) => {
+    const retBtn = document.querySelector('[data-action="return-overview"]');
+    const retVisible = Boolean(retBtn && !retBtn.closest('.hidden') && getComputedStyle(retBtn).display !== 'none');
+    const chronicleBar = document.querySelector('#overview-chronicle-bar');
+    const chronicleHidden = !chronicleBar || chronicleBar.classList.contains('hidden') || getComputedStyle(chronicleBar).display === 'none';
+    const activeTab = document.querySelector(`[data-view="${reg}"]`);
+    const tabActive = activeTab ? activeTab.classList.contains('active') || activeTab.getAttribute('aria-pressed') === 'true' : true;
+    return { retVisible, chronicleHidden, tabActive };
+  }, regionId);
+
+  if (!check.retVisible || !check.chronicleHidden) {
+    throw new Error(`[${contextLabel}] Entered "${regionId}" in unexpected shell state: ${JSON.stringify(check)}`);
+  }
+  return durMs;
+}
+
+async function returnToOverview(cdp, contextLabel) {
+  const durMs = await triggerAndMeasureTransition(
+    cdp,
+    () => {
+      const btn = document.querySelector('[data-action="return-overview"]');
+      if (!btn) return false;
+      btn.click();
+      return true;
+    },
+    [],
+    ['#svg-pan-layer > svg', '.svg-ghost-exit', '#overview-chronicle-bar'],
+    `${contextLabel}/return-overview`
+  );
+
+  await assertOverviewLandingState(cdp, `${contextLabel}/after-return-overview`);
+  return durMs;
+}
+
+async function switchRegionView(cdp, viewName, contextLabel) {
+  const already = await evalFn(cdp, (v) => {
+    const inOverview = document.querySelectorAll('#map-stage svg [data-region]').length === 4;
+    if (v === 'overview') return inOverview;
+    if (inOverview) return false;
+    const btn = document.querySelector(`#stage-subbar [data-view="${v}"]`);
+    return Boolean(btn && (btn.classList.contains('active') || btn.getAttribute('aria-pressed') === 'true'));
+  }, viewName);
+  if (already) return;
+
+  const inOverview = await evalJs(cdp, () => document.querySelectorAll('#map-stage svg [data-region]').length === 4);
+  if (inOverview && viewName !== 'overview') {
+    await clickOverviewPortal(cdp, viewName, contextLabel);
+    return;
+  }
+
+  if (viewName === 'overview') {
+    await returnToOverview(cdp, contextLabel);
+    return;
+  }
+
+  await triggerAndMeasureTransition(
+    cdp,
+    (v) => {
+      const btn = document.querySelector(`#stage-subbar [data-view="${v}"], [data-view="${v}"]`);
+      if (!btn) return false;
+      btn.click();
+      return true;
+    },
+    [viewName],
+    ['#svg-pan-layer > svg', '.svg-ghost-exit', '#stage-subbar'],
+    `${contextLabel}/switch-${viewName}`
+  );
+}
+
+async function closeInspectorIfOpen(cdp, contextLabel) {
+  const isOpen = await evalJs(cdp, () => {
+    const inspector = document.querySelector('#inspector');
+    return Boolean(
+      inspector &&
+        !inspector.classList.contains('hidden') &&
+        inspector.getAttribute('data-open') !== 'false' &&
+        getComputedStyle(inspector).display !== 'none'
+    );
+  });
+  if (!isOpen) return 0;
+
+  const durMs = await triggerAndMeasureTransition(
+    cdp,
+    () => {
+      const btn = document.querySelector('[data-action="close-inspector"]');
+      if (!btn) return false;
+      btn.click();
+      return true;
+    },
+    [],
+    ['#inspector'],
+    `${contextLabel}/close-inspector`,
+    { expectInspectorOpen: false }
+  );
+  return durMs;
+}
+
+async function assertOverviewLandingState(cdp, contextLabel, { requireInspectorCollapsed = false } = {}) {
+  const check = await evalFn(cdp, (checkInspClosed) => {
+    const errors = [];
+    if (document.querySelector('#orientation-strip')) {
+      errors.push('Found forbidden #orientation-strip fixed text wall above the map');
     }
-    const labels = {
-      grounds: ['校园与周边全景', '校园'],
-      castle: ['城堡楼层与塔楼', '城堡'],
-      routes: ['路线与密道图谱', '路线'],
-    };
-    const candidates = Array.from(document.querySelectorAll('button, [role="tab"], a'));
-    for (const kw of labels[v] || []) {
-      const el = candidates.find((c) => c.textContent.includes(kw));
-      if (el) {
-        el.click();
-        return true;
+
+    const portals = ['grounds', 'castle', 'hogsmeade', 'routes'];
+    const rects = [];
+    for (const reg of portals) {
+      const el = document.querySelector(`#map-stage svg [data-region="${reg}"]`);
+      if (!el) {
+        errors.push(`Missing [data-region="${reg}"] portal in Overview SVG`);
+        continue;
+      }
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0.05 || r.width <= 10 || r.height <= 10) {
+        errors.push(`Overview portal [data-region="${reg}"] is hidden or collapsed`);
+        continue;
+      }
+      rects.push({ reg, left: r.left, right: r.right, top: r.top, bottom: r.bottom });
+    }
+
+    for (let i = 0; i < rects.length; i++) {
+      for (let j = i + 1; j < rects.length; j++) {
+        const a = rects[i];
+        const b = rects[j];
+        const ix = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
+        const iy = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+        if (ix > 2 && iy > 2) {
+          errors.push(`Overview portals overlap (${ix.toFixed(1)}x${iy.toFixed(1)}px): ${a.reg} <-> ${b.reg}`);
+        }
       }
     }
-    return false;
-  }, viewName);
-  if (!clicked) throw new Error(`Could not find view tab for "${viewName}"`);
-  await sleep(150);
+
+    const bar = document.querySelector('#overview-chronicle-bar');
+    if (!bar || bar.classList.contains('hidden') || getComputedStyle(bar).display === 'none') {
+      errors.push('#overview-chronicle-bar must be visible on Overview landing');
+    }
+
+    const filterStrip = document.querySelector('#filter-strip');
+    if (filterStrip && !filterStrip.classList.contains('hidden') && getComputedStyle(filterStrip).display !== 'none') {
+      errors.push('#filter-strip must be hidden on Overview');
+    }
+
+    if (checkInspClosed) {
+      const inspector = document.querySelector('#inspector');
+      const ws = document.querySelector('#workspace');
+      const inspVisible =
+        inspector &&
+        !inspector.classList.contains('hidden') &&
+        inspector.getAttribute('data-open') !== 'false' &&
+        getComputedStyle(inspector).display !== 'none';
+      if (inspVisible || ws?.classList.contains('has-inspector')) {
+        errors.push('#inspector must be collapsed/hidden initially on Overview landing');
+      }
+    }
+
+    return { errors, portalCount: rects.length };
+  }, requireInspectorCollapsed);
+
+  if (check.errors.length > 0) {
+    throw new Error(`[${contextLabel}] Overview landing check failed:\n  ` + check.errors.join('\n  '));
+  }
 }
 
 async function setCastleSubmode(cdp, submode) {
@@ -506,7 +868,7 @@ async function setCastleSubmode(cdp, submode) {
     return false;
   }, submode);
   if (!ok) throw new Error(`Could not switch castle submode to "${submode}"`);
-  await sleep(150);
+  await sleep(220);
 }
 
 async function selectFloor(cdp, floorId) {
@@ -541,28 +903,124 @@ async function selectFloor(cdp, floorId) {
     return false;
   }, floorId);
   if (!ok) throw new Error(`Could not find castle floor tab "${floorId}"`);
-  await sleep(120);
+  await sleep(180);
 }
 
-async function runViewportPass(cdp, width, height, captureScreenshots) {
+async function runViewportPass(cdp, width, height, isPrimaryDesktop) {
   const vpTag = `${width}x${height}`;
   console.log(`--- Auditing viewport ${vpTag} ---`);
   await setViewport(cdp, width, height);
 
-  // 1. Grounds view
-  await clickView(cdp, 'grounds');
+  // Ensure clean Overview starting state (with #inspector collapsed)
+  await closeInspectorIfOpen(cdp, vpTag);
+  await switchRegionView(cdp, 'overview', vpTag);
+  await assertOverviewLandingState(cdp, `${vpTag}/initial-overview`, { requireInspectorCollapsed: true });
+
+  const ovTextCount = await auditGeometry(cdp, `${vpTag}/overview`);
+  const ovImgs = await auditImages(cdp, `${vpTag}/overview`);
+  const ovInk = await auditInkGeometry(cdp, `${vpTag}/overview`);
+  console.log(
+    `  [${vpTag}] overview landing OK (${ovTextCount} SVG labels, ${ovImgs.htmlCount} img + ${ovImgs.svgImageHrefs.length} svg<image>, ${ovInk.silhouetteCount} silhouettes)`
+  );
+  if (isPrimaryDesktop) {
+    await capturePng(cdp, path.join(screenshotDir, 'overview.png'));
+  }
+
+  // 1. Full Drill-Down & Return Loop across all 4 region portals with transition duration verification
+  for (const region of ['grounds', 'castle', 'hogsmeade', 'routes']) {
+    const enterMs = await clickOverviewPortal(cdp, region, vpTag);
+    await auditGeometry(cdp, `${vpTag}/drill-${region}`);
+    await auditImages(cdp, `${vpTag}/drill-${region}`);
+    await auditInkGeometry(cdp, `${vpTag}/drill-${region}`);
+    const returnMs = await returnToOverview(cdp, `${vpTag}/drill-${region}`);
+    console.log(`  [${vpTag}] drill-down loop "${region}" OK (enter=${enterMs.toFixed(0)}ms, return=${returnMs.toFixed(0)}ms)`);
+  }
+
+  // 2. Grounds view + VN Inspector open/close + Orientation Chronicle + Supplement + Pointer Drag + Hogsmeade Portal
+  await clickOverviewPortal(cdp, 'grounds', vpTag);
   const gTextCount = await auditGeometry(cdp, `${vpTag}/grounds`);
   const gImgs = await auditImages(cdp, `${vpTag}/grounds`);
   const gInk = await auditInkGeometry(cdp, `${vpTag}/grounds`);
   console.log(
     `  [${vpTag}] grounds OK (${gTextCount} SVG labels, ${gImgs.htmlCount} img + ${gImgs.svgImageHrefs.length} svg<image>, ${gInk.silhouetteCount} silhouettes, ${gInk.bezierCount} Bezier paths)`
   );
-  if (captureScreenshots) {
+  if (isPrimaryDesktop) {
     await capturePng(cdp, path.join(screenshotDir, 'grounds.png'));
   }
 
-  // Toggle overlay: 电影/网友补充地标
-  const overlayToggled = await evalJs(cdp, () => {
+  // Open VN Inspector by clicking a landmark in Grounds SVG, measure transition, check geometry & images
+  const inspOpenMs = await triggerAndMeasureTransition(
+    cdp,
+    () => {
+      const el = document.querySelector('#map-stage svg [data-location-id]');
+      if (!el) return false;
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      return true;
+    },
+    [],
+    ['#inspector', '#inspector-content'],
+    `${vpTag}/open-vn-inspector`,
+    { expectInspectorOpen: true }
+  );
+  await auditGeometry(cdp, `${vpTag}/grounds+inspector`);
+  await auditImages(cdp, `${vpTag}/grounds+inspector`);
+  const inspText = await evalJs(cdp, () => document.querySelector('#inspector')?.textContent?.trim() || '');
+  if (!inspText) throw new Error(`[${vpTag}] #inspector empty after clicking grounds location`);
+  if (isPrimaryDesktop) {
+    await capturePng(cdp, path.join(screenshotDir, 'inspector_vn.png'));
+  }
+
+  // Verify <details.vn-archive> starts collapsed and toggles cleanly via [data-action="toggle-details"]
+  const archiveInit = await evalJs(cdp, () => {
+    const details = document.querySelector('#inspector details.vn-archive');
+    return details ? { exists: true, open: Boolean(details.open) } : { exists: false, open: false };
+  });
+  if (!archiveInit.exists || archiveInit.open) {
+    throw new Error(`[${vpTag}] Expected <details.vn-archive> to start collapsed (!details.open), got ${JSON.stringify(archiveInit)}`);
+  }
+  await evalJs(cdp, () => document.querySelector('#inspector [data-action="toggle-details"]')?.click());
+  await sleep(80);
+  const archiveOpened = await evalJs(cdp, () => Boolean(document.querySelector('#inspector details.vn-archive')?.open));
+  if (!archiveOpened) {
+    throw new Error(`[${vpTag}] Clicking [data-action="toggle-details"] did not open <details.vn-archive>`);
+  }
+  await evalJs(cdp, () => document.querySelector('#inspector [data-action="toggle-details"]')?.click());
+  await sleep(80);
+  const archiveReclosed = await evalJs(cdp, () => !document.querySelector('#inspector details.vn-archive')?.open);
+  if (!archiveReclosed) {
+    throw new Error(`[${vpTag}] Clicking [data-action="toggle-details"] again did not collapse <details.vn-archive>`);
+  }
+
+  const inspCloseMs = await closeInspectorIfOpen(cdp, vpTag);
+  await auditGeometry(cdp, `${vpTag}/grounds-after-close-inspector`);
+  console.log(`  [${vpTag}] VN Inspector open (${inspOpenMs.toFixed(0)}ms), archive toggle & close (${inspCloseMs.toFixed(0)}ms) OK`);
+
+  // Toggle Legend & Orientation Chronicle (#btn-legend)
+  const legendOk = await evalJs(cdp, () => {
+    const btn = document.querySelector('#btn-legend');
+    if (!btn) return false;
+    btn.click();
+    return true;
+  });
+  if (!legendOk) throw new Error(`[${vpTag}] #btn-legend button not found`);
+  await sleep(240);
+  const legendState = await evalJs(cdp, () => {
+    const panel = document.querySelector('#legend-panel');
+    const txt = panel?.textContent || '';
+    return {
+      open: Boolean(panel && !panel.classList.contains('hidden') && getComputedStyle(panel).display !== 'none'),
+      hasChronicle: txt.includes('方位考据手记') || txt.includes('方位考据'),
+    };
+  });
+  if (!legendState.open || !legendState.hasChronicle) {
+    throw new Error(`[${vpTag}] Legend & Orientation Chronicle failed to open cleanly: ${JSON.stringify(legendState)}`);
+  }
+  await evalJs(cdp, () => document.querySelector('#btn-legend')?.click());
+  await sleep(200);
+  console.log(`  [${vpTag}] Legend & Orientation Chronicle ("方位考据手记") toggle OK`);
+
+  // Toggle overlay: 电影/网友补充地标 (supplement)
+  const toggleSupplement = () => {
     const candidates = Array.from(document.querySelectorAll('label, button, input[type="checkbox"]'));
     const el = candidates.find(
       (c) =>
@@ -573,38 +1031,31 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
     if (!el) return false;
     el.click();
     return true;
-  });
-  if (!overlayToggled) throw new Error(`[${vpTag}] Could not find "电影/网友补充地标" overlay toggle`);
-  await sleep(120);
+  };
+  if (!(await evalJs(cdp, toggleSupplement))) {
+    throw new Error(`[${vpTag}] Could not find "电影/网友补充地标" overlay toggle`);
+  }
+  await sleep(160);
   await auditGeometry(cdp, `${vpTag}/grounds+supplement-overlay`);
-  // Toggle back off to keep default state clean
-  await evalJs(cdp, () => {
-    const candidates = Array.from(document.querySelectorAll('label, button, input[type="checkbox"]'));
-    const el = candidates.find(
-      (c) =>
-        (c.textContent && (c.textContent.includes('补充地标') || c.textContent.includes('电影/网友'))) ||
-        c.getAttribute('data-overlay')?.includes('supplement') ||
-        c.getAttribute('data-layer')?.includes('supplement')
-    );
-    if (el) el.click();
-  });
-  await sleep(100);
+  if (isPrimaryDesktop) {
+    // Ensure supplement artwork (scene-beauxbatons-durmstrang.png) is rendered in VN Inspector and verified
+    const clickedSupplementLoc = await evalJs(cdp, () => {
+      const el = document.querySelector('#map-stage svg [data-location-id="beauxbatons-carriage"]');
+      if (!el) return false;
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      return true;
+    });
+    if (clickedSupplementLoc) {
+      await waitForSettle(cdp, `${vpTag}/beauxbatons-inspector`, { expectInspectorOpen: true });
+      await auditImages(cdp, `${vpTag}/beauxbatons-inspector`);
+      await closeInspectorIfOpen(cdp, vpTag);
+    }
+  }
+  await evalJs(cdp, toggleSupplement);
+  await sleep(140);
 
-  // Click a location in Grounds SVG and check inspector updates
-  const clickedLoc = await evalJs(cdp, () => {
-    const el = document.querySelector('#map-stage svg [data-location-id], #map-stage svg [data-id]');
-    if (!el) return null;
-    const id = el.getAttribute('data-location-id') || el.getAttribute('data-id');
-    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    return id;
-  });
-  if (!clickedLoc) throw new Error(`[${vpTag}] No clickable location element found in grounds SVG`);
-  await sleep(100);
-  const inspectorText = await evalJs(cdp, () => document.querySelector('#inspector')?.textContent?.trim() || '');
-  if (!inspectorText) throw new Error(`[${vpTag}] #inspector empty after clicking grounds location "${clickedLoc}"`);
-
-  // On desktop 1440x900 pass: verify real pointer panning drag (> 4px) + subsequent SVG node click
-  if (captureScreenshots) {
+  // Desktop 1440x900: pointer panning drag (> 4px) + post-drag SVG node click
+  if (isPrimaryDesktop) {
     const vpCenter = await evalJs(cdp, () => {
       const vp = document.querySelector('#svg-viewport');
       const r = vp.getBoundingClientRect();
@@ -617,7 +1068,7 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
       throw new Error(`[${vpTag}] Pointer drag (>4px) did not pan #svg-pan-layer: transform="${panTransform}"`);
     }
     await evalJs(cdp, () => document.querySelector('#zoom-reset')?.click());
-    await sleep(300);
+    await sleep(320);
 
     const targetNode = await evalJs(cdp, () => {
       const nodes = Array.from(document.querySelectorAll('#map-stage svg [data-location-id]'));
@@ -645,16 +1096,95 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
       button: 'left',
       clickCount: 1,
     });
-    await sleep(140);
+    await waitForSettle(cdp, `${vpTag}/post-drag-click`, { expectInspectorOpen: true });
     const postClickText = await evalJs(cdp, () => document.querySelector('#inspector')?.textContent?.trim() || '');
     if (!postClickText || (targetNode.id === 'hagrids-hut' && !postClickText.includes('海格'))) {
       throw new Error(`[${vpTag}] Post-drag click on "${targetNode.id}" did not update #inspector`);
     }
+    await closeInspectorIfOpen(cdp, vpTag);
     console.log(`  [${vpTag}] pointer pan (>4px) & lazy-capture SVG click ("${targetNode.id}") OK`);
   }
 
-  // 2. Castle view - elevation
-  await clickView(cdp, 'castle');
+  // Click [data-enter-region="hogsmeade"] portal inside Grounds SVG -> enters Hogsmeade view
+  await triggerAndMeasureTransition(
+    cdp,
+    () => {
+      const portal = document.querySelector('#map-stage svg [data-enter-region="hogsmeade"]');
+      if (!portal) return false;
+      portal.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      return true;
+    },
+    [],
+    ['#svg-pan-layer > svg', '.svg-ghost-exit', '#stage-subbar'],
+    `${vpTag}/grounds-portal-to-hogsmeade`
+  );
+
+  // 3. Dedicated Hogsmeade view: 13 locations, zero overlap, honeydukes -> VN Inspector, r8 jump -> routes
+  const hogsmeadeCheck = await evalJs(cdp, () => {
+    const nodes = Array.from(document.querySelectorAll('#map-stage svg [data-location-id]'));
+    return {
+      count: nodes.length,
+      ids: nodes.map((n) => n.getAttribute('data-location-id')),
+      hasHoneydukes: nodes.some((n) => n.getAttribute('data-location-id') === 'honeydukes'),
+    };
+  });
+  if (hogsmeadeCheck.count < 13 || !hogsmeadeCheck.hasHoneydukes) {
+    throw new Error(`[${vpTag}] Expected 13 Hogsmeade locations including honeydukes, got ${JSON.stringify(hogsmeadeCheck)}`);
+  }
+  const hmTextCount = await auditGeometry(cdp, `${vpTag}/hogsmeade`);
+  await auditImages(cdp, `${vpTag}/hogsmeade`);
+  await auditInkGeometry(cdp, `${vpTag}/hogsmeade`);
+  if (isPrimaryDesktop) {
+    await capturePng(cdp, path.join(screenshotDir, 'hogsmeade.png'));
+  }
+
+  // Click honeydukes -> opens VN Inspector
+  await triggerAndMeasureTransition(
+    cdp,
+    () => {
+      const el = document.querySelector('#map-stage svg [data-location-id="honeydukes"]');
+      if (!el) return false;
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      return true;
+    },
+    [],
+    ['#inspector', '#inspector-content'],
+    `${vpTag}/hogsmeade-honeydukes`,
+    { expectInspectorOpen: true }
+  );
+  const honeydukesText = await evalJs(cdp, () => document.querySelector('#inspector')?.textContent || '');
+  if (!honeydukesText.includes('蜂蜜公爵')) {
+    throw new Error(`[${vpTag}] Clicking honeydukes did not open VN Inspector with "蜂蜜公爵"`);
+  }
+  await auditGeometry(cdp, `${vpTag}/hogsmeade+honeydukes-inspector`);
+  await auditImages(cdp, `${vpTag}/hogsmeade+honeydukes-inspector`);
+  await closeInspectorIfOpen(cdp, vpTag);
+
+  // Test [data-jump-route="r8"] portal jump in Hogsmeade SVG -> routes view (r8)
+  await triggerAndMeasureTransition(
+    cdp,
+    () => {
+      const portal = document.querySelector('#map-stage svg [data-jump-route="r8"]');
+      if (!portal) return false;
+      portal.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      return true;
+    },
+    [],
+    ['#svg-pan-layer > svg', '.svg-ghost-exit', '#stage-subbar'],
+    `${vpTag}/hogsmeade-jump-r8`
+  );
+  const r8Active = await evalJs(cdp, () => {
+    const r8Btn = document.querySelector('[data-route-id="r8"]');
+    return Boolean(r8Btn && (r8Btn.classList.contains('active') || r8Btn.getAttribute('aria-pressed') === 'true'));
+  });
+  if (!r8Active) {
+    throw new Error(`[${vpTag}] Jumping via [data-jump-route="r8"] did not activate route r8 in routes view`);
+  }
+  await closeInspectorIfOpen(cdp, vpTag);
+  console.log(`  [${vpTag}] hogsmeade OK (${hogsmeadeCheck.count} nodes, ${hmTextCount} SVG labels, honeydukes + r8 jump OK)`);
+
+  // 4. Castle view - elevation + all 11 floor tabs + crossRefs portal jump
+  await switchRegionView(cdp, 'castle', vpTag);
   await setCastleSubmode(cdp, 'elevation');
   const elevTextCount = await auditGeometry(cdp, `${vpTag}/castle-elevation`);
   await auditImages(cdp, `${vpTag}/castle-elevation`);
@@ -662,11 +1192,10 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
   console.log(
     `  [${vpTag}] castle elevation OK (${elevTextCount} SVG labels, ${elevInk.silhouetteCount} silhouettes, ${elevInk.bezierCount} Bezier paths)`
   );
-  if (captureScreenshots) {
+  if (isPrimaryDesktop) {
     await capturePng(cdp, path.join(screenshotDir, 'castle_elevation.png'));
   }
 
-  // 3. Castle view - all floor tabs in floorplan mode
   await setCastleSubmode(cdp, 'floorplan');
   const floors = ['deep', 'dungeon', '1f', '2f', '3f', '4f', '5f', '6f', '7f', '8f', 'towers'];
   let crossRefTested = false;
@@ -674,7 +1203,7 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
     await selectFloor(cdp, fid);
     const cnt = await auditGeometry(cdp, `${vpTag}/castle-${fid}`);
     console.log(`  [${vpTag}] castle floor ${fid} OK (${cnt} SVG labels)`);
-    if (captureScreenshots && fid === '1f') {
+    if (isPrimaryDesktop && fid === '1f') {
       await auditImages(cdp, `${vpTag}/castle-1f`);
       await auditInkGeometry(cdp, `${vpTag}/castle-1f`);
       await capturePng(cdp, path.join(screenshotDir, 'castle_1f.png'));
@@ -694,10 +1223,11 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
         return targetFloor;
       });
       if (portalResult) {
-        await sleep(120);
+        await sleep(240);
         crossRefTested = true;
         console.log(`  [${vpTag}] crossRefs portal clicked on ${fid} -> ${portalResult}`);
         await auditGeometry(cdp, `${vpTag}/after-crossref-${portalResult}`);
+        await closeInspectorIfOpen(cdp, vpTag);
       }
     }
   }
@@ -705,18 +1235,25 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
     throw new Error(`[${vpTag}] No clickable crossRefs portal found across castle floors`);
   }
 
-  // 4. Routes view
-  await clickView(cdp, 'routes');
+  // 5. Routes view - all 12 routes (r1..r12) + route-flow-anim
+  await switchRegionView(cdp, 'routes', vpTag);
+  const filterHiddenOnRoutes = await evalJs(cdp, () => {
+    const fsEl = document.querySelector('#filter-strip');
+    return !fsEl || fsEl.classList.contains('hidden') || getComputedStyle(fsEl).display === 'none';
+  });
+  if (!filterHiddenOnRoutes) {
+    throw new Error(`[${vpTag}] #filter-strip should be hidden in routes view`);
+  }
+
   const routesTextCount = await auditGeometry(cdp, `${vpTag}/routes`);
   await auditImages(cdp, `${vpTag}/routes`);
   const routesInk = await auditInkGeometry(cdp, `${vpTag}/routes`);
   console.log(
     `  [${vpTag}] routes OK (${routesTextCount} SVG labels, ${routesInk.silhouetteCount} silhouettes, ${routesInk.bezierCount} Bezier paths)`
   );
-  if (captureScreenshots) {
+  if (isPrimaryDesktop) {
     await capturePng(cdp, path.join(screenshotDir, 'routes.png'));
 
-    // Regression check: iterate through all 12 routes (r1..r12) at 1440x900
     const routeIds = await evalJs(cdp, () =>
       Array.from(document.querySelectorAll('[data-route-id]')).map((el) => el.getAttribute('data-route-id'))
     );
@@ -735,8 +1272,9 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
         return true;
       }, rid);
       if (!clicked) throw new Error(`[${vpTag}] Failed to click route "${rid}"`);
-      await sleep(100);
+      await sleep(160);
       const cnt = await auditGeometry(cdp, `${vpTag}/routes-${rid}`);
+      await auditImages(cdp, `${vpTag}/routes-${rid}`);
       console.log(`  [${vpTag}] route ${rid} OK (${cnt} SVG labels)`);
       seenLower.add(String(rid).toLowerCase());
       if (String(rid).toLowerCase() === 'r3') {
@@ -753,7 +1291,6 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
       throw new Error(`[${vpTag}] Did not capture routes_r3.png`);
     }
   } else {
-    // Click a route item and verify inspector updates
     const routeClicked = await evalJs(cdp, () => {
       const items = Array.from(document.querySelectorAll('[data-route-id]'));
       if (items.length < 2) return null;
@@ -763,14 +1300,15 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
       return rid;
     });
     if (!routeClicked) throw new Error(`[${vpTag}] Could not find clickable [data-route-id] items in routes view`);
-    await sleep(120);
+    await sleep(180);
     await auditGeometry(cdp, `${vpTag}/routes-${routeClicked}`);
   }
+  await closeInspectorIfOpen(cdp, vpTag);
 
-  // 5. Search query (including empty-result & clear), Book-vs-Film drawer (two-way drag guard, Esc focus, screenshot), Guided Tour, Reduced Motion
-  if (captureScreenshots) {
+  // 6. Primary Desktop Global Flows: Search, Book-vs-Film drawer, Guided Tour (all 9 stops), Reduced Motion
+  if (isPrimaryDesktop) {
     // Search empty-result & clear-filter check on Grounds view
-    await clickView(cdp, 'grounds');
+    await switchRegionView(cdp, 'grounds', vpTag);
     const emptySearchState = await evalJs(cdp, () => {
       const input = document.querySelector('#search-input');
       if (!input) return { foundInput: false };
@@ -779,7 +1317,7 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
       return { foundInput: true };
     });
     if (!emptySearchState.foundInput) throw new Error(`[${vpTag}] Search input not found`);
-    await sleep(160);
+    await sleep(180);
     const emptyCheck = await evalJs(cdp, () => {
       const dropdown = document.querySelector('#search-results');
       const banner = document.querySelector('#empty-filter-banner');
@@ -794,7 +1332,7 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
       throw new Error(`[${vpTag}] Empty-search notice contract failed: ${JSON.stringify(emptyCheck)}`);
     }
     await evalJs(cdp, () => document.querySelector('[data-clear-filters]')?.click());
-    await sleep(140);
+    await sleep(160);
     const clearedCheck = await evalJs(cdp, () => ({
       val: document.querySelector('#search-input')?.value || '',
       dropdownHidden: document.querySelector('#search-results')?.classList.contains('hidden') ?? false,
@@ -806,27 +1344,119 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
     }
     console.log(`  [${vpTag}] empty search ("不存在的地点xyz") & "清除筛选" OK`);
 
-    // Search valid query
-    const searchOk = await evalJs(cdp, () => {
-      const input = document.querySelector('input[type="search"], input[placeholder*="搜"], #search-input');
+    // Cross-region empty filter check: Castle [data-cat="classroom"] -> Hogsmeade -> #empty-filter-banner visible -> clear
+    await switchRegionView(cdp, 'castle', vpTag);
+    const catClicked = await evalJs(cdp, () => {
+      const chip = document.querySelector('#filter-strip [data-cat="classroom"]');
+      if (!chip) return false;
+      chip.click();
+      return true;
+    });
+    if (!catClicked) throw new Error(`[${vpTag}] Missing [data-cat="classroom"] filter chip in Castle`);
+    await sleep(140);
+    await switchRegionView(cdp, 'hogsmeade', vpTag);
+    const crossRegionBanner = await evalJs(cdp, () => {
+      const banner = document.querySelector('#empty-filter-banner');
+      return {
+        visible: Boolean(banner && !banner.classList.contains('hidden') && getComputedStyle(banner).display !== 'none'),
+        clearBtn: Boolean(document.querySelector('[data-clear-filters]')),
+      };
+    });
+    if (!crossRegionBanner.visible || !crossRegionBanner.clearBtn) {
+      throw new Error(`[${vpTag}] Cross-region empty filter banner did not appear in Hogsmeade: ${JSON.stringify(crossRegionBanner)}`);
+    }
+    await evalJs(cdp, () => document.querySelector('[data-clear-filters]')?.click());
+    await sleep(140);
+    const crossCleared = await evalJs(cdp, () => ({
+      bannerHidden: document.querySelector('#empty-filter-banner')?.classList.contains('hidden') ?? false,
+      allActive: document.querySelector('#filter-strip [data-cat="all"]')?.classList.contains('active') ?? false,
+      dimmedCount: document.querySelectorAll('#map-stage svg .svg-node.dimmed').length,
+    }));
+    if (!crossCleared.bannerHidden || !crossCleared.allActive || crossCleared.dimmedCount !== 0) {
+      throw new Error(`[${vpTag}] Cross-region [data-clear-filters] failed: ${JSON.stringify(crossCleared)}`);
+    }
+    console.log(`  [${vpTag}] cross-region empty filter (Castle classroom -> Hogsmeade -> clear) OK`);
+
+    // Keyboard focus regression: Hogsmeade Enter/Esc focus restore + Overview -> Castle Enter/Tab/Return
+    const hmFocused = await evalJs(cdp, () => {
+      const node = document.querySelector('#map-stage svg [data-location-id="honeydukes"]');
+      if (!node) return false;
+      node.focus();
+      return document.activeElement?.getAttribute('data-location-id') === 'honeydukes';
+    });
+    if (!hmFocused) throw new Error(`[${vpTag}] Could not focus [data-location-id="honeydukes"]`);
+    await sendKey(cdp, 'Enter', 'Enter', 13);
+    await waitForSettle(cdp, `${vpTag}/kbd-honeydukes-enter`, { expectInspectorOpen: true });
+    await sendKey(cdp, 'Escape', 'Escape', 27);
+    await waitForSettle(cdp, `${vpTag}/kbd-honeydukes-esc`, { expectInspectorOpen: false });
+    const restoredLoc = await evalJs(cdp, () => document.activeElement?.getAttribute('data-location-id') || '');
+    if (restoredLoc !== 'honeydukes') {
+      throw new Error(`[${vpTag}] Esc from #inspector did not restore focus to honeydukes (got "${restoredLoc}")`);
+    }
+
+    await returnToOverview(cdp, `${vpTag}/kbd-overview`);
+    const ovFocused = await evalJs(cdp, () => {
+      const portal = document.querySelector('#map-stage svg [data-region="castle"]');
+      if (!portal) return false;
+      portal.focus();
+      return document.activeElement?.getAttribute('data-region') === 'castle';
+    });
+    if (!ovFocused) throw new Error(`[${vpTag}] Could not focus [data-region="castle"] on Overview`);
+    await sendKey(cdp, 'Enter', 'Enter', 13);
+    await waitForSettle(cdp, `${vpTag}/kbd-enter-castle`);
+    let onReturnBtn = await evalJs(cdp, () => document.activeElement?.id === 'btn-return-overview');
+    if (!onReturnBtn) {
+      for (let t = 0; t < 8; t++) {
+        await sendKey(cdp, 'Tab', 'Tab', 9);
+        await sleep(30);
+        onReturnBtn = await evalJs(cdp, () => document.activeElement?.id === 'btn-return-overview');
+        if (onReturnBtn) break;
+      }
+    }
+    if (!onReturnBtn) {
+      throw new Error(`[${vpTag}] #btn-return-overview was neither focused nor reachable via Tab after entering Castle`);
+    }
+    await sendKey(cdp, 'Enter', 'Enter', 13);
+    await waitForSettle(cdp, `${vpTag}/kbd-return-overview`);
+    await assertOverviewLandingState(cdp, `${vpTag}/kbd-returned-overview`, { requireInspectorCollapsed: true });
+    console.log(`  [${vpTag}] keyboard focus & Enter/Esc restore (Hogsmeade + Overview<->Castle) OK`);
+
+    // Search valid query -> click result -> drills into Castle 8F + opens VN Inspector
+    const searchPicked = await evalJs(cdp, () => {
+      const input = document.querySelector('#search-input');
       if (!input) return false;
       input.value = '有求必应屋';
       input.dispatchEvent(new Event('input', { bubbles: true }));
       return true;
     });
-    if (!searchOk) throw new Error(`[${vpTag}] Search input not found`);
-    await sleep(150);
-    // Clear search
+    if (!searchPicked) throw new Error(`[${vpTag}] Search input not found`);
+    await sleep(180);
+    const hitClicked = await evalJs(cdp, () => {
+      const hit = document.querySelector('#search-results [data-search-id], #search-results button, #search-results .search-item');
+      if (!hit) return false;
+      hit.click();
+      return true;
+    });
+    if (!hitClicked) throw new Error(`[${vpTag}] Valid search "有求必应屋" returned no clickable hit in #search-results`);
+    await waitForSettle(cdp, `${vpTag}/search-hit-ror`, { expectInspectorOpen: true });
+    const rorCheck = await evalJs(cdp, () => ({
+      inspText: document.querySelector('#inspector')?.textContent || '',
+      castleActive: Boolean(document.querySelector('#stage-subbar [data-view="castle"].active, [data-floor="8f"].active')),
+    }));
+    if (!rorCheck.inspText.includes('有求必应屋') || !rorCheck.castleActive) {
+      throw new Error(`[${vpTag}] Search hit "有求必应屋" did not drill into Castle + open VN Inspector: ${JSON.stringify(rorCheck)}`);
+    }
     await evalJs(cdp, () => {
-      const input = document.querySelector('input[type="search"], input[placeholder*="搜"], #search-input');
+      const input = document.querySelector('#search-input');
       if (input) {
         input.value = '';
         input.dispatchEvent(new Event('input', { bubbles: true }));
       }
     });
-    await sleep(100);
+    await closeInspectorIfOpen(cdp, vpTag);
+    console.log(`  [${vpTag}] valid search ("有求必应屋") drill-down & VN Inspector OK`);
 
-    // Book vs Film drawer: open, screenshot, two-way backdrop drag guard, Esc focus restore
+    // Book vs Film drawer: open, image audit, screenshot, two-way drag guard, Esc focus restore
     const bvfOpened = await evalJs(cdp, () => {
       const btn = document.querySelector('#btn-bvf');
       if (!btn) return false;
@@ -835,7 +1465,8 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
       return true;
     });
     if (!bvfOpened) throw new Error(`[${vpTag}] "#btn-bvf" button not found`);
-    await sleep(420);
+    await sleep(450);
+    await auditImages(cdp, `${vpTag}/bvf-drawer`);
     await capturePng(cdp, path.join(screenshotDir, 'bvf_drawer.png'));
 
     const bvfCoords = await evalJs(cdp, () => {
@@ -853,7 +1484,6 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
       throw new Error(`[${vpTag}] #bvf-drawer did not open cleanly: ${JSON.stringify(bvfCoords)}`);
     }
 
-    // 1) pointerdown inside drawer -> pointerup on backdrop must NOT close
     await dispatchMouseDrag(cdp, bvfCoords.insideX, bvfCoords.insideY, bvfCoords.backdropX, bvfCoords.backdropY, 2);
     await sleep(120);
     const openAfterInsideToBackdrop = await evalJs(cdp, () => !document.querySelector('#bvf-drawer')?.classList.contains('hidden'));
@@ -861,7 +1491,6 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
       throw new Error(`[${vpTag}] #bvf-drawer closed on inside->backdrop drag (two-way drag guard failed)`);
     }
 
-    // 2) pointerdown on backdrop -> pointerup inside drawer must NOT close
     await dispatchMouseDrag(cdp, bvfCoords.backdropX, bvfCoords.backdropY, bvfCoords.insideX, bvfCoords.insideY, 2);
     await sleep(120);
     const openAfterBackdropToInside = await evalJs(cdp, () => !document.querySelector('#bvf-drawer')?.classList.contains('hidden'));
@@ -869,21 +1498,19 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
       throw new Error(`[${vpTag}] #bvf-drawer closed on backdrop->inside drag (two-way drag guard failed)`);
     }
 
-    // 3) pointerdown + pointerup both on backdrop MUST close
     await dispatchMouseDrag(cdp, bvfCoords.backdropX, bvfCoords.backdropY, bvfCoords.backdropX, bvfCoords.backdropY, 1);
-    await sleep(220);
+    await sleep(240);
     const closedAfterBackdropClick = await evalJs(cdp, () => document.querySelector('#bvf-drawer')?.classList.contains('hidden') ?? false);
     if (!closedAfterBackdropClick) {
       throw new Error(`[${vpTag}] #bvf-drawer did not close on backdrop->backdrop click`);
     }
 
-    // 4) Re-open from #btn-bvf, press Esc, verify closed + focus restored to #btn-bvf
     await evalJs(cdp, () => {
       const btn = document.querySelector('#btn-bvf');
       btn?.focus();
       btn?.click();
     });
-    await sleep(220);
+    await sleep(240);
     await cdp.send('Input.dispatchKeyEvent', {
       type: 'keyDown',
       key: 'Escape',
@@ -898,7 +1525,7 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
       windowsVirtualKeyCode: 27,
       nativeVirtualKeyCode: 27,
     });
-    await sleep(160);
+    await sleep(200);
     const escCheck = await evalJs(cdp, () => ({
       closed: document.querySelector('#bvf-drawer')?.classList.contains('hidden') ?? false,
       activeId: document.activeElement?.id || '',
@@ -908,43 +1535,89 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
     }
     console.log(`  [${vpTag}] #bvf-drawer two-way backdrop guard & Esc focus restore OK`);
 
-    // Guided tour: start & step through TOUR_STOPS
+    // Guided Tour: start from Overview & step through all 9 stops (verifying Stop 3 -> hogsmeade, Stop 9 -> routes/r12/ravenclaw-tower)
+    await returnToOverview(cdp, `${vpTag}/pre-tour`);
     const tourStarted = await evalJs(cdp, () => {
-      const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent.includes('导览模式'));
+      const btn = document.querySelector('#btn-tour') || Array.from(document.querySelectorAll('button')).find((b) => b.textContent.includes('导览模式'));
       if (!btn) return false;
       btn.click();
       return true;
     });
     if (!tourStarted) throw new Error(`[${vpTag}] "导览模式" toggle button not found`);
-    await sleep(150);
+    await sleep(240);
 
-    for (let step = 0; step < 12; step++) {
-      await auditGeometry(cdp, `${vpTag}/tour-step-${step + 1}`, { allowClip: true });
-      const hasNext = await evalJs(cdp, () => {
-        const nextBtn = Array.from(document.querySelectorAll('button')).find(
-          (b) => b.textContent.includes('下一步') && !b.disabled
-        );
-        if (!nextBtn) return false;
-        nextBtn.click();
-        return true;
+    let visitedStops = 0;
+    for (let step = 0; step < 9; step++) {
+      visitedStops++;
+      await waitForSettle(cdp, `${vpTag}/tour-stop-${step + 1}`, { expectInspectorOpen: true });
+      await auditGeometry(cdp, `${vpTag}/tour-step-${step + 1}`);
+      await auditImages(cdp, `${vpTag}/tour-step-${step + 1}`);
+
+      const tourInfo = await evalJs(cdp, () => {
+        const bar = document.querySelector('#tour-bar');
+        const chron = document.querySelector('#overview-chronicle-bar');
+        const insp = document.querySelector('#inspector');
+        return {
+          tourBarVisible: Boolean(bar && !bar.classList.contains('hidden') && getComputedStyle(bar).display !== 'none'),
+          chronicleHidden: !chron || chron.classList.contains('hidden') || getComputedStyle(chron).display === 'none',
+          inspText: insp?.textContent || '',
+          hasHoneydukesNode: Boolean(document.querySelector('#map-stage svg [data-location-id="honeydukes"]')),
+          r12Active: Boolean(document.querySelector('[data-route-id="r12"].active, [data-route-id="r12"][aria-pressed="true"]')),
+          hogsmeadeViewActive: Boolean(document.querySelector('#stage-subbar [data-view="hogsmeade"].active')),
+          routesViewActive: Boolean(document.querySelector('#stage-subbar [data-view="routes"].active')),
+        };
       });
-      if (!hasNext) break;
-      await sleep(140);
+
+      if (!tourInfo.tourBarVisible || !tourInfo.chronicleHidden) {
+        throw new Error(`[${vpTag}] Tour stop ${step + 1} bar exclusivity failed: ${JSON.stringify(tourInfo)}`);
+      }
+      if (step === 2) {
+        if (!tourInfo.hogsmeadeViewActive || !tourInfo.hasHoneydukesNode || !tourInfo.inspText.includes('蜂蜜公爵')) {
+          throw new Error(`[${vpTag}] Tour Stop 3 must route to Hogsmeade + honeydukes: ${JSON.stringify(tourInfo)}`);
+        }
+      }
+      if (step === 8) {
+        if (!tourInfo.routesViewActive || !tourInfo.r12Active || !tourInfo.inspText.includes('拉文克劳')) {
+          throw new Error(`[${vpTag}] Tour Stop 9 must route to Routes + r12 + ravenclaw-tower: ${JSON.stringify(tourInfo)}`);
+        }
+      }
+
+      if (step < 8) {
+        const hasNext = await evalJs(cdp, () => {
+          const nextBtn = Array.from(document.querySelectorAll('#tour-bar button, button')).find(
+            (b) => b.textContent.includes('下一站') && !b.disabled
+          ) || Array.from(document.querySelectorAll('#tour-bar button, button')).find(
+            (b) => b.textContent.includes('下一步') && !b.disabled
+          );
+          if (!nextBtn) return false;
+          nextBtn.click();
+          return true;
+        });
+        if (!hasNext) throw new Error(`[${vpTag}] Missing enabled Next button at tour stop ${step + 1}/9`);
+        await sleep(180);
+      }
+    }
+    if (visitedStops !== 9) {
+      throw new Error(`[${vpTag}] Expected 9 Guided Tour stops, visited ${visitedStops}`);
     }
 
     // Exit tour mode
     await evalJs(cdp, () => {
-      const btn = Array.from(document.querySelectorAll('button')).find(
-        (b) => b.textContent.includes('退出导览') || b.textContent.includes('导览模式')
-      );
+      const btn =
+        document.querySelector('#tour-exit') ||
+        Array.from(document.querySelectorAll('button')).find(
+          (b) => b.textContent.includes('退出导览') || b.textContent.includes('导览模式')
+        );
       if (btn) btn.click();
     });
-    await sleep(100);
+    await sleep(180);
+    await closeInspectorIfOpen(cdp, vpTag);
+    console.log(`  [${vpTag}] Guided Tour (all 9 stops incl. Stop 3 Hogsmeade & Stop 9 Routes/R12/Ravenclaw) OK`);
 
     // Reduced motion check via Emulation.setEmulatedMedia
-    await clickView(cdp, 'routes');
+    await switchRegionView(cdp, 'routes', vpTag);
     await evalJs(cdp, () => document.querySelector('[data-route-id="r1"]')?.click());
-    await sleep(120);
+    await sleep(180);
     const animBefore = await evalJs(cdp, () => {
       const el = document.querySelector('#map-stage svg .route-flow-anim');
       if (!el) return null;
@@ -958,10 +1631,10 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
       features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
     });
     try {
-      await sleep(120);
+      await sleep(140);
       const reducedCheck = await evalJs(cdp, () => {
         const els = Array.from(document.querySelectorAll('#map-stage svg .route-flow-anim'));
-        const svg = document.querySelector('#map-stage svg');
+        const svg = document.querySelector('#map-stage svg:not(.svg-ghost-exit)');
         const svgCs = svg ? getComputedStyle(svg) : null;
         const svgRect = svg ? svg.getBoundingClientRect() : null;
         return {
@@ -980,7 +1653,7 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
       console.log(`  [${vpTag}] prefers-reduced-motion: reduce OK (animationName=none, SVG visible)`);
     } finally {
       await cdp.send('Emulation.setEmulatedMedia', { features: [] });
-      await sleep(80);
+      await sleep(100);
     }
   }
 }
@@ -989,57 +1662,172 @@ async function runMobilePass(cdp) {
   const vpTag = '390x844';
   console.log(`--- Auditing mobile viewport ${vpTag} ---`);
   await setViewport(cdp, 390, 844);
-  await clickView(cdp, 'grounds');
+  await closeInspectorIfOpen(cdp, vpTag);
+  await switchRegionView(cdp, 'overview', vpTag);
+  await assertOverviewLandingState(cdp, `${vpTag}/mobile-overview`, { requireInspectorCollapsed: true });
+
+  const assertMobileViewLayout = async (viewLabel, controlSelectors) => {
+    const res = await evalFn(cdp, (lbl, selectors) => {
+      const errors = [];
+      const docScroll = document.documentElement.scrollWidth;
+      const bodyScroll = document.body.scrollWidth;
+      const innerW = window.innerWidth;
+      if (docScroll > innerW + 1) {
+        errors.push(`[${lbl}] documentElement overflow: ${docScroll} > ${innerW}`);
+      }
+      if (bodyScroll > innerW + 1) {
+        errors.push(`[${lbl}] document.body overflow: ${bodyScroll} > ${innerW}`);
+      }
+
+      const svgViewport = document.querySelector('#svg-viewport');
+      if (!svgViewport) {
+        errors.push(`[${lbl}] Missing #svg-viewport`);
+        return { errors, rect: null, bodyScroll, innerW };
+      }
+      const vpRect = svgViewport.getBoundingClientRect();
+      if (vpRect.width < 300 || vpRect.height < 250) {
+        errors.push(`[${lbl}] #svg-viewport too small: ${vpRect.width.toFixed(1)}x${vpRect.height.toFixed(1)} (min 300x250)`);
+      }
+
+      for (const sel of selectors) {
+        const els = Array.from(document.querySelectorAll(sel)).filter((el) => {
+          const cs = getComputedStyle(el);
+          return !el.closest('.hidden') && cs.display !== 'none' && cs.visibility !== 'hidden';
+        });
+        if (els.length === 0) {
+          errors.push(`[${lbl}] Expected visible controls matching "${sel}", found 0`);
+          continue;
+        }
+        for (const el of els) {
+          const r = el.getBoundingClientRect();
+          if (r.height < 43.5) {
+            errors.push(`[${lbl}] Control "${sel}" ("${el.textContent?.trim().slice(0, 20)}") height=${r.height.toFixed(1)}px < 44px`);
+          }
+        }
+      }
+
+      return {
+        errors,
+        rect: { width: +vpRect.width.toFixed(1), height: +vpRect.height.toFixed(1) },
+        bodyScroll,
+        innerW,
+      };
+    }, viewLabel, controlSelectors);
+
+    if (res.errors.length > 0) {
+      throw new Error(`Mobile layout audit failures (${vpTag}/${viewLabel}):\n  ` + res.errors.join('\n  '));
+    }
+    return res;
+  };
+
+  // 1. Overview on mobile
+  await assertMobileViewLayout('overview', ['#btn-legend', '#btn-bvf', '#btn-tour', '.chronicle-region-btn', '.chronicle-open-btn']);
+
+  // 2. Drill into Grounds from Overview on mobile + verify .region-switch-btn[data-view="routes"] right <= 390 + filter chips
+  await clickOverviewPortal(cdp, 'grounds', vpTag);
   await sleep(180);
 
-  const check = await evalJs(cdp, () => {
+  const groundsRes = await assertMobileViewLayout('grounds', [
+    '.return-overview-btn',
+    '.region-switch-btn',
+    '.overlay-toggle',
+  ]);
+  const routesBtnBounds = await evalJs(cdp, () => {
+    const btn = document.querySelector('.region-switch-btn[data-view="routes"]');
+    if (!btn) return null;
+    const r = btn.getBoundingClientRect();
+    return { right: +r.right.toFixed(1), height: +r.height.toFixed(1) };
+  });
+  if (!routesBtnBounds || routesBtnBounds.right > 390.5) {
+    throw new Error(`[${vpTag}] .region-switch-btn[data-view="routes"] overflows mobile width: ${JSON.stringify(routesBtnBounds)}`);
+  }
+
+  // Open mobile filter drawer if collapsed to verify .filter-chip height >= 44, then restore
+  const hadMobileToggle = await evalJs(cdp, () => {
+    const btn = document.querySelector('[data-action="toggle-mobile-filters"]');
+    if (!btn) return false;
+    btn.click();
+    return true;
+  });
+  await sleep(120);
+  await assertMobileViewLayout('grounds-filters', ['.filter-chip']);
+  if (hadMobileToggle) {
+    await evalJs(cdp, () => document.querySelector('[data-action="toggle-mobile-filters"]')?.click());
+    await sleep(120);
+  }
+
+  await capturePng(cdp, path.join(screenshotDir, 'mobile_390x844.png'));
+
+  // 3. Open VN Inspector on mobile -> verify in-flow stacking below #map-stage, .vn-archive-toggle >= 44px, zero overlap, then close
+  await triggerAndMeasureTransition(
+    cdp,
+    () => {
+      const el = document.querySelector('#map-stage svg [data-location-id]');
+      if (!el) return false;
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      return true;
+    },
+    [],
+    ['#inspector', '#inspector-content'],
+    `${vpTag}/mobile-open-inspector`,
+    { expectInspectorOpen: true }
+  );
+
+  const mobileInspCheck = await evalJs(cdp, () => {
     const errors = [];
     const scrollWidth = document.documentElement.scrollWidth;
+    const bodyScroll = document.body.scrollWidth;
     const innerWidth = window.innerWidth;
-    if (scrollWidth > innerWidth + 1) {
-      errors.push(`Horizontal overflow: scrollWidth=${scrollWidth} > innerWidth=${innerWidth}`);
+    if (scrollWidth > innerWidth + 1 || bodyScroll > innerWidth + 1) {
+      errors.push(`Horizontal overflow with VN Inspector open: doc=${scrollWidth}, body=${bodyScroll}, inner=${innerWidth}`);
     }
-
-    const svgViewport = document.querySelector('#svg-viewport');
-    if (!svgViewport) {
-      errors.push('Missing #svg-viewport element');
-      return { errors, rect: null, scrollWidth, innerWidth };
-    }
-
-    const rect = svgViewport.getBoundingClientRect();
-    if (rect.width < 300 || rect.height < 250) {
-      errors.push(
-        `#svg-viewport collapsed on mobile: width=${rect.width.toFixed(1)} (min 300), height=${rect.height.toFixed(1)} (min 250)`
-      );
-    }
-
     const stage = document.querySelector('#map-stage');
     const inspector = document.querySelector('#inspector');
-    if (stage && inspector) {
-      const sr = stage.getBoundingClientRect();
-      const ir = inspector.getBoundingClientRect();
-      const ix = Math.max(0, Math.min(sr.right, ir.right) - Math.max(sr.left, ir.left));
-      const iy = Math.max(0, Math.min(sr.bottom, ir.bottom) - Math.max(sr.top, ir.top));
-      if (ix > 1 && iy > 1) {
-        errors.push(`#map-stage and #inspector overlap on mobile by ${ix.toFixed(1)}x${iy.toFixed(1)}px`);
+    const sr = stage.getBoundingClientRect();
+    const ir = inspector.getBoundingClientRect();
+    if (ir.width < 200 || ir.height < 100) {
+      errors.push(`Mobile #inspector collapsed: ${ir.width.toFixed(1)}x${ir.height.toFixed(1)}`);
+    }
+    if (ir.top < sr.bottom - 1) {
+      errors.push(`Mobile #inspector must stack in-flow below #map-stage (inspTop=${ir.top.toFixed(1)} < stageBottom=${sr.bottom.toFixed(1)})`);
+    }
+    const ix = Math.max(0, Math.min(sr.right, ir.right) - Math.max(sr.left, ir.left));
+    const iy = Math.max(0, Math.min(sr.bottom, ir.bottom) - Math.max(sr.top, ir.top));
+    if (ix > 1 && iy > 1) {
+      errors.push(`#map-stage and #inspector overlap on mobile by ${ix.toFixed(1)}x${iy.toFixed(1)}px`);
+    }
+    for (const sel of ['[data-action="close-inspector"]', '.vn-archive-toggle']) {
+      const el = document.querySelector(sel);
+      if (!el) {
+        errors.push(`Missing mobile inspector control: ${sel}`);
+      } else {
+        const cr = el.getBoundingClientRect();
+        if (cr.height < 43.5) {
+          errors.push(`Mobile control ${sel} height too small: ${cr.height.toFixed(1)}px (< 44px)`);
+        }
       }
     }
-
-    return {
-      errors,
-      rect: { width: +rect.width.toFixed(1), height: +rect.height.toFixed(1) },
-      scrollWidth,
-      innerWidth,
-    };
+    return errors;
   });
 
-  if (check.errors.length > 0) {
-    throw new Error(`Mobile audit failures at ${vpTag}:\n  ` + check.errors.join('\n  '));
+  if (mobileInspCheck.length > 0) {
+    throw new Error(`Mobile VN Inspector failures at ${vpTag}:\n  ` + mobileInspCheck.join('\n  '));
   }
+  await closeInspectorIfOpen(cdp, vpTag);
+
+  // 4. Verify Castle, Hogsmeade, and Routes on mobile 390x844 (#svg-viewport >= 300x250, body.scrollWidth <= 390, control heights >= 44)
+  await switchRegionView(cdp, 'castle', vpTag);
+  await assertMobileViewLayout('castle', ['.return-overview-btn', '.sub-btn', '.floor-tab']);
+
+  await switchRegionView(cdp, 'hogsmeade', vpTag);
+  await assertMobileViewLayout('hogsmeade', ['.return-overview-btn', '.sub-btn']);
+
+  await switchRegionView(cdp, 'routes', vpTag);
+  await assertMobileViewLayout('routes', ['.return-overview-btn', '.route-pill-btn']);
+
   console.log(
-    `  [${vpTag}] mobile OK (scrollWidth=${check.scrollWidth}/${check.innerWidth}, #svg-viewport=${check.rect.width}x${check.rect.height})`
+    `  [${vpTag}] mobile OK across all 5 views (bodyScroll=${groundsRes.bodyScroll}/${groundsRes.innerW}, #svg-viewport=${groundsRes.rect.width}x${groundsRes.rect.height}, controls >=44px, VN Inspector in-flow stack OK)`
   );
-  await capturePng(cdp, path.join(screenshotDir, 'mobile_390x844.png'));
 }
 
 async function main() {
@@ -1107,7 +1895,7 @@ async function main() {
     await setViewport(cdp, 1440, 900);
     await cdp.send('Page.navigate', { url: `${baseUrl}/` });
     await Promise.race([loadDone, sleep(5000)]);
-    await sleep(300);
+    await sleep(360);
 
     await runViewportPass(cdp, 1440, 900, true);
     await runViewportPass(cdp, 1024, 768, false);
@@ -1148,6 +1936,16 @@ async function main() {
       'scene-owlery-divination.png',
       'scene-magic-classroom.png',
       'scene-clocktower-courtyard.png',
+      'overview-world-atlas.png',
+      'portal-grounds-vignette.png',
+      'portal-castle-vignette.png',
+      'portal-hogsmeade-vignette.png',
+      'portal-routes-vignette.png',
+      'hogsmeade-street-map.png',
+      'vn-chronicler-crest.png',
+      'scene-forbidden-corridor.png',
+      'scene-hogsmeade-taverns.png',
+      'scene-astronomical-bridge.png',
     ];
     for (const png of expectedPngs) {
       const st = assetPngStatuses.get(png);
@@ -1169,7 +1967,7 @@ async function main() {
       throw new Error('Runtime / Network errors detected:\n  ' + allRuntimeFailures.join('\n  '));
     }
 
-    console.log('CDP AUDIT PASSED: zero console/network/external errors, all views/floors/geometry checks clean.');
+    console.log('CDP AUDIT PASSED: all 44 PNGs HTTP 200, zero console/network/external errors, all overview/region/VN/motion/mobile checks clean.');
   } finally {
     if (cdp) cdp.close();
     if (chromeProc && chromeProc.exitCode === null) {

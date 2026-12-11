@@ -13,20 +13,20 @@ import {
 } from "./svg_ink.js";
 
 const STRATA = [
-  { id: "8f", labelTop: "八楼·塔楼", labelSub: "7th F", y: 58, h: 114, fill: "#f7eed7", archCount: 6 },
-  { id: "5-7f", labelTop: "五至七楼", labelSub: "4th-6th F", y: 180, h: 126, fill: "#fbf5e4", archCount: 6 },
-  { id: "3-4f", labelTop: "三至四楼", labelSub: "2nd-3rd F", y: 314, h: 96, fill: "#f7eed7", archCount: 6 },
-  { id: "1-2f", labelTop: "一至二楼", labelSub: "GF-1st F", y: 418, h: 96, fill: "#f3e4c2", archCount: 6 },
-  { id: "dungeon", labelTop: "地下·黑湖", labelSub: "Dungeon/Lake", y: 522, h: 112, fill: "#e8dec7", archCount: 5 },
-  { id: "deep", labelTop: "深处·车站", labelSub: "Deep/Station", y: 642, h: 92, fill: "#dfd4be", archCount: 5 },
+  { id: "8f", labelTop: "八楼·塔楼", labelSub: "7th F", y: 58, h: 114, fill: "#f2efe9", archCount: 6 },
+  { id: "5-7f", labelTop: "五至七楼", labelSub: "4th-6th F", y: 180, h: 126, fill: "#faf8f4", archCount: 6 },
+  { id: "3-4f", labelTop: "三至四楼", labelSub: "2nd-3rd F", y: 314, h: 96, fill: "#f2efe9", archCount: 6 },
+  { id: "1-2f", labelTop: "一至二楼", labelSub: "GF-1st F", y: 418, h: 96, fill: "#ede7dc", archCount: 6 },
+  { id: "dungeon", labelTop: "地下·黑湖", labelSub: "Dungeon/Lake", y: 522, h: 112, fill: "#e7e2d8", archCount: 5 },
+  { id: "deep", labelTop: "深处·车站", labelSub: "Deep/Station", y: 642, h: 92, fill: "#dcd6ca", archCount: 5 },
 ];
 
 const KIND_STYLE = {
-  arrival: { color: "#1d4ed8", label: "入校路线" },
-  internal_stair: { color: "#b45309", label: "校内梯道" },
-  shortcut: { color: "#0f766e", label: "快捷近路" },
-  secret_passage: { color: "#7c3aed", label: "校外密道" },
-  danger: { color: "#be123c", label: "禁区/深层" },
+  arrival: { color: "#1f4e5f", label: "入校路线" },
+  internal_stair: { color: "#8a692b", label: "校内梯道" },
+  shortcut: { color: "#2c5e54", label: "快捷近路" },
+  secret_passage: { color: "#7a2c38", label: "校外密道" },
+  danger: { color: "#6b2724", label: "禁区/深层" },
 };
 
 const ROUTE_STEP_OFFSETS = {
@@ -154,10 +154,10 @@ function buildOrganicSpline(pts, swayDir = 1) {
 function renderBlockedWaxSeal(cx, cy, color) {
   return `
     <g class="blocked-seal" pointer-events="none">
-      <circle cx="${cx}" cy="${cy}" r="11" fill="#7a1c1c" stroke="#fbf4e2" stroke-width="1.8" />
+      <circle cx="${cx}" cy="${cy}" r="11" fill="#6b2724" stroke="#faf8f4" stroke-width="1.8" />
       <circle cx="${cx}" cy="${cy}" r="8.2" fill="none" stroke="${esc(color)}" stroke-width="0.9" opacity="0.7" />
       <path d="M ${cx - 3.8} ${cy - 3.8} L ${cx + 3.8} ${cy + 3.8} M ${cx + 3.8} ${cy - 3.8} L ${cx - 3.8} ${cy + 3.8}"
-        stroke="#fff6e6" stroke-width="2" stroke-linecap="round" />
+        stroke="#faf8f4" stroke-width="2" stroke-linecap="round" />
     </g>
   `;
 }
@@ -180,7 +180,7 @@ function buildRouteStrokes(d, color, isActive, isBlocked) {
   if (isBlocked) {
     return `
       ${aura}
-      <path d="${d}" fill="none" stroke="#6b4f3d" stroke-width="3.4"
+      <path d="${d}" fill="none" stroke="#57534d" stroke-width="3.4"
         stroke-linecap="round" stroke-linejoin="round" opacity="0.28" />
       <path d="${d}" fill="none" stroke="${color}" stroke-width="2.6"
         stroke-dasharray="4 6 2 7" stroke-linecap="round" stroke-linejoin="round" opacity="0.78" />
@@ -189,8 +189,8 @@ function buildRouteStrokes(d, color, isActive, isBlocked) {
 
   return `
     ${aura}
-    <path d="${d}" fill="none" stroke="#472f1e" stroke-width="4.2"
-      stroke-linecap="round" stroke-linejoin="round" opacity="0.22" />
+    <path d="${d}" fill="none" stroke="#3a3733" stroke-width="4.2"
+      stroke-linecap="round" stroke-linejoin="round" opacity="0.2" />
     <path d="${d}" fill="none" stroke="${color}" stroke-width="2.9"
       stroke-dasharray="2 3 5 4" stroke-linecap="round" stroke-linejoin="round"
       opacity="0.96" marker-end="url(#routes-arrow-ink)" class="route-flow-anim" />
@@ -273,7 +273,7 @@ function buildStrataBand(s) {
       .map(
         (wx) => `
         <path d="M ${wx - 9} ${y0 + 52} L ${wx - 9} ${y0 + 28} Q ${wx} ${y0 + 17} ${wx + 9} ${y0 + 28} L ${wx + 9} ${y0 + 52} Z"
-          fill="#dfd0ad" stroke="#bca477" stroke-width="0.9" opacity="0.52" />`
+          fill="#dcd6ca" stroke="#b4ab9d" stroke-width="0.9" opacity="0.52" />`
       )
       .join("");
   } else if (s.id === "dungeon") {
@@ -292,9 +292,9 @@ function buildStrataBand(s) {
     // Lake water ripples on lower-left half + stone groin ribs
     architecturalDetail = `
       <path d="M ${x0 + 24} ${y1 - 24} Q ${x0 + 90} ${y1 - 31} ${x0 + 158} ${y1 - 24} Q ${x0 + 224} ${y1 - 17} ${x0 + 292} ${y1 - 24}"
-        fill="none" stroke="#8597a6" stroke-width="1.1" opacity="0.48" />
+        fill="none" stroke="#5a6b7a" stroke-width="1.1" opacity="0.48" />
       <path d="M ${x0 + 52} ${y1 - 12} Q ${x0 + 122} ${y1 - 18} ${x0 + 196} ${y1 - 12} Q ${x0 + 266} ${y1 - 6} ${x0 + 340} ${y1 - 12}"
-        fill="none" stroke="#8597a6" stroke-width="1" opacity="0.4" />
+        fill="none" stroke="#5a6b7a" stroke-width="1" opacity="0.4" />
     `;
   } else if (s.id === "deep") {
     // Rugged cavern arch roof & station track sleepers on bottom-left
@@ -311,8 +311,8 @@ function buildStrataBand(s) {
 
     // Delicate railway track line for Hogsmeade Station side
     architecturalDetail = `
-      <line x1="${x0 + 14}" y1="${y1 - 14}" x2="${x0 + 210}" y2="${y1 - 14}" stroke="#8a7459" stroke-width="1.2" opacity="0.48" />
-      <line x1="${x0 + 14}" y1="${y1 - 10}" x2="${x0 + 210}" y2="${y1 - 10}" stroke="#8a7459" stroke-width="1" stroke-dasharray="2 7" opacity="0.55" />
+      <line x1="${x0 + 14}" y1="${y1 - 14}" x2="${x0 + 210}" y2="${y1 - 14}" stroke="#57534d" stroke-width="1.2" opacity="0.48" />
+      <line x1="${x0 + 14}" y1="${y1 - 10}" x2="${x0 + 210}" y2="${y1 - 10}" stroke="#57534d" stroke-width="1" stroke-dasharray="2 7" opacity="0.55" />
     `;
   } else {
     // Mid-floors: Arched colonnade masonry bays
@@ -328,12 +328,12 @@ function buildStrataBand(s) {
       const cmx = (cx0 + cx1) * 0.5;
       colonnade.push(
         `<path d="M ${cx0} ${y0 + 26} L ${cx0} ${y0 + 14} Q ${cmx} ${y0 + 2} ${cx1} ${y0 + 14} L ${cx1} ${y0 + 26}"
-          fill="none" stroke="#c7b084" stroke-width="1" opacity="0.55" />`
+          fill="none" stroke="#b4ab9d" stroke-width="1" opacity="0.55" />`
       );
       if (i > 0) {
         const px = x0 + i * colW;
         colonnade.push(
-          `<line x1="${px}" y1="${y0 + 6}" x2="${px}" y2="${y1 - 6}" stroke="#cbb589" stroke-width="0.8" stroke-dasharray="3 5" opacity="0.45" />`
+          `<line x1="${px}" y1="${y0 + 6}" x2="${px}" y2="${y1 - 6}" stroke="#b4ab9d" stroke-width="0.8" stroke-dasharray="3 5" opacity="0.45" />`
         );
       }
     }
@@ -347,11 +347,11 @@ function buildStrataBand(s) {
 
   return `
     <g class="stratum-band">
-      <path d="${silhouettePath}" fill="${s.fill}" fill-opacity="0.46" stroke="#c8b081" stroke-width="1.2" />
+      <path d="${silhouettePath}" fill="${s.fill}" fill-opacity="0.52" stroke="#b4ab9d" stroke-width="1.2" />
       ${architecturalDetail}
-      <path d="${tagPath}" fill="#4d3627" stroke="#c6a467" stroke-width="1.2" />
-      <text x="${tagCx}" y="${tagCy - 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#fbf6e8">${esc(s.labelTop)}</text>
-      <text x="${tagCx}" y="${tagCy + 12}" text-anchor="middle" font-size="9" fill="#e6cfa3">${esc(s.labelSub)}</text>
+      <path d="${tagPath}" fill="#3a3733" stroke="#8a692b" stroke-width="1.2" />
+      <text x="${tagCx}" y="${tagCy - 8}" text-anchor="middle" font-size="11" font-weight="700" fill="#faf8f4">${esc(s.labelTop)}</text>
+      <text x="${tagCx}" y="${tagCy + 16}" text-anchor="middle" font-size="9" fill="#dcd6ca">${esc(s.labelSub)}</text>
     </g>
   `;
 }
@@ -382,15 +382,15 @@ function buildHogsmeadeColumn() {
 
   return `
     <g class="hogsmeade-column">
-      <path d="${ridgePath}" fill="#f6e7d0" fill-opacity="0.58" stroke="#b94b16" stroke-width="1.5" stroke-dasharray="5 3" />
+      <path d="${ridgePath}" fill="#ede7dc" fill-opacity="0.62" stroke="#8c4a27" stroke-width="1.5" stroke-dasharray="5 3" />
       <image href="assets/map-hogsmeade-village.png" x="1002" y="218" width="178" height="390"
         preserveAspectRatio="xMidYMid slice" opacity="0.28" style="mix-blend-mode:multiply" pointer-events="none" />
       <!-- Chimney & village gable ink accents -->
       <path d="M 1030 165 L 1030 179 M 1094 160 L 1094 179 M 1146 162 L 1146 179"
-        stroke="#9a3412" stroke-width="0.9" opacity="0.45" />
-      <rect x="1057" y="158" width="8" height="8" fill="#a84417" opacity="0.55" />
-      <text x="1091" y="202" text-anchor="middle" font-size="12" font-weight="700" fill="#9a3412">霍格莫德村出口</text>
-      <path d="M 1028 211 Q 1091 215 1154 211" fill="none" stroke="#c2410c" stroke-width="1" opacity="0.45" />
+        stroke="#8c4a27" stroke-width="0.9" opacity="0.45" />
+      <rect x="1057" y="158" width="8" height="8" fill="#8c4a27" opacity="0.55" />
+      <text x="1091" y="202" text-anchor="middle" font-size="12" font-weight="700" fill="#8c4a27">霍格莫德村出口</text>
+      <path d="M 1028 211 Q 1091 215 1154 211" fill="none" stroke="#8c4a27" stroke-width="1" opacity="0.45" />
     </g>
   `;
 }
@@ -444,11 +444,11 @@ export function renderRoutesSvg(state = {}, { routes = [] } = {}) {
            tabindex="0" role="button" aria-label="${esc(step.label)}">
           <path d="${leaderD}" fill="none" stroke="${activeStyle.color}" stroke-width="1.35" stroke-dasharray="2.5 2.5" opacity="0.72" />
           <circle cx="${x}" cy="${y}" r="14.5" fill="${activeStyle.color}" opacity="0.16" />
-          <circle class="node-shape" cx="${x}" cy="${y}" r="11.5" fill="${activeStyle.color}" stroke="#fbf6e8" stroke-width="2.2" />
-          <circle cx="${x}" cy="${y}" r="8.8" fill="none" stroke="#f5e2ba" stroke-width="0.9" opacity="0.82" />
-          <text x="${x}" y="${y + 3.5}" text-anchor="middle" font-size="10" font-weight="700" fill="#fffaf0">${idx + 1}</text>
-          <path class="node-pill" d="${cartoucheD}" fill="#fffcf4" stroke="${activeStyle.color}" stroke-width="1.6" />
-          <text x="${lx}" y="${ly + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#2a1d14">${esc(text)}</text>
+          <circle class="node-shape" cx="${x}" cy="${y}" r="11.5" fill="${activeStyle.color}" stroke="#faf8f4" stroke-width="2.2" />
+          <circle cx="${x}" cy="${y}" r="8.8" fill="none" stroke="#dcd6ca" stroke-width="0.9" opacity="0.82" />
+          <text x="${x}" y="${y + 3.5}" text-anchor="middle" font-size="10" font-weight="700" fill="#faf8f4">${idx + 1}</text>
+          <path class="node-pill" d="${cartoucheD}" fill="#faf8f4" stroke="${activeStyle.color}" stroke-width="1.6" />
+          <text x="${lx}" y="${ly + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#1a1917">${esc(text)}</text>
         </g>`;
     })
     .join("");
@@ -465,10 +465,10 @@ export function renderRoutesSvg(state = {}, { routes = [] } = {}) {
       <image href="assets/marauder-footprints-strip.png" x="420" y="726" width="360" height="24"
         opacity="0.55" preserveAspectRatio="xMidYMid meet" style="mix-blend-mode:multiply" pointer-events="none" />
 
-      <rect x="6" y="6" width="1188" height="748" rx="8" fill="none" stroke="#9e7f4e" stroke-width="1.6" pointer-events="none" />
-      <rect x="11" y="11" width="1178" height="738" rx="5" fill="none" stroke="#c8af80" stroke-width="0.8" opacity="0.7" pointer-events="none" />
+      <rect x="6" y="6" width="1188" height="748" rx="8" fill="none" stroke="#8a692b" stroke-width="1.6" pointer-events="none" />
+      <rect x="11" y="11" width="1178" height="738" rx="5" fill="none" stroke="#b4ab9d" stroke-width="0.8" opacity="0.7" pointer-events="none" />
 
-      <text x="600" y="34" text-anchor="middle" font-size="14" font-weight="700" fill="#2a1d14">
+      <text x="600" y="34" text-anchor="middle" font-size="14" font-weight="700" fill="#1a1917">
         ${esc(bannerText)}
       </text>
 

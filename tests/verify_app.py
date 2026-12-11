@@ -36,8 +36,10 @@ REQUIRED_ASSETS = [
     "/js/app.js",
     "/js/art_catalog.js",
     "/js/svg_ink.js",
+    "/js/svg_overview.js",
     "/js/svg_grounds.js",
     "/js/svg_castle.js",
+    "/js/svg_hogsmeade.js",
     "/js/svg_routes.js",
 ]
 
@@ -76,6 +78,16 @@ REQUIRED_BINARY_ASSETS = [
     "/assets/scene-owlery-divination.png",
     "/assets/scene-magic-classroom.png",
     "/assets/scene-clocktower-courtyard.png",
+    "/assets/overview-world-atlas.png",
+    "/assets/portal-grounds-vignette.png",
+    "/assets/portal-castle-vignette.png",
+    "/assets/portal-hogsmeade-vignette.png",
+    "/assets/portal-routes-vignette.png",
+    "/assets/hogsmeade-street-map.png",
+    "/assets/vn-chronicler-crest.png",
+    "/assets/scene-forbidden-corridor.png",
+    "/assets/scene-hogsmeade-taverns.png",
+    "/assets/scene-astronomical-bridge.png",
 ]
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -261,6 +273,42 @@ def check_static_offline_integrity() -> None:
     print(f"  OK: {len(files_to_scan)} frontend files scanned, 0 external URLs, inline data: favicon present.")
 
 
+def check_static_design_lint() -> None:
+    print("[1b/4] Running lightweight static design-taste lint on UI HTML/CSS/JS...")
+    index_path = os.path.join(ROOT_DIR, "index.html")
+    css_path = os.path.join(ROOT_DIR, "styles.css")
+    js_files = sorted(glob.glob(os.path.join(ROOT_DIR, "js", "*.js")))
+    files_to_scan = [index_path, css_path, *js_files]
+
+    lint_rules = [
+        ("purple-ban", re.compile(r"#(?:7c3aed|9333ea)\b", re.IGNORECASE), "Banned violet/purple hex (#7c3aed / #9333ea)"),
+        ("gradient-ban", re.compile(r"(?:linear|radial)-gradient\(", re.IGNORECASE), "Banned CSS gradient (linear-gradient / radial-gradient)"),
+        ("lorem-ban", re.compile(r"lorem ipsum|dolor sit amet", re.IGNORECASE), "Placeholder copy (lorem ipsum)"),
+        ("emoji-ban", re.compile(r"[\U0001F300-\U0001FAFF\u2700-\u27BF\u2600-\u26FF]"), "Emoji character in UI source"),
+    ]
+    comment_line_re = re.compile(r"^\s*(?://|/\*|\*|<!--)")
+
+    violations = []
+    for fpath in files_to_scan:
+        rel = os.path.relpath(fpath, ROOT_DIR)
+        with open(fpath, "r", encoding="utf-8") as f:
+            for lineno, line in enumerate(f, start=1):
+                if "taste-skill-ignore" in line:
+                    continue
+                for rule_id, regex, msg in lint_rules:
+                    if rule_id == "emoji-ban" and comment_line_re.match(line):
+                        continue
+                    match = regex.search(line)
+                    if match:
+                        violations.append(f"{rel}:{lineno} [{rule_id}] {msg}: {match.group(0)!r}")
+
+    if violations:
+        raise AssertionError(
+            "Static design-taste lint violations found:\n  " + "\n  ".join(violations)
+        )
+    print(f"  OK: {len(files_to_scan)} UI files clean (0 banned hexes, gradients, lorem ipsum, or UI emojis).")
+
+
 def check_data_module() -> None:
     print("[2/4] Validating data/hogwarts_data.js schema & referential integrity...")
     res = subprocess.run(
@@ -396,6 +444,7 @@ def main() -> int:
     args = parser.parse_args()
 
     check_static_offline_integrity()
+    check_static_design_lint()
     check_data_module()
 
     port = pick_free_port()

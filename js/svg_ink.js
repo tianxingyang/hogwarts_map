@@ -1,7 +1,24 @@
 /**
  * Shared SVG Ink, Parchment Defs, Curved Trajectory & Architectural Silhouette Helpers
- * Pure, side-effect-free ES module consumed by svg_grounds.js, svg_castle.js, and svg_routes.js.
+ * Pure, side-effect-free ES module consumed by svg_overview.js, svg_grounds.js,
+ * svg_hogsmeade.js, svg_castle.js, and svg_routes.js.
  */
+
+export const DISPLAY_CATEGORY_COLORS = {
+  gate_transit: "#8a692b",
+  classroom: "#1f4e5f",
+  common_room: "#2d5a4c",
+  office_admin: "#2c5e54",
+  tower: "#334e68",
+  grounds: "#36593c",
+  hogsmeade: "#8c4a27",
+  secret: "#7a2c38",
+  movie_landmark: "#57534d",
+};
+
+export function getDisplayCategoryColor(categoryId, fallback = "#57534d") {
+  return DISPLAY_CATEGORY_COLORS[categoryId] || fallback;
+}
 
 const CJK_RE = /[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef（）《》·、：；，。？！“”‘’]/;
 
@@ -76,12 +93,12 @@ export function sharedInkDefs(prefix = "ink") {
   return `
     <defs>
       <pattern id="${p}-parchment" width="512" height="512" patternUnits="userSpaceOnUse">
-        <rect width="512" height="512" fill="#f4e7c8" />
-        <image href="assets/parchment-bg.png" x="0" y="0" width="512" height="512" opacity="0.58" preserveAspectRatio="xMidYMid slice" />
+        <rect width="512" height="512" fill="#f2efe9" />
+        <image href="assets/parchment-bg.png" x="0" y="0" width="512" height="512" opacity="0.42" preserveAspectRatio="xMidYMid slice" />
       </pattern>
       <filter id="${p}-magic-glow" filterUnits="userSpaceOnUse" x="-200" y="-200" width="2000" height="1600">
         <feGaussianBlur in="SourceAlpha" stdDeviation="3.2" result="blur" />
-        <feFlood flood-color="#d4a84b" flood-opacity="0.55" result="gold" />
+        <feFlood flood-color="#8a692b" flood-opacity="0.48" result="gold" />
         <feComposite in="gold" in2="blur" operator="in" result="glow" />
         <feMerge>
           <feMergeNode in="glow" />
@@ -89,11 +106,11 @@ export function sharedInkDefs(prefix = "ink") {
         </feMerge>
       </filter>
       <marker id="${p}-arrow-ink" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-        <path d="M 1.5 1.8 L 8.5 5 L 1.5 8.2 L 3.4 5 Z" fill="#5a3b24" />
+        <path d="M 1.5 1.8 L 8.5 5 L 1.5 8.2 L 3.4 5 Z" fill="#3a3733" />
       </marker>
       <radialGradient id="${p}-vignette" cx="50%" cy="50%" r="72%">
-        <stop offset="58%" stop-color="#f5ebd4" stop-opacity="0" />
-        <stop offset="100%" stop-color="#8c6b43" stop-opacity="0.18" />
+        <stop offset="58%" stop-color="#f2efe9" stop-opacity="0" />
+        <stop offset="100%" stop-color="#57534d" stop-opacity="0.16" />
       </radialGradient>
     </defs>`;
 }
@@ -211,16 +228,16 @@ export function chamberSilhouettePath(x, y, w, h, variant = "chamber") {
 
 function glyphShell(x, y, color, isSelected, innerSvg) {
   const ring = isSelected
-    ? `<circle class="node-halo" cx="${fmt(x)}" cy="${fmt(y)}" r="11.5" fill="none" stroke="#7a2320" stroke-width="1.6" stroke-dasharray="3 2" />`
+    ? `<circle class="node-halo" cx="${fmt(x)}" cy="${fmt(y)}" r="11.5" fill="none" stroke="#6b2724" stroke-width="1.6" stroke-dasharray="3 2" />`
     : "";
   return `<g class="landmark-glyph">${ring}<g transform="translate(${fmt(x)}, ${fmt(y)})">${innerSvg}</g></g>`;
 }
 
-export function groundLandmarkSvg(locId, x, y, color = "#533b2a", isSelected = false) {
+export function groundLandmarkSvg(locId, x, y, color = "#57534d", isSelected = false) {
   const c = esc(color);
-  const cream = "#fbf5e4";
-  const ink = "#271a11";
-  const fill = isSelected ? "#fff3d6" : cream;
+  const cream = "#faf8f4";
+  const ink = "#1a1917";
+  const fill = isSelected ? "#ede7dc" : cream;
 
   let inner = "";
   switch (locId) {

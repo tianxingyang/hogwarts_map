@@ -5,6 +5,62 @@
  */
 
 export const FOOTPRINTS_STRIP_SRC = "assets/marauder-footprints-strip.png";
+export const CHRONICLE_CREST_SRC = "assets/vn-chronicler-crest.png";
+
+export const REGION_ART = {
+  overview: {
+    id: "overview",
+    src: "assets/overview-world-atlas.png",
+    backdropSrc: "assets/overview-world-atlas.png",
+    title: "霍格沃茨全境立体图卷",
+    subtitle: "湖泊、高地、城堡塔楼与巫师村落的立体长卷",
+    caption: "霍格沃茨全境立体图卷 · 湖泊、高地、城堡与村落总览",
+  },
+  grounds: {
+    id: "grounds",
+    src: "assets/portal-grounds-vignette.png",
+    backdropSrc: "assets/grounds-terrain-wash.png",
+    title: "校园高地与黑湖禁林",
+    subtitle: "渡口灯船、夜骐马车道、温室与禁林边陲",
+    caption: "暮色自黑湖水面铺开，新生灯船与林边微光交织成校园疆域",
+  },
+  castle: {
+    id: "castle",
+    src: "assets/portal-castle-vignette.png",
+    backdropSrc: "assets/castle-cutaway-bg.png",
+    title: "霍格沃茨城堡与塔楼",
+    subtitle: "地下幽室、八层主楼与耸入夜空的五大高塔",
+    caption: "循英中楼层校订步入城堡纵深，自地牢与礼堂拾级直上云端塔尖",
+  },
+  hogsmeade: {
+    id: "hogsmeade",
+    src: "assets/portal-hogsmeade-vignette.png",
+    backdropSrc: "assets/hogsmeade-street-map.png",
+    title: "霍格莫德村与列车驿站",
+    subtitle: "积雪歪斜的屋檐、大街商铺与山坡尽头的棚屋",
+    caption: "越过铁道与石墙，步入灯窗温暖的全巫师村落大街",
+  },
+  routes: {
+    id: "routes",
+    src: "assets/portal-routes-vignette.png",
+    backdropSrc: "assets/routes-underground-bg.png",
+    title: "隐秘通道与地下脉络",
+    subtitle: "挂毯暗门、怪兽螺旋梯与通往村落的秘径",
+    caption: "墨迹流淌于石壁与地底之间，勾连起霍格沃茨所有隐藏通路",
+  },
+};
+
+export function getOverviewArtwork() {
+  return {
+    src: REGION_ART.overview.src,
+    title: REGION_ART.overview.title,
+    caption: REGION_ART.overview.caption,
+  };
+}
+
+export function getRegionArtwork(regionId) {
+  return REGION_ART[regionId] || REGION_ART.overview;
+}
 
 const LOCATION_ART = {
   // Grounds & Perimeter Landmarks
@@ -36,17 +92,32 @@ const LOCATION_ART = {
 
   // Movie Grounds & Castle Bridges / Courtyards
   "movie-entrance-courtyard": { src: "assets/scene-clocktower-courtyard.png", caption: "悬崖入口庭院与钟楼连廊" },
-  "movie-viaduct": { src: "assets/map-hogwarts-castle.png", caption: "横跨峡谷的高架石桥与主堡" },
-  "movie-stone-bridge": { src: "assets/scene-clocktower-courtyard.png", caption: "连缀主堡与场地的石桥" },
-  "movie-covered-bridge": { src: "assets/scene-clocktower-courtyard.png", caption: "横跨峡谷的木结构棚桥/廊桥" },
+  "movie-viaduct": { src: "assets/scene-astronomical-bridge.png", caption: "横跨苏格兰幽谷的高架石桥与主堡群塔" },
+  "movie-stone-bridge": { src: "assets/scene-astronomical-bridge.png", caption: "连缀主堡与场地的石砌拱桥" },
+  "movie-covered-bridge": { src: "assets/scene-astronomical-bridge.png", caption: "横跨幽谷的木构廊桥与石拱倒影" },
   "movie-stone-circle": { src: "assets/scene-clocktower-courtyard.png", caption: "通向海格小屋的环状石堆高地" },
   "movie-clock-tower": { src: "assets/scene-clocktower-courtyard.png", caption: "钟塔巨型钟摆与喷泉广场" },
   "movie-quad-courtyard": { src: "assets/scene-clocktower-courtyard.png", caption: "四合院拱廊与中央庭院" },
-  "movie-bridge-24": { src: "assets/scene-clocktower-courtyard.png", caption: "高空连桥与石砌拱廊" },
+  "movie-bridge-24": { src: "assets/scene-astronomical-bridge.png", caption: "悬跨深壑连通塔楼群的高空连桥" },
   "movie-long-gallery": { src: "assets/castle-greathall-plan.png", caption: "哥特尖拱长廊与彩窗光影" },
   "movie-moving-staircases": { src: "assets/scene-grand-staircase.png", caption: "移动楼梯主塔与肖像画墙" },
   "movie-central-tower": { src: "assets/map-hogwarts-castle.png", caption: "主堡中央高塔群" },
   "movie-dark-tower": { src: "assets/scene-ravenclaw-astronomy.png", caption: "月夜高耸的石砌黑塔" },
+
+  // Hogsmeade Village & Outskirts
+  "hogsmeade-village": { src: "assets/hogsmeade-street-map.png", caption: "雪意薄笼的霍格莫德村与曲折大街" },
+  "shrieking-shack": { src: "assets/portal-hogsmeade-vignette.png", caption: "暮雪山坡尽头孤立的尖叫棚屋" },
+  "sirius-cavern": { src: "assets/map-hogsmeade-village.png", caption: "霍格莫德东侧山坡外缘的隐秘岩洞" },
+  "honeydukes": { src: "assets/scene-hogsmeade-taverns.png", caption: "灯火暖亮的蜂蜜公爵糖果店与地窖入口" },
+  "zonkos": { src: "assets/scene-hogsmeade-taverns.png", caption: "橱窗琳琅的佐科笑料店" },
+  "madam-puddifoots": { src: "assets/scene-hogsmeade-taverns.png", caption: "支巷灯影间的帕笛芙夫人茶馆" },
+  "three-broomsticks": { src: "assets/scene-hogsmeade-taverns.png", caption: "暖意氤氲的三把扫帚酒吧" },
+  "scrivenshafts": { src: "assets/map-hogsmeade-village.png", caption: "霍格莫德大街中段的文人居羽毛笔店" },
+  "gladrags": { src: "assets/map-hogsmeade-village.png", caption: "陈列各色巫师袍服的风雅牌服装店" },
+  "hogsmeade-post-office": { src: "assets/map-hogsmeade-village.png", caption: "猫头鹰栖满架台的霍格莫德邮局" },
+  "hogs-head": { src: "assets/scene-hogsmeade-taverns.png", caption: "偏巷深处昏暗粗砺的猪头酒吧" },
+  "dervish-banges": { src: "assets/map-hogsmeade-village.png", caption: "大街东段的德维斯-班斯魔法用品店" },
+  "stile-end-road": { src: "assets/portal-hogsmeade-vignette.png", caption: "越过村尾梯凳的乡野山径" },
 
   // 1F Entrance Hall & Great Hall
   "great-hall": { src: "assets/scene-great-hall.png", caption: "悬浮蜡烛与星空穹顶下的大礼堂" },
@@ -75,7 +146,7 @@ const LOCATION_ART = {
   "mcgonagall-office": { src: "assets/scene-headmaster-office.png", caption: "麦格教授的石砌书房办公室" },
   "trophy-room": { src: "assets/castle-greathall-plan.png", caption: "水晶奖杯柜与盔甲长廊" },
   "umbridge-office": { src: "assets/scene-headmaster-office.png", caption: "四楼教职办公室空间" },
-  "forbidden-corridor-4f": { src: "assets/scene-chamber-secrets.png", caption: "通往地下活板门的四楼右侧禁区" },
+  "forbidden-corridor-4f": { src: "assets/scene-forbidden-corridor.png", caption: "四楼右侧禁区尽头与三头犬镇守的活板门" },
   "one-eyed-witch": { src: "assets/scene-secret-passages.png", caption: "独眼驼背女巫雕像与通往蜂蜜公爵的密道" },
   "gryffindor-shortcut-4f": { src: "assets/scene-grand-staircase.png", caption: "挂毯与楼梯间的四楼捷径" },
   "library": { src: "assets/scene-library-ror.png", caption: "铁链禁书区与哥特穹顶图书馆" },
@@ -99,7 +170,7 @@ const LOCATION_ART = {
   "slytherin-common-room": { src: "assets/scene-slytherin-dungeon.png", caption: "黑湖水底微光映照的斯莱特林休息室" },
   "kitchens": { src: "assets/scene-hufflepuff-kitchens.png", caption: "水果静物画后炉火正旺的地下厨房" },
   "hufflepuff-common-room": { src: "assets/scene-hufflepuff-kitchens.png", caption: "橡木酒桶拱廊后的赫奇帕奇休息室" },
-  "philosophers-stone-chambers": { src: "assets/scene-chamber-secrets.png", caption: "活板门之下的魔法石七层关卡" },
+  "philosophers-stone-chambers": { src: "assets/scene-forbidden-corridor.png", caption: "活板门之下的魔法石七层关卡" },
   "chamber-of-secrets": { src: "assets/scene-chamber-secrets.png", caption: "蛇雕石柱与圆盘蛇锁守护的密室" },
   "gryffindor-tower": { src: "assets/scene-gryffindor-tower.png", caption: "高耸的格兰芬多塔楼与红金休息室" },
   "ravenclaw-tower": { src: "assets/scene-ravenclaw-astronomy.png", caption: "直入夜空的拉文克劳西侧高塔" },
@@ -119,7 +190,7 @@ const ROUTE_ART = {
   r8: { src: "assets/scene-secret-passages.png", caption: "轻敲独眼驼背女巫雕像步入蜂蜜公爵地道" },
   r9: { src: "assets/scene-library-ror.png", caption: "五楼镜后已坍塌的霍格莫德密道" },
   r10: { src: "assets/map-whomping-willow.png", caption: "按住打人柳树节潜入尖叫棚屋秘密隧道" },
-  r11: { src: "assets/scene-chamber-secrets.png", caption: "四楼右侧禁区活板门直通魔法石深层关卡" },
+  r11: { src: "assets/scene-forbidden-corridor.png", caption: "四楼右侧禁区活板门直通魔法石深层关卡" },
   r12: { src: "assets/scene-chamber-secrets.png", caption: "桃金娘盥洗室蛇语管道直坠地下深处密室" },
 };
 
@@ -129,7 +200,7 @@ const FLOOR_BACKDROP = {
   "1f": { src: "assets/castle-greathall-plan.png", opacity: 0.24 },
   "2f": { src: "assets/scene-magic-classroom.png", opacity: 0.2 },
   "3f": { src: "assets/scene-clocktower-courtyard.png", opacity: 0.2 },
-  "4f": { src: "assets/scene-secret-passages.png", opacity: 0.2 },
+  "4f": { src: "assets/scene-forbidden-corridor.png", opacity: 0.2 },
   "5f": { src: "assets/scene-library-ror.png", opacity: 0.2 },
   "6f": { src: "assets/castle-greathall-plan.png", opacity: 0.19 },
   "7f": { src: "assets/scene-grand-staircase.png", opacity: 0.2 },
@@ -139,7 +210,7 @@ const FLOOR_BACKDROP = {
 
 const BVF_ART = {
   "bvf-floor-rule": { src: "assets/castle-cutaway-bg.png", caption: "十层城堡剖面与英中楼层对照" },
-  "bvf-directors": { src: "assets/scene-clocktower-courtyard.png", caption: "斯图尔特·克雷格模型与卡隆钟塔廊桥串联" },
+  "bvf-directors": { src: "assets/scene-astronomical-bridge.png", caption: "斯图尔特·克雷格模型与卡隆钟塔廊桥串联" },
   "bvf-front-entrance": { src: "assets/scene-grand-staircase.png", caption: "大门厅、计分沙漏与大理石阶演进" },
   "bvf-boathouse-shack": { src: "assets/map-black-lake-squid.png", caption: "原著常春藤地下码头 vs 电影湖畔船库" },
   "bvf-west-tower": { src: "assets/scene-owlery-divination.png", caption: "西塔楼、猫头鹰棚屋与黑塔对照" },
