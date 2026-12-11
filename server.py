@@ -10,13 +10,15 @@ import socketserver
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-UTF8_MIME_TYPES = {
+EXPLICIT_MIME_TYPES = {
     ".html": "text/html; charset=utf-8",
     ".css": "text/css; charset=utf-8",
     ".js": "application/javascript; charset=utf-8",
     ".mjs": "application/javascript; charset=utf-8",
     ".json": "application/json; charset=utf-8",
     ".svg": "image/svg+xml; charset=utf-8",
+    ".png": "image/png",
+    ".webp": "image/webp",
 }
 
 
@@ -28,14 +30,14 @@ class ReusableThreadingTCPServer(socketserver.ThreadingTCPServer):
 class HogwartsRequestHandler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {
         **http.server.SimpleHTTPRequestHandler.extensions_map,
-        **UTF8_MIME_TYPES,
+        **EXPLICIT_MIME_TYPES,
     }
 
     def guess_type(self, path):
         _, ext = os.path.splitext(path)
         lower_ext = ext.lower()
-        if lower_ext in UTF8_MIME_TYPES:
-            return UTF8_MIME_TYPES[lower_ext]
+        if lower_ext in EXPLICIT_MIME_TYPES:
+            return EXPLICIT_MIME_TYPES[lower_ext]
         return super().guess_type(path)
 
 

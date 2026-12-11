@@ -1,8 +1,18 @@
 /**
  * SVG Renderer for View 2: Castle Elevation (10 Floors + 5 Towers) & Per-Floor Architectural Plans
  * - Elevation: viewBox="0 0 1280 980"
- * - Floorplan: viewBox="0 0 1000 620" (faithful img20 layout on 1f + schematic + crossRefs portals)
+ * - Floorplan: viewBox="0 0 1000 620" (faithful img20 layout on 1f + architectural chambers + crossRefs portals)
  */
+
+import {
+  esc,
+  approxPillWidth,
+  curvedArcPath,
+  sharedInkDefs,
+  scrollCartouchePath,
+  chamberSilhouettePath,
+} from "./svg_ink.js";
+import { getFloorBackdrop } from "./art_catalog.js";
 
 const SHORT_ELEV_LABELS = {
   "oak-front-doors": "橡木大门",
@@ -81,14 +91,6 @@ const ELEVATION_BANDS = [
   { id: "deep", cn: "深处", uk: "Deep", y: 850, h: 84, fill: "#ddd2be" },
 ];
 
-function esc(str) {
-  return String(str ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
-
 function getPillDims(loc) {
   if (loc.floorId === "1f") return { w: 118, h: 28, fs: 10.5 };
   if (loc.floorId === "dungeon") return { w: 138, h: 32, fs: 10.5 };
@@ -105,6 +107,18 @@ function getPillDims(loc) {
   return { w: 160, h: 32, fs: 11 };
 }
 
+function getElevationVariant(loc) {
+  if (loc.floorId === "towers" || loc.floorId === "8f") return "spire";
+  if (loc.id === "great-hall" || loc.floorId === "dungeon" || loc.floorId === "deep") return "vault";
+  return "chamber";
+}
+
+function getFloorplanVariant(floorId) {
+  if (floorId === "towers") return "spire";
+  if (floorId === "deep" || floorId === "dungeon" || floorId === "8f") return "vault";
+  return "chamber";
+}
+
 function isLocMatched(loc, state) {
   if (state.activeCategory && loc.category !== state.activeCategory) return false;
   if (state.onlyBookVsFilm && !loc.bookVsFilm) return false;
@@ -116,47 +130,226 @@ function isLocMatched(loc, state) {
   return true;
 }
 
+function fitTextSize(text, maxWidth, candidates = [13, 12, 11, 10]) {
+  for (const fs of candidates) {
+    if (approxPillWidth(text, fs) <= maxWidth) return fs;
+  }
+  return candidates[candidates.length - 1];
+}
+
+function splitChamberTitle(name, maxWidth) {
+  if (approxPillWidth(name, 10.5) <= maxWidth) {
+    const fs = fitTextSize(name, maxWidth, [13, 12, 11.5, 10.5]);
+    return { lines: [name], fs };
+  }
+  const parenIdx = name.indexOf("（");
+  if (parenIdx > 2) {
+    const l1 = name.slice(0, parenIdx).trim();
+    const l2 = name.slice(parenIdx).trim();
+    const fs = Math.min(
+      fitTextSize(l1, maxWidth, [12, 11, 10]),
+      fitTextSize(l2, maxWidth, [11, 10, 9.5])
+    );
+    return { lines: [l1, l2], fs };
+  }
+  const mid = Math.ceil(name.length / 2);
+  return { lines: [name.slice(0, mid), name.slice(mid)], fs: 10 };
+}
+
+function clampSummaryToWidth(summary, maxWidth, fontSize = 10.5) {
+  const s = String(summary ?? "");
+  if (approxPillWidth(s, fontSize) <= maxWidth) return s;
+  let end = s.length;
+  while (end > 4 && approxPillWidth(s.slice(0, end) + "…", fontSize) > maxWidth) {
+    end--;
+  }
+  return s.slice(0, Math.max(4, end)) + "…";
+}
+
+function cornerRivetsSvg(x, y, w, h, color = "#8c6b43") {
+  const r = 1.6;
+  const o = 7;
+  return `
+    <g fill="${color}" opacity="0.45" pointer-events="none">
+      <circle cx="${x + o}" cy="${y + o}" r="${r}" />
+      <circle cx="${x + w - o}" cy="${y + o}" r="${r}" />
+      <circle cx="${x + o}" cy="${y + h - o}" r="${r}" />
+      <circle cx="${x + w - o}" cy="${y + h - o}" r="${r}" />
+    </g>`;
+}
+
+function elevationCastleRoofAndWallsSvg() {
+  // Flanked turrets rise up to y=14 outside the centered title text span (x=210..698)
+  return `
+    <g pointer-events="none">
+      <!-- Crowning Pitched Slate Roofs, Battlements & Flanking Spires above 8F (y=42) -->
+      <path d="M 52 42 L 58 26 L 78 13 L 98 26 L 106 42 Z" fill="#5e5246" stroke="#3b2b1d" stroke-width="1.3" />
+      <line x1="78" y1="6" x2="78" y2="14" stroke="#3b2b1d" stroke-width="1.4" />
+      <circle cx="78" cy="6" r="1.8" fill="#b8862d" />
+      <path d="M 106 42 L 138 29 L 170 42 Z" fill="#6b5b4b" stroke="#3b2b1d" stroke-width="1.2" />
+
+      <path d="M 176 42 L 176 35 L 194 35 L 194 40 L 214 40 L 214 35 L 234 35 L 234 40 L 254 40 L 254 35 L 274 35 L 274 40
+               L 454 34 L 634 40 L 634 35 L 654 35 L 654 40 L 674 40 L 674 35 L 694 35 L 694 40 L 714 40 L 714 35 L 732 35 L 732 42 Z"
+            fill="#8c7557" fill-opacity="0.45" stroke="#533b2a" stroke-width="1.1" />
+
+      <path d="M 738 42 L 770 29 L 802 42 Z" fill="#6b5b4b" stroke="#3b2b1d" stroke-width="1.2" />
+      <path d="M 802 42 L 810 26 L 830 13 L 850 26 L 856 42 Z" fill="#5e5246" stroke="#3b2b1d" stroke-width="1.3" />
+      <line x1="830" y1="6" x2="830" y2="14" stroke="#3b2b1d" stroke-width="1.4" />
+      <circle cx="830" cy="6" r="1.8" fill="#b8862d" />
+
+      <!-- Outer Castle Ashlar Buttress Walls (1F-8F) -->
+      <path d="M 52 42 L 58 42 L 58 756 L 50 756 L 50 672 L 52 672 Z" fill="#cbb58d" stroke="#6b513d" stroke-width="1.1" />
+      <path d="M 850 42 L 856 42 L 858 756 L 850 756 Z" fill="#cbb58d" stroke="#6b513d" stroke-width="1.1" />
+    </g>
+  `;
+}
+
+function elevationBandSvg(band, isFloorActive) {
+  const isUpper = band.id !== "dungeon" && band.id !== "deep";
+  const strokeCol = isFloorActive ? "#7a2320" : isUpper ? "#b99e6e" : "#786954";
+  const strokeW = isFloorActive ? 2.4 : 1.25;
+
+  let tierBackdrop = "";
+  if (isUpper) {
+    // Architectural beveled stone chamber shell + subtle Gothic lancet window tracery
+    tierBackdrop = `
+      <path d="M 58 ${band.y + 4} L 64 ${band.y} L 844 ${band.y} L 850 ${band.y + 4} L 850 ${band.y + band.h - 4} L 844 ${band.y + band.h} L 64 ${band.y + band.h} L 58 ${band.y + band.h - 4} Z"
+        fill="${band.fill}" fill-opacity="0.62" stroke="${strokeCol}" stroke-width="${strokeW}" />
+      <g stroke="#8c6b43" stroke-opacity="0.16" fill="none" stroke-width="1" pointer-events="none">
+        <path d="M 110 ${band.y + band.h - 6} L 110 ${band.y + 22} Q 125 ${band.y + 8} 140 ${band.y + 22} L 140 ${band.y + band.h - 6}" />
+        <path d="M 439 ${band.y + band.h - 6} L 439 ${band.y + 22} Q 454 ${band.y + 8} 469 ${band.y + 22} L 469 ${band.y + band.h - 6}" />
+        <path d="M 768 ${band.y + band.h - 6} L 768 ${band.y + 22} Q 783 ${band.y + 8} 798 ${band.y + 22} L 798 ${band.y + band.h - 6}" />
+      </g>`;
+
+    // Beveled stone masonry floor slab separating upper floors
+    if (band.id !== "1f") {
+      const slabY = band.y + band.h;
+      tierBackdrop += `
+        <g pointer-events="none">
+          <path d="M 54 ${slabY} L 854 ${slabY} L 850 ${slabY + 6} L 58 ${slabY + 6} Z"
+            fill="#d3bd92" stroke="#7c624d" stroke-width="0.9" />
+          <path d="M 150 ${slabY} L 150 ${slabY + 6} M 290 ${slabY} L 290 ${slabY + 6} M 454 ${slabY} L 454 ${slabY + 6} M 618 ${slabY} L 618 ${slabY + 6} M 758 ${slabY} L 758 ${slabY + 6}"
+            stroke="#8c6b43" stroke-opacity="0.45" stroke-width="0.9" />
+        </g>`;
+    }
+  } else {
+    // Subterranean rough-hewn cavern arches for dungeon & deep
+    const y0 = band.y;
+    const y1 = band.y + band.h;
+    tierBackdrop = `
+      <path d="M 56 ${y1} L 54 ${y0 + 18} Q 140 ${y0 + 2} 220 ${y0 + 12} Q 340 ${y0 - 2} 454 ${y0 + 10} Q 570 ${y0 - 2} 690 ${y0 + 12} Q 780 ${y0 + 2} 854 ${y0 + 18} L 852 ${y1} Z"
+        fill="${band.fill}" fill-opacity="0.66" stroke="${strokeCol}" stroke-width="${strokeW}" />
+      <g stroke="#5a4a3a" stroke-opacity="0.22" fill="none" stroke-width="1.1" pointer-events="none">
+        <path d="M 78 ${y1 - 4} Q 155 ${y0 + 10} 232 ${y1 - 4}" />
+        <path d="M 330 ${y1 - 4} Q 454 ${y0 + 8} 578 ${y1 - 4}" />
+        <path d="M 676 ${y1 - 4} Q 753 ${y0 + 10} 830 ${y1 - 4}" />
+        ${
+          band.id === "deep"
+            ? `<path d="M 80 ${y1 - 8} Q 180 ${y1 - 12} 280 ${y1 - 8} Q 380 ${y1 - 4} 480 ${y1 - 8} Q 580 ${y1 - 12} 680 ${y1 - 8} Q 760 ${y1 - 5} 830 ${y1 - 8}" stroke="#233b54" stroke-opacity="0.28" />`
+            : ""
+        }
+      </g>`;
+  }
+
+  // Left Floor Tab Cartouche
+  const tabCy = band.y + band.h / 2;
+  const tabFill = isFloorActive ? "#7a2320" : "#533b2a";
+  const tabPath = scrollCartouchePath(28, tabCy, 44, band.h - 2, 4);
+
+  return `
+    <g>
+      ${tierBackdrop}
+      <path d="${tabPath}" fill="${tabFill}" stroke="#d4a84b" stroke-width="${isFloorActive ? 1.5 : 0.9}" />
+      <text x="28" y="${tabCy - 4}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fbf5e4">${esc(band.cn)}</text>
+      <text x="28" y="${tabCy + 12}" text-anchor="middle" font-size="9.5" fill="#e8d4ac">${esc(band.uk)}</text>
+    </g>`;
+}
+
+function elevationTowersAndBlueprintSvg(towersPanelActive) {
+  const borderCol = towersPanelActive ? "#7a2320" : "#b99c6b";
+  const borderW = towersPanelActive ? 2.4 : 1.5;
+
+  return `
+    <g pointer-events="none">
+      <!-- Five Towers Pointed Spire Roofs & Lancet Motifs (clear of y=25 header text) -->
+      <path d="M 878 42 L 896 16 L 914 42 Z" fill="#5e5246" stroke="#3b2b1d" stroke-width="1.2" />
+      <line x1="896" y1="8" x2="896" y2="16" stroke="#3b2b1d" stroke-width="1.2" />
+      <path d="M 918 42 L 932 25 L 946 42 Z" fill="#6b5b4b" stroke="#3b2b1d" stroke-width="1.1" />
+      <path d="M 1190 42 L 1204 25 L 1218 42 Z" fill="#6b5b4b" stroke="#3b2b1d" stroke-width="1.1" />
+      <path d="M 1222 42 L 1240 16 L 1258 42 Z" fill="#5e5246" stroke="#3b2b1d" stroke-width="1.2" />
+      <line x1="1240" y1="8" x2="1240" y2="16" stroke="#3b2b1d" stroke-width="1.2" />
+
+      <!-- Five Towers Gothic Gallery Frame -->
+      <path d="M 874 52 Q 874 42 884 42 L 1252 42 Q 1262 42 1262 52 L 1262 532 L 1254 540 L 882 540 L 874 532 Z"
+        fill="#f7efdc" fill-opacity="0.72" stroke="${borderCol}" stroke-width="${borderW}" />
+      <image href="assets/scene-ravenclaw-astronomy.png" x="884" y="64" width="368" height="218"
+        preserveAspectRatio="xMidYMid meet" opacity="0.24" style="mix-blend-mode:multiply" />
+      <g stroke="#8c6b43" stroke-opacity="0.18" fill="none" stroke-width="1.1">
+        <path d="M 906 530 L 906 72 Q 1068 44 1230 72 L 1230 530" />
+        <path d="M 932 520 L 932 108 Q 950 86 968 108 L 968 520" />
+        <path d="M 1168 520 L 1168 108 Q 1186 86 1204 108 L 1204 520" />
+      </g>
+      ${cornerRivetsSvg(874, 42, 388, 498)}
+
+      <!-- Film 29-Point Antique Blueprint Cartouche -->
+      <path d="${chamberSilhouettePath(874, 558, 388, 376, "chamber")}"
+        fill="#eaeeef" fill-opacity="0.78" stroke="#3b556e" stroke-width="1.6" />
+      <image href="assets/scene-clocktower-courtyard.png" x="884" y="610" width="368" height="280"
+        preserveAspectRatio="xMidYMid meet" opacity="0.22" style="mix-blend-mode:multiply" />
+      <path d="${chamberSilhouettePath(880, 564, 376, 364, "chamber")}"
+        fill="none" stroke="#64748b" stroke-width="0.9" stroke-dasharray="4 3" />
+      <g stroke="#64748b" stroke-opacity="0.14" stroke-width="0.8">
+        <line x1="884" y1="654" x2="1252" y2="654" />
+        <line x1="884" y1="730" x2="1252" y2="730" />
+        <line x1="884" y1="806" x2="1252" y2="806" />
+        <line x1="884" y1="882" x2="1252" y2="882" />
+        <line x1="1068" y1="596" x2="1068" y2="924" />
+      </g>
+      <path d="${scrollCartouchePath(1068, 578, 256, 24, 6)}"
+        fill="#dce5ea" stroke="#3b556e" stroke-width="1.2" />
+      <text x="1068" y="582" text-anchor="middle" font-size="11.5" font-weight="700" fill="#233b54">
+        电影 29 点布局 · 塔楼与庭院架构
+      </text>
+    </g>
+  `;
+}
+
+function elevationConnectorsSvg() {
+  const trajectories = [
+    { p1: [200, 533], p2: [575, 83], bend: -0.18, color: "#b45309" },
+    { p1: [165, 464], p2: [280, 893], bend: -0.22, color: "#be123c" },
+    { p1: [695, 644], p2: [640, 893], bend: 0.22, color: "#be123c" },
+  ];
+
+  const items = trajectories
+    .map(({ p1, p2, bend, color }) => {
+      const d = curvedArcPath(p1, p2, bend);
+      return `
+        <path d="${d}" stroke="${color}" stroke-width="5.5" stroke-opacity="0.14" stroke-linecap="round" />
+        <path d="${d}" stroke="${color}" stroke-width="1.7" stroke-dasharray="5 4" stroke-opacity="0.72" stroke-linecap="round" />
+        <g>
+          <circle cx="${p1[0]}" cy="${p1[1]}" r="5.5" fill="#fbf5e4" stroke="#b8862d" stroke-width="1.6" />
+          <circle cx="${p1[0]}" cy="${p1[1]}" r="2.3" fill="${color}" />
+          <circle cx="${p2[0]}" cy="${p2[1]}" r="5.5" fill="#fbf5e4" stroke="#b8862d" stroke-width="1.6" />
+          <circle cx="${p2[0]}" cy="${p2[1]}" r="2.3" fill="${color}" />
+        </g>`;
+    })
+    .join("");
+
+  return `<g fill="none" pointer-events="none">${items}</g>`;
+}
+
 export function renderCastleElevationSvg(state, { categoriesById, locations }) {
   const selectedId = state.selectedLocationId;
   const activeFloor = state.activeFloor;
   const elevLocs = locations.filter((l) => l.elevationPos);
 
-  const bandsSvg = ELEVATION_BANDS.map((band) => {
-    const isFloorActive = activeFloor === band.id;
-    return `
-      <g>
-        <rect x="54" y="${band.y}" width="800" height="${band.h}" rx="6"
-          fill="${band.fill}"
-          stroke="${isFloorActive ? "#7a2320" : "#c7b184"}"
-          stroke-width="${isFloorActive ? 2.4 : 1.2}" />
-        <rect x="6" y="${band.y}" width="44" height="${band.h}" rx="5"
-          fill="${isFloorActive ? "#7a2320" : "#5a4232"}" />
-        <text x="28" y="${band.y + band.h / 2 - 4}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fbf6e8">${esc(band.cn)}</text>
-        <text x="28" y="${band.y + band.h / 2 + 12}" text-anchor="middle" font-size="9.5" fill="#e8d4ac">${esc(band.uk)}</text>
-      </g>`;
-  }).join("");
+  const bandsSvg = ELEVATION_BANDS.map((band) =>
+    elevationBandSvg(band, activeFloor === band.id)
+  ).join("");
 
-  const towersPanelActive = activeFloor === "towers";
-  const towersPanelSvg = `
-    <g>
-      <rect x="874" y="42" width="388" height="498" rx="8"
-        fill="#f7efdc" stroke="${towersPanelActive ? "#7a2320" : "#b99c6b"}" stroke-width="${towersPanelActive ? 2.4 : 1.5}" />
-      <rect x="874" y="558" width="388" height="376" rx="8"
-        fill="#eef1f3" stroke="#7c8b99" stroke-width="1.5" stroke-dasharray="6 4" />
-      <text x="1068" y="579" text-anchor="middle" font-size="11.5" font-weight="700" fill="#334155">
-        电影 29 点布局 · 塔楼与庭院架构
-      </text>
-    </g>
-  `;
-
-  // Vertical connection hint lines (3F Gargoyle -> 8F Headmaster, 2F Myrtle -> Deep, 4F Fluffy -> Deep)
-  const connectorsSvg = `
-    <g fill="none" stroke-dasharray="4 4" opacity="0.5">
-      <path d="M 200 515 L 575 103" stroke="#b45309" stroke-width="1.6" />
-      <path d="M 165 480 L 280 874" stroke="#be123c" stroke-width="1.5" />
-      <path d="M 695 660 L 640 874" stroke="#be123c" stroke-width="1.5" />
-    </g>
-  `;
+  const towersPanelSvg = elevationTowersAndBlueprintSvg(activeFloor === "towers");
+  const connectorsSvg = elevationConnectorsSvg();
 
   const nodesSvg = elevLocs
     .map((loc) => {
@@ -165,35 +358,55 @@ export function renderCastleElevationSvg(state, { categoriesById, locations }) {
       const isSelected = loc.id === selectedId;
       const { x, y } = loc.elevationPos;
       const { w, h, fs } = getPillDims(loc);
+      const px = x - w / 2;
+      const py = y - h / 2;
+      const variant = getElevationVariant(loc);
+      const shapePath = chamberSilhouettePath(px, py, w, h, variant);
       const label = SHORT_ELEV_LABELS[loc.id] || loc.name;
+      const stripeTop = variant === "spire" ? py + 7 : variant === "vault" ? py + 9 : py + 5;
+      const stripeH = Math.max(10, h - (stripeTop - py) - 5);
+
       return `
         <g class="svg-node ${matched ? "" : "dimmed"} ${isSelected ? "selected" : ""}"
            data-location-id="${esc(loc.id)}" tabindex="0" role="button" aria-label="${esc(loc.name)}">
-          <rect class="node-pill" x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="6"
+          ${
+            isSelected
+              ? `<path class="node-halo" d="${chamberSilhouettePath(px - 3, py - 3, w + 6, h + 6, variant)}" fill="none" stroke="#d4a84b" stroke-width="3" opacity="0.55" />`
+              : ""
+          }
+          <path class="node-shape node-pill" d="${shapePath}"
             fill="${isSelected ? "#fff3d6" : "#fffcf5"}"
-            stroke="${isSelected ? "#7a2320" : cat.color}" stroke-width="${isSelected ? 2.5 : 1.4}" />
-          <rect x="${x - w / 2}" y="${y - h / 2}" width="6" height="${h}" rx="3" fill="${cat.color}" />
-          <text x="${x + 3}" y="${y + 4}" text-anchor="middle" font-size="${fs}" font-weight="600" fill="#2a1d14">${esc(label)}</text>
+            stroke="${isSelected ? "#7a2320" : cat.color}" stroke-width="${isSelected ? 2.5 : 1.45}" />
+          <rect x="${px + 4}" y="${stripeTop}" width="4.5" height="${stripeH}" rx="2" fill="${cat.color}" />
+          <text x="${x + 3}" y="${y + 4}" text-anchor="middle" font-size="${fs}" font-weight="600" fill="#271a11">${esc(label)}</text>
         </g>`;
     })
     .join("");
 
   return `
     <svg viewBox="0 0 1280 980" role="img" aria-label="霍格沃茨城堡十层与五大塔楼立体纵览图">
-      <rect x="0" y="0" width="1280" height="980" fill="#f5edd9" />
-      <rect x="4" y="4" width="1272" height="972" rx="8" fill="none" stroke="#c7b184" stroke-width="1.5" />
-      <text x="454" y="25" text-anchor="middle" font-size="14" font-weight="700" fill="#2a1d14">
+      ${sharedInkDefs("castle-elev")}
+      <rect x="0" y="0" width="1280" height="980" fill="url(#castle-elev-parchment)" />
+      <rect x="0" y="0" width="1280" height="980" fill="url(#castle-elev-vignette)" pointer-events="none" />
+      <image href="assets/castle-cutaway-bg.png" x="34" y="20" width="842" height="908"
+        preserveAspectRatio="xMidYMid slice" opacity="0.4" style="mix-blend-mode:multiply" pointer-events="none" />
+      <image href="assets/castle-watermark.png" x="892" y="210" width="352" height="352" opacity="0.16" style="mix-blend-mode:multiply" pointer-events="none" />
+      <rect x="5" y="5" width="1270" height="970" rx="6" fill="none" stroke="#b99c6b" stroke-width="1.6" pointer-events="none" />
+      <rect x="10" y="10" width="1260" height="960" rx="4" fill="none" stroke="#c7b184" stroke-width="0.9" pointer-events="none" />
+
+      <text x="454" y="25" text-anchor="middle" font-size="14" font-weight="700" fill="#271a11">
         城堡主楼十层立体纵览（中译一至八楼 = 英制 Ground–7th Floor）
       </text>
-      <text x="1068" y="25" text-anchor="middle" font-size="14" font-weight="700" fill="#2a1d14">
+      <text x="1068" y="25" text-anchor="middle" font-size="14" font-weight="700" fill="#271a11">
         五大塔楼索引与电影建筑补充
       </text>
+      ${elevationCastleRoofAndWallsSvg()}
       ${bandsSvg}
       ${towersPanelSvg}
       ${connectorsSvg}
       ${nodesSvg}
-      <text x="640" y="962" text-anchor="middle" font-size="11" fill="#6b513d">
-        提示：点击任意房间胶囊查看考据详情；切换上方“分层平面细节”可查看一楼 img20 门厅布局及跨层传送门
+      <text x="640" y="960" text-anchor="middle" font-size="11" fill="#533b2a">
+        提示：点击任意建筑轮廓查看考据详情；切换上方“分层平面细节”可查看一楼 img20 门厅布局及跨层传送门
       </text>
     </svg>
   `;
@@ -213,7 +426,6 @@ function renderOneFloorImg20Svg(state, { categoriesById, locations }) {
   const strokeFor = (loc, fallback) => (loc.id === selectedId ? "#7a2320" : fallback);
   const strokeWFor = (loc, fallback = 1.6) => (loc.id === selectedId ? 2.8 : fallback);
 
-  // Faithful img20 Ground Floor west-section layout + 1F Girls' Bathroom & Staffroom
   const classroom11 = byId.get("classroom-11");
   const waiting = byId.get("waiting-chamber");
   const entrance = byId.get("entrance-hall");
@@ -230,171 +442,248 @@ function renderOneFloorImg20Svg(state, { categoriesById, locations }) {
   const cBath = categoriesById.get(bath1f.category)?.color || "#b45309";
   const cStaff = categoriesById.get(staff.category)?.color || "#0f766e";
 
+  const houseTables = [
+    { x: 703, name: "斯莱特林", accent: "#15803d" },
+    { x: 763, name: "拉文克劳", accent: "#1d4ed8" },
+    { x: 823, name: "赫奇帕奇", accent: "#ca8a04" },
+    { x: 883, name: "格兰芬多", accent: "#991b1b" },
+  ];
+
+  const hourglassCols = [
+    { cx: 520, fill: "#15803d" },
+    { cx: 550, fill: "#eab308" },
+    { cx: 580, fill: "#1d4ed8" },
+    { cx: 610, fill: "#b91c1c" },
+  ];
+
   return `
     <svg viewBox="0 0 1000 620" role="img" aria-label="一楼（英制 Ground Floor）门厅与大礼堂平面考据图">
-      <rect x="0" y="0" width="1000" height="620" fill="#f5edd9" />
-      <rect x="8" y="8" width="984" height="604" rx="8" fill="none" stroke="#b99c6b" stroke-width="1.6" />
+      ${sharedInkDefs("castle-1f")}
+      <rect x="0" y="0" width="1000" height="620" fill="url(#castle-1f-parchment)" />
+      <rect x="0" y="0" width="1000" height="620" fill="url(#castle-1f-vignette)" pointer-events="none" />
+      <image href="assets/castle-greathall-plan.png" x="110" y="40" width="780" height="540"
+        preserveAspectRatio="xMidYMid meet" opacity="0.18" style="mix-blend-mode:multiply" pointer-events="none" />
+      <rect x="8" y="8" width="984" height="604" rx="6" fill="none" stroke="#b99c6b" stroke-width="1.6" pointer-events="none" />
+      <rect x="13" y="13" width="974" height="594" rx="4" fill="none" stroke="#c7b184" stroke-width="0.9" pointer-events="none" />
+      ${cornerRivetsSvg(8, 8, 984, 604)}
 
-      <!-- Header -->
-      <text x="500" y="30" text-anchor="middle" font-size="14" font-weight="700" fill="#2a1d14">
+      <!-- Header Cartouche -->
+      <path d="${scrollCartouchePath(500, 26, 480, 26, 7)}" fill="#f9f1dc" stroke="#b99c6b" stroke-width="1.2" />
+      <text x="500" y="30" text-anchor="middle" font-size="13.5" font-weight="700" fill="#271a11">
         一楼（英制 Ground Floor）· 门厅与大礼堂平面考据图（据 img20 还原）
       </text>
 
       <!-- Upper-Left Wing: 1F Girls' Bathroom & Staffroom -->
       <g ${nodeAttr(bath1f)}>
-        <rect class="node-pill" x="35" y="55" width="175" height="82" rx="6"
+        <path class="node-shape node-pill" d="${chamberSilhouettePath(35, 55, 175, 82, "chamber")}"
           fill="#fbf6e8" stroke="${strokeFor(bath1f, cBath)}" stroke-width="${strokeWFor(bath1f)}" />
-        <text x="122" y="90" text-anchor="middle" font-size="12" font-weight="700" fill="#2a1d14">一楼女生盥洗室</text>
-        <text x="122" y="109" text-anchor="middle" font-size="10.5" fill="#6b513d">山地巨怪事件地</text>
+        ${cornerRivetsSvg(35, 55, 175, 82)}
+        <text x="122" y="90" text-anchor="middle" font-size="12" font-weight="700" fill="#271a11">一楼女生盥洗室</text>
+        <text x="122" y="109" text-anchor="middle" font-size="10.5" fill="#533b2a">山地巨怪事件地</text>
       </g>
 
       <g ${nodeAttr(staff)}>
-        <rect class="node-pill" x="235" y="55" width="175" height="82" rx="6"
+        <path class="node-shape node-pill" d="${chamberSilhouettePath(235, 55, 175, 82, "chamber")}"
           fill="#fbf6e8" stroke="${strokeFor(staff, cStaff)}" stroke-width="${strokeWFor(staff)}" />
-        <text x="322" y="90" text-anchor="middle" font-size="12" font-weight="700" fill="#2a1d14">教工休息室</text>
-        <text x="322" y="109" text-anchor="middle" font-size="10.5" fill="#6b513d">木板墙 · 博格特衣柜</text>
+        ${cornerRivetsSvg(235, 55, 175, 82)}
+        <text x="322" y="90" text-anchor="middle" font-size="12" font-weight="700" fill="#271a11">教工休息室</text>
+        <text x="322" y="109" text-anchor="middle" font-size="10.5" fill="#533b2a">木板墙 · 博格特衣柜</text>
       </g>
 
       <!-- Left Corridor & Classroom 11 (img20 left wing) -->
       <g ${nodeAttr(classroom11)}>
-        <rect class="node-pill" x="35" y="265" width="195" height="165" rx="6"
-          fill="#e9dec4" stroke="${strokeFor(classroom11, "#1d4ed8")}" stroke-width="${strokeWFor(classroom11, 1.8)}" />
-        <!-- Inner corridor & sub-room partitions per img20 -->
-        <rect x="44" y="274" width="54" height="54" fill="#dfd2b4" stroke="#8a7256" stroke-width="1" />
-        <rect x="104" y="274" width="54" height="54" fill="#dfd2b4" stroke="#8a7256" stroke-width="1" />
-        <rect x="164" y="274" width="56" height="54" fill="#d7e4ce" stroke="#265336" stroke-width="1.2" />
-        <rect x="44" y="362" width="54" height="58" fill="#dfd2b4" stroke="#8a7256" stroke-width="1" />
-        <rect x="104" y="362" width="54" height="58" fill="#dfd2b4" stroke="#8a7256" stroke-width="1" />
-        <rect x="164" y="362" width="56" height="58" fill="#dfd2b4" stroke="#8a7256" stroke-width="1" />
+        <path class="node-shape node-pill" d="${chamberSilhouettePath(35, 265, 195, 165, "chamber")}"
+          fill="#e9dec4" stroke="${strokeFor(classroom11, "#1d4ed8")}" stroke-width="${strokeWFor(classroom11, 2)}" />
+        <!-- Thick Masonry Corridor Partitions per img20 -->
+        <path d="${chamberSilhouettePath(44, 274, 54, 54, "chamber")}" fill="#dfd2b4" stroke="#7c624d" stroke-width="1" />
+        <path d="${chamberSilhouettePath(104, 274, 54, 54, "chamber")}" fill="#dfd2b4" stroke="#7c624d" stroke-width="1" />
+        <path d="${chamberSilhouettePath(164, 274, 56, 54, "chamber")}" fill="#d4e3cb" stroke="#265336" stroke-width="1.2" />
+        <path d="${chamberSilhouettePath(44, 362, 54, 58, "chamber")}" fill="#dfd2b4" stroke="#7c624d" stroke-width="1" />
+        <path d="${chamberSilhouettePath(104, 362, 54, 58, "chamber")}" fill="#dfd2b4" stroke="#7c624d" stroke-width="1" />
+        <path d="${chamberSilhouettePath(164, 362, 56, 58, "chamber")}" fill="#dfd2b4" stroke="#7c624d" stroke-width="1" />
         <text x="132" y="350" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e3a8a">
           左侧教室走廊 · 十一号教室
         </text>
-        <text x="64" y="253" text-anchor="middle" font-size="10.5" font-weight="600" fill="#5a4232">↖ 通往院子</text>
+        <text x="68" y="253" text-anchor="middle" font-size="10.5" font-weight="600" fill="#533b2a">↖ 通往院子</text>
       </g>
 
       <!-- Waiting Chamber -->
       <g ${nodeAttr(waiting)}>
-        <rect class="node-pill" x="250" y="240" width="85" height="120" rx="5"
-          fill="#efe4cb" stroke="${strokeFor(waiting, "#b45309")}" stroke-width="${strokeWFor(waiting, 1.6)}" />
-        <text x="292" y="294" text-anchor="middle" font-size="11.5" font-weight="700" fill="#2a1d14">新生</text>
-        <text x="292" y="312" text-anchor="middle" font-size="11.5" font-weight="700" fill="#2a1d14">等候室</text>
+        <path class="node-shape node-pill" d="${chamberSilhouettePath(250, 240, 85, 120, "chamber")}"
+          fill="#efe4cb" stroke="${strokeFor(waiting, "#b45309")}" stroke-width="${strokeWFor(waiting, 1.8)}" />
+        <path d="M 335 288 L 335 316" stroke="#ede0c3" stroke-width="3.5" />
+        <text x="292" y="294" text-anchor="middle" font-size="11.5" font-weight="700" fill="#271a11">新生</text>
+        <text x="292" y="312" text-anchor="middle" font-size="11.5" font-weight="700" fill="#271a11">等候室</text>
       </g>
 
-      <!-- Entrance Hall Base -->
+      <!-- Entrance Hall Base (Thick Stone Masonry + Arched Gothic Vault Ribs) -->
       <g ${nodeAttr(entrance)}>
-        <rect class="node-pill" x="350" y="270" width="300" height="255" rx="6"
-          fill="#ede0c3" stroke="${strokeFor(entrance, "#7a2320")}" stroke-width="${strokeWFor(entrance, 2)}" />
+        <path class="node-shape node-pill" d="${chamberSilhouettePath(346, 266, 308, 263, "vault")}"
+          fill="#d6c299" stroke="#6c523b" stroke-width="2" />
+        <path d="${chamberSilhouettePath(352, 272, 296, 251, "vault")}"
+          fill="#ede0c3" fill-opacity="0.82" stroke="${strokeFor(entrance, "#7a2320")}" stroke-width="${strokeWFor(entrance, 2)}" />
+        <image href="assets/scene-grand-staircase.png" x="364" y="286" width="272" height="162"
+          preserveAspectRatio="xMidYMid meet" opacity="0.22" style="mix-blend-mode:multiply" pointer-events="none" />
+        <!-- Gothic Groin Vault Ribs & Wall Torch Sconces -->
+        <g stroke="#8c6b43" stroke-opacity="0.22" fill="none" stroke-width="1.2" pointer-events="none">
+          <path d="M 358 286 Q 500 375 642 518" />
+          <path d="M 642 286 Q 500 375 358 518" />
+          <circle cx="500" cy="378" r="16" stroke-dasharray="3 2" />
+        </g>
+        <g fill="#d97706" opacity="0.6" pointer-events="none">
+          <circle cx="358" cy="340" r="2.6" />
+          <circle cx="358" cy="410" r="2.6" />
+          <circle cx="642" cy="340" r="2.6" />
+          <circle cx="642" cy="410" r="2.6" />
+        </g>
         <text x="500" y="405" text-anchor="middle" font-size="16" font-weight="700" fill="#4a3122">门 厅</text>
-        <text x="500" y="424" text-anchor="middle" font-size="10.5" fill="#6b513d">Entrance Hall · 火把高墙</text>
+        <text x="500" y="424" text-anchor="middle" font-size="10.5" fill="#533b2a">Entrance Hall · 火把高墙</text>
       </g>
 
-      <!-- Left & Right Dungeon Stairs (crossRefs portals to dungeon) -->
-      <g class="crossref-node" data-crossref-floor="dungeon" data-location-id="potions-classroom" tabindex="0" role="button">
-        <rect x="356" y="188" width="46" height="72" rx="4" fill="#d9cdb4" stroke="#5a4232" stroke-width="1.3" stroke-dasharray="4 3" />
-        <line x1="364" y1="202" x2="394" y2="202" stroke="#5a4232" stroke-width="1.3" />
-        <line x1="364" y1="214" x2="394" y2="214" stroke="#5a4232" stroke-width="1.3" />
-        <line x1="364" y1="226" x2="394" y2="226" stroke="#5a4232" stroke-width="1.3" />
-        <line x1="364" y1="238" x2="394" y2="238" stroke="#5a4232" stroke-width="1.3" />
+      <!-- Left & Right Arched Spiral-Stairway Portals (crossRefs to dungeon) -->
+      <g class="crossref-node" data-crossref-floor="dungeon" data-location-id="potions-classroom" tabindex="0" role="button" aria-label="下地牢阶梯">
+        <path class="node-shape" d="${chamberSilhouettePath(356, 188, 46, 72, "portal")}"
+          fill="#dfd2b7" stroke="#7a2320" stroke-width="1.6" />
+        <g fill="none" stroke="#533b2a" stroke-width="1.2">
+          <path d="M 365 204 Q 379 199 393 204" />
+          <path d="M 364 216 Q 379 211 394 216" />
+          <path d="M 364 228 Q 379 223 394 228" />
+          <path d="M 364 240 Q 379 235 394 240" />
+          <path d="M 367 251 Q 379 247 391 251" />
+        </g>
         <text x="379" y="177" text-anchor="middle" font-size="10" font-weight="700" fill="#7a2320">↙ 下地牢</text>
       </g>
 
-      <g class="crossref-node" data-crossref-floor="dungeon" data-location-id="kitchens" tabindex="0" role="button">
-        <rect x="598" y="188" width="46" height="72" rx="4" fill="#d9cdb4" stroke="#5a4232" stroke-width="1.3" stroke-dasharray="4 3" />
-        <line x1="606" y1="202" x2="636" y2="202" stroke="#5a4232" stroke-width="1.3" />
-        <line x1="606" y1="214" x2="636" y2="214" stroke="#5a4232" stroke-width="1.3" />
-        <line x1="606" y1="226" x2="636" y2="226" stroke="#5a4232" stroke-width="1.3" />
-        <line x1="606" y1="238" x2="636" y2="238" stroke="#5a4232" stroke-width="1.3" />
+      <g class="crossref-node" data-crossref-floor="dungeon" data-location-id="kitchens" tabindex="0" role="button" aria-label="下厨房阶梯">
+        <path class="node-shape" d="${chamberSilhouettePath(598, 188, 46, 72, "portal")}"
+          fill="#dfd2b7" stroke="#7a2320" stroke-width="1.6" />
+        <g fill="none" stroke="#533b2a" stroke-width="1.2">
+          <path d="M 607 204 Q 621 199 635 204" />
+          <path d="M 606 216 Q 621 211 636 216" />
+          <path d="M 606 228 Q 621 223 636 228" />
+          <path d="M 606 240 Q 621 235 636 240" />
+          <path d="M 609 251 Q 621 247 633 251" />
+        </g>
         <text x="621" y="177" text-anchor="middle" font-size="10" font-weight="700" fill="#7a2320">↘ 下厨房</text>
       </g>
 
       <!-- Filch's Office behind Marble Staircase -->
       <g ${nodeAttr(filch)}>
-        <rect class="node-pill" x="425" y="185" width="150" height="68" rx="5"
+        <path class="node-shape node-pill" d="${chamberSilhouettePath(425, 185, 150, 68, "chamber")}"
           fill="#dfd3bc" stroke="${strokeFor(filch, "#0f766e")}" stroke-width="${strokeWFor(filch, 1.6)}" />
-        <text x="500" y="214" text-anchor="middle" font-size="11.5" font-weight="700" fill="#2a1d14">费尔奇办公室</text>
-        <text x="500" y="233" text-anchor="middle" font-size="10" fill="#5a4232">大门厅楼梯后方</text>
+        <text x="500" y="214" text-anchor="middle" font-size="11.5" font-weight="700" fill="#271a11">费尔奇办公室</text>
+        <text x="500" y="233" text-anchor="middle" font-size="10" fill="#533b2a">大门厅楼梯后方</text>
       </g>
 
-      <!-- Grand Marble Staircase inside Entrance Hall -->
+      <!-- Grand Marble Staircase (Sweeping Curved Treads) -->
       <g ${nodeAttr(stair)}>
-        <rect class="node-pill" x="435" y="280" width="130" height="85" rx="4"
-          fill="#d7c5a1" stroke="${strokeFor(stair, "#b45309")}" stroke-width="${strokeWFor(stair, 1.6)}" />
-        <line x1="448" y1="296" x2="552" y2="296" stroke="#6b513d" stroke-width="1.4" />
-        <line x1="448" y1="310" x2="552" y2="310" stroke="#6b513d" stroke-width="1.4" />
-        <line x1="448" y1="324" x2="552" y2="324" stroke="#6b513d" stroke-width="1.4" />
-        <line x1="448" y1="338" x2="552" y2="338" stroke="#6b513d" stroke-width="1.4" />
-        <text x="500" y="357" text-anchor="middle" font-size="11" font-weight="700" fill="#2a1d14">豪华大理石楼梯 ↑</text>
+        <path class="node-shape node-pill" d="${chamberSilhouettePath(435, 280, 130, 85, "vault")}"
+          fill="#d9c8a5" stroke="${strokeFor(stair, "#b45309")}" stroke-width="${strokeWFor(stair, 1.8)}" />
+        <g fill="none" stroke="#6b513d" stroke-width="1.35">
+          <path d="M 450 296 Q 500 290 550 296" />
+          <path d="M 447 309 Q 500 302 553 309" />
+          <path d="M 444 322 Q 500 315 556 322" />
+          <path d="M 442 335 Q 500 328 558 335" />
+          <path d="M 444 292 L 440 342 M 556 292 L 560 342" stroke="#8c6b43" stroke-width="1.8" />
+        </g>
+        <text x="500" y="357" text-anchor="middle" font-size="11" font-weight="700" fill="#271a11">豪华大理石楼梯 ↑</text>
       </g>
 
-      <!-- Armour Suits (inside Entrance Hall lower-left, clear of Oak Doors & Hourglasses) -->
-      <g>
-        <rect x="364" y="458" width="96" height="44" rx="5" fill="#e4d6b5" stroke="#8a7256" stroke-width="1" />
-        <circle cx="386" cy="480" r="6" fill="#64748b" />
-        <circle cx="438" cy="480" r="6" fill="#64748b" />
+      <!-- Armour Suits -->
+      <g pointer-events="none">
+        <path d="${chamberSilhouettePath(364, 458, 96, 44, "chamber")}" fill="#e4d6b5" stroke="#8a7256" stroke-width="1.1" />
+        <path d="M 381 486 L 381 477 Q 386 471 391 477 L 391 486 Z" fill="#64748b" stroke="#334155" stroke-width="0.8" />
+        <path d="M 433 486 L 433 477 Q 438 471 443 477 L 443 486 Z" fill="#64748b" stroke="#334155" stroke-width="0.8" />
         <text x="412" y="484" text-anchor="middle" font-size="10.5" font-weight="600" fill="#475569">盔甲</text>
       </g>
 
-      <!-- Four House Hourglasses (green/yellow/blue/red per img20) -->
+      <!-- Four House Hourglasses (4 Colored Glass Plinths) -->
       <g ${nodeAttr(hourglass)}>
-        <rect class="node-pill" x="495" y="455" width="140" height="50" rx="5"
+        <path class="node-shape node-pill" d="${chamberSilhouettePath(495, 455, 140, 50, "chamber")}"
           fill="#fbf6e8" stroke="${strokeFor(hourglass, "#b45309")}" stroke-width="${strokeWFor(hourglass, 1.5)}" />
-        <circle cx="520" cy="472" r="7" fill="#15803d" />
-        <circle cx="550" cy="472" r="7" fill="#eab308" />
-        <circle cx="580" cy="472" r="7" fill="#1d4ed8" />
-        <circle cx="610" cy="472" r="7" fill="#b91c1c" />
-        <text x="565" y="497" text-anchor="middle" font-size="10.5" font-weight="700" fill="#2a1d14">四个学院计分沙漏</text>
+        ${hourglassCols
+          .map(
+            (hg) => `
+          <g>
+            <path d="M ${hg.cx - 5.5} 462 L ${hg.cx + 5.5} 462 L ${hg.cx + 1.5} 471 L ${hg.cx + 5.5} 480 L ${hg.cx - 5.5} 480 L ${hg.cx - 1.5} 471 Z"
+              fill="${hg.fill}" stroke="#533b2a" stroke-width="0.9" />
+            <line x1="${hg.cx - 6.5}" y1="462" x2="${hg.cx + 6.5}" y2="462" stroke="#8c6b43" stroke-width="1.4" />
+            <line x1="${hg.cx - 6.5}" y1="480" x2="${hg.cx + 6.5}" y2="480" stroke="#8c6b43" stroke-width="1.4" />
+          </g>`
+          )
+          .join("")}
+        <text x="565" y="497" text-anchor="middle" font-size="10.5" font-weight="700" fill="#271a11">四个学院计分沙漏</text>
       </g>
 
-      <!-- Oak Front Doors (bottom center) -->
+      <!-- Oak Front Doors (Carved Double-Leaf Doors + Exterior Stone Steps) -->
       <g ${nodeAttr(oak)}>
-        <rect class="node-pill" x="430" y="540" width="140" height="52" rx="5"
-          fill="#8c5832" stroke="${strokeFor(oak, "#4a2c16")}" stroke-width="${strokeWFor(oak, 2)}" />
-        <text x="500" y="563" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fbf6e8">城堡橡木大门</text>
-        <text x="500" y="581" text-anchor="middle" font-size="10" fill="#f3dfc1">朝西/西南 · 接石阶大草坪</text>
+        <!-- Exterior stone steps leading up from Great Lawn -->
+        <path d="M 418 604 L 582 604 L 574 597 L 426 597 Z" fill="#cbb58d" stroke="#7c624d" stroke-width="0.9" />
+        <path d="M 426 597 L 574 597 L 568 591 L 432 591 Z" fill="#d9c69f" stroke="#7c624d" stroke-width="0.9" />
+        <!-- Carved Oak Double-Leaf Doorway -->
+        <path class="node-shape node-pill" d="${chamberSilhouettePath(430, 536, 140, 56, "vault")}"
+          fill="#7c4b27" stroke="${strokeFor(oak, "#3f2411")}" stroke-width="${strokeWFor(oak, 2.2)}" />
+        <line x1="500" y1="538" x2="500" y2="591" stroke="#3f2411" stroke-width="1.5" />
+        <circle cx="446" cy="566" r="2.2" fill="#d4a84b" />
+        <circle cx="554" cy="566" r="2.2" fill="#d4a84b" />
+        <text x="500" y="562" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fbf5e4">城堡橡木大门</text>
+        <text x="500" y="580" text-anchor="middle" font-size="10" fill="#f3dfc1">朝西/西南 · 接石阶大草坪</text>
       </g>
 
       <!-- Broom Cupboard -->
       <g ${nodeAttr(broom)}>
-        <rect class="node-pill" x="660" y="530" width="120" height="52" rx="5"
+        <path class="node-shape node-pill" d="${chamberSilhouettePath(660, 530, 120, 52, "chamber")}"
           fill="#e7d9bc" stroke="${strokeFor(broom, "#b45309")}" stroke-width="${strokeWFor(broom, 1.5)}" />
-        <text x="720" y="560" text-anchor="middle" font-size="11.5" font-weight="700" fill="#2a1d14">扫帚间</text>
+        <text x="720" y="560" text-anchor="middle" font-size="11.5" font-weight="700" fill="#271a11">扫帚间</text>
       </g>
 
-      <!-- Great Hall (right wing per img20) -->
+      <!-- Great Hall (Arched Gothic Vault + Carved High Table & 4 House Tables) -->
       <g ${nodeAttr(hall)}>
-        <rect class="node-pill" x="675" y="145" width="285" height="365" rx="6"
-          fill="#efe3c8" stroke="${strokeFor(hall, "#7c3aed")}" stroke-width="${strokeWFor(hall, 2)}" />
-        <!-- High Table -->
-        <rect x="705" y="162" width="225" height="30" rx="3" fill="#b87d44" stroke="#6c4522" stroke-width="1.3" />
+        <path class="node-shape node-pill" d="${chamberSilhouettePath(671, 141, 293, 373, "vault")}"
+          fill="#d6c299" stroke="#6c523b" stroke-width="2" />
+        <path d="${chamberSilhouettePath(677, 147, 281, 361, "vault")}"
+          fill="#efe3c8" fill-opacity="0.82" stroke="${strokeFor(hall, "#7c3aed")}" stroke-width="${strokeWFor(hall, 2)}" />
+        <image href="assets/scene-great-hall.png" x="684" y="182" width="268" height="270"
+          preserveAspectRatio="xMidYMid meet" opacity="0.22" style="mix-blend-mode:multiply" pointer-events="none" />
+        <!-- Gothic Ceiling Vault Ribs -->
+        <g stroke="#8c6b43" stroke-opacity="0.18" fill="none" stroke-width="1.1" pointer-events="none">
+          <path d="M 684 220 Q 817 195 950 220" />
+          <path d="M 684 315 Q 817 290 950 315" />
+          <path d="M 684 410 Q 817 385 950 410" />
+        </g>
+        <!-- Carved High Table Dais -->
+        <path d="${chamberSilhouettePath(705, 162, 225, 30, "chamber")}" fill="#b3783f" stroke="#5d3a1a" stroke-width="1.3" />
         <text x="817" y="181" text-anchor="middle" font-size="11" font-weight="700" fill="#fffaf0">教师席 High Table</text>
 
-        <!-- 4 House Tables (Slytherin, Ravenclaw, Hufflepuff, Gryffindor) -->
-        <rect x="703" y="216" width="32" height="226" rx="3" fill="#c78f54" stroke="#6c4522" stroke-width="1.2" />
-        <text x="719" y="334" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fffaf0" writing-mode="tb">斯莱特林</text>
-
-        <rect x="763" y="216" width="32" height="226" rx="3" fill="#c78f54" stroke="#6c4522" stroke-width="1.2" />
-        <text x="779" y="334" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fffaf0" writing-mode="tb">拉文克劳</text>
-
-        <rect x="823" y="216" width="32" height="226" rx="3" fill="#c78f54" stroke="#6c4522" stroke-width="1.2" />
-        <text x="839" y="334" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fffaf0" writing-mode="tb">赫奇帕奇</text>
-
-        <rect x="883" y="216" width="32" height="226" rx="3" fill="#c78f54" stroke="#6c4522" stroke-width="1.2" />
-        <text x="899" y="334" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fffaf0" writing-mode="tb">格兰芬多</text>
+        <!-- 4 Carved House Tables -->
+        ${houseTables
+          .map(
+            (t) => `
+          <g>
+            <path d="${chamberSilhouettePath(t.x, 216, 32, 226, "chamber")}" fill="#c48a4f" stroke="#5d3a1a" stroke-width="1.2" />
+            <line x1="${t.x + 16}" y1="222" x2="${t.x + 16}" y2="232" stroke="${t.accent}" stroke-width="2.4" stroke-linecap="round" />
+            <text x="${t.x + 16}" y="334" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fffaf0" writing-mode="tb">${t.name}</text>
+          </g>`
+          )
+          .join("")}
 
         <text x="817" y="482" text-anchor="middle" font-size="16" font-weight="700" fill="#3d2618">大 礼 堂</text>
-        <text x="817" y="500" text-anchor="middle" font-size="10" fill="#6b513d">正下方为地下厨房</text>
+        <text x="817" y="500" text-anchor="middle" font-size="10" fill="#533b2a">正下方为地下厨房</text>
       </g>
 
-      <!-- Great Hall Windows note -->
-      <rect x="825" y="506" width="90" height="8" rx="2" fill="#7dd3fc" stroke="#0369a1" stroke-width="1" />
-      <text x="870" y="532" text-anchor="middle" font-size="10.5" fill="#0369a1">大礼堂窗户</text>
+      <!-- Great Hall Windows -->
+      <g pointer-events="none">
+        <rect x="825" y="508" width="90" height="7" rx="2" fill="#7dd3fc" stroke="#0369a1" stroke-width="1" />
+        <text x="870" y="532" text-anchor="middle" font-size="10.5" fill="#0369a1">大礼堂窗户</text>
+      </g>
 
       <!-- Rear Chamber with Violet Portrait -->
       <g ${nodeAttr(violet)}>
-        <rect class="node-pill" x="805" y="48" width="165" height="78" rx="6"
+        <path class="node-shape node-pill" d="${chamberSilhouettePath(805, 48, 165, 78, "chamber")}"
           fill="#e7d9bc" stroke="${strokeFor(violet, "#0f766e")}" stroke-width="${strokeWFor(violet, 1.6)}" />
-        <text x="887" y="80" text-anchor="middle" font-size="11.5" font-weight="700" fill="#2a1d14">礼堂后的小房间</text>
-        <text x="887" y="100" text-anchor="middle" font-size="10" fill="#5a4232">维奥莱特肖像画</text>
+        ${cornerRivetsSvg(805, 48, 165, 78)}
+        <text x="887" y="80" text-anchor="middle" font-size="11.5" font-weight="700" fill="#271a11">礼堂后的小房间</text>
+        <text x="887" y="100" text-anchor="middle" font-size="10" fill="#533b2a">维奥莱特肖像画</text>
       </g>
     </svg>
   `;
@@ -419,6 +708,7 @@ export function renderCastleFloorplanSvg(state, { floors, categoriesById, locati
   }
 
   const selectedId = state.selectedLocationId;
+  const variant = getFloorplanVariant(floorId);
 
   const roomsSvg = primaryLocs
     .map((loc) => {
@@ -428,23 +718,49 @@ export function renderCastleFloorplanSvg(state, { floors, categoriesById, locati
       const { x, y, w, h } = loc.floorPos;
       const cx = x + w / 2;
       const cy = y + h / 2;
-      const titleFs = loc.name.length * 13 > w - 20 ? 11.5 : 13;
-      const maxSumChars = Math.max(10, Math.floor((w - 24) / 11));
-      const shortSummary =
-        loc.summary.length > maxSumChars ? loc.summary.slice(0, maxSumChars - 1) + "…" : loc.summary;
+
+      const shapeD = chamberSilhouettePath(x, y, w, h, variant);
+      const bannerY = variant === "spire" ? y + 9 : variant === "vault" ? y + 12 : y + 6;
+      const bannerH = 18;
+      const bannerW = Math.min(w - 22, Math.max(106, approxPillWidth(cat.label, 10.5) + 12));
+      const bannerD = scrollCartouchePath(cx, bannerY + bannerH / 2, bannerW, bannerH, 4);
+
+      const { lines, fs: titleFs } = splitChamberTitle(loc.name, w - 20);
+      const showSummary = h >= 100;
+      const shortSummary = showSummary ? clampSummaryToWidth(loc.summary, w - 28, 10.5) : "";
+
+      let titleMarkup = "";
+      if (lines.length === 1) {
+        const ty = showSummary ? cy + 3 : cy + 7;
+        titleMarkup = `<text x="${cx}" y="${ty}" text-anchor="middle" font-size="${titleFs}" font-weight="700" fill="#271a11">${esc(lines[0])}</text>`;
+      } else {
+        const ty1 = showSummary ? cy - 7 : cy + 1;
+        const ty2 = ty1 + 19;
+        titleMarkup = `
+          <text x="${cx}" y="${ty1}" text-anchor="middle" font-size="${titleFs}" font-weight="700" fill="#271a11">${esc(lines[0])}</text>
+          <text x="${cx}" y="${ty2}" text-anchor="middle" font-size="${titleFs}" font-weight="700" fill="#271a11">${esc(lines[1])}</text>`;
+      }
+
+      const summaryY = lines.length === 1 ? cy + 25 : cy + 31;
 
       return `
         <g class="svg-node ${matched ? "" : "dimmed"} ${isSelected ? "selected" : ""}"
            data-location-id="${esc(loc.id)}" tabindex="0" role="button" aria-label="${esc(loc.name)}">
-          <rect class="node-pill" x="${x}" y="${y}" width="${w}" height="${h}" rx="8"
-            fill="${isSelected ? "#fff3d6" : "#fffcf5"}"
-            stroke="${isSelected ? "#7a2320" : cat.color}" stroke-width="${isSelected ? 2.6 : 1.7}" />
-          <rect x="${x}" y="${y}" width="${w}" height="24" rx="7" fill="${cat.color}" fill-opacity="0.14" />
-          <text x="${cx}" y="${y + 17}" text-anchor="middle" font-size="11" font-weight="700" fill="${cat.color}">${esc(cat.label)}</text>
-          <text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="${titleFs}" font-weight="700" fill="#2a1d14">${esc(loc.name)}</text>
           ${
-            h >= 100
-              ? `<text x="${cx}" y="${cy + 24}" text-anchor="middle" font-size="10.5" fill="#5a4232">${esc(shortSummary)}</text>`
+            isSelected
+              ? `<path class="node-halo" d="${chamberSilhouettePath(x - 3, y - 3, w + 6, h + 6, variant)}" fill="none" stroke="#d4a84b" stroke-width="3.2" opacity="0.55" />`
+              : ""
+          }
+          <path class="node-shape node-pill" d="${shapeD}"
+            fill="${isSelected ? "#fff3d6" : "#fffcf5"}" fill-opacity="0.88"
+            stroke="${isSelected ? "#7a2320" : cat.color}" stroke-width="${isSelected ? 2.6 : 1.7}" />
+          ${cornerRivetsSvg(x, y, w, h, cat.color)}
+          <path d="${bannerD}" fill="${cat.color}" fill-opacity="0.14" stroke="${cat.color}" stroke-opacity="0.35" stroke-width="0.9" />
+          <text x="${cx}" y="${bannerY + 13}" text-anchor="middle" font-size="10.5" font-weight="700" fill="${cat.color}">${esc(cat.label)}</text>
+          ${titleMarkup}
+          ${
+            showSummary
+              ? `<text x="${cx}" y="${summaryY}" text-anchor="middle" font-size="10.5" fill="#533b2a">${esc(shortSummary)}</text>`
               : ""
           }
         </g>`;
@@ -456,15 +772,21 @@ export function renderCastleFloorplanSvg(state, { floors, categoriesById, locati
       const { x, y, w, h } = cr;
       const cx = x + w / 2;
       const cy = y + h / 2;
+      const portalD = chamberSilhouettePath(x, y, w, h, "portal");
+      const innerPortalD = chamberSilhouettePath(x + 6, y + 6, w - 12, h - 10, "portal");
+      const labelFs = fitTextSize(cr.label, w - 24, [11.5, 11, 10]);
+
       return `
         <g class="crossref-node" data-crossref-floor="${esc(loc.floorId)}" data-location-id="${esc(loc.id)}"
            tabindex="0" role="button" aria-label="跳转至 ${esc(loc.floorId)}: ${esc(cr.label)}">
-          <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8"
-            fill="#f4ead1" stroke="#7a2320" stroke-width="1.8" stroke-dasharray="6 4" />
-          <text x="${cx}" y="${cy - 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#7a2320">
+          <path class="node-shape" d="${portalD}"
+            fill="#f4ead1" stroke="#7a2320" stroke-width="1.8" />
+          <path d="${innerPortalD}" fill="none" stroke="#b8862d" stroke-width="1" stroke-dasharray="4 3" />
+          <circle cx="${cx}" cy="${y + 8}" r="2.2" fill="#b8862d" />
+          <text x="${cx}" y="${cy - 2}" text-anchor="middle" font-size="11" font-weight="700" fill="#7a2320">
             ↗ 跨层关联入口
           </text>
-          <text x="${cx}" y="${cy + 15}" text-anchor="middle" font-size="11.5" font-weight="600" fill="#2a1d14">
+          <text x="${cx}" y="${cy + 16}" text-anchor="middle" font-size="${labelFs}" font-weight="600" fill="#271a11">
             ${esc(cr.label)}
           </text>
         </g>`;
@@ -472,15 +794,31 @@ export function renderCastleFloorplanSvg(state, { floors, categoriesById, locati
     .join("");
 
   const titleText = `${floorObj.name}${floorObj.ukName ? `（${floorObj.ukName}）` : ""}`;
+  const headerBannerW = Math.min(640, Math.max(260, approxPillWidth(titleText, 13.5) + 40));
+  const floorBg = getFloorBackdrop(floorId);
+  const extraFloorArt =
+    floorId === "dungeon"
+      ? `<image href="assets/scene-hufflepuff-kitchens.png" x="515" y="120" width="445" height="390" preserveAspectRatio="xMidYMid meet" opacity="0.18" style="mix-blend-mode:multiply" pointer-events="none" />`
+      : floorId === "towers"
+        ? `<image href="assets/scene-ravenclaw-astronomy.png" x="515" y="110" width="445" height="390" preserveAspectRatio="xMidYMid meet" opacity="0.18" style="mix-blend-mode:multiply" pointer-events="none" />`
+        : "";
 
   return `
     <svg viewBox="0 0 1000 620" role="img" aria-label="${esc(titleText)} 平面示意图">
-      <rect x="0" y="0" width="1000" height="620" fill="#f5edd9" />
-      <rect x="8" y="8" width="984" height="604" rx="8" fill="none" stroke="#b99c6b" stroke-width="1.6" />
-      <text x="500" y="30" text-anchor="middle" font-size="14" font-weight="700" fill="#2a1d14">${esc(titleText)}</text>
+      ${sharedInkDefs("castle-fp")}
+      <rect x="0" y="0" width="1000" height="620" fill="url(#castle-fp-parchment)" />
+      <rect x="0" y="0" width="1000" height="620" fill="url(#castle-fp-vignette)" pointer-events="none" />
+      <image href="${esc(floorBg.src)}" x="${extraFloorArt ? 40 : 120}" y="68" width="${extraFloorArt ? 460 : 760}" height="480"
+        preserveAspectRatio="xMidYMid meet" opacity="${floorBg.opacity}" style="mix-blend-mode:multiply" pointer-events="none" />
+      ${extraFloorArt}
+      <rect x="8" y="8" width="984" height="604" rx="6" fill="none" stroke="#b99c6b" stroke-width="1.6" pointer-events="none" />
+      <rect x="13" y="13" width="974" height="594" rx="4" fill="none" stroke="#c7b184" stroke-width="0.9" pointer-events="none" />
+      ${cornerRivetsSvg(8, 8, 984, 604)}
+      <path d="${scrollCartouchePath(500, 26, headerBannerW, 26, 7)}" fill="#f9f1dc" stroke="#b99c6b" stroke-width="1.2" />
+      <text x="500" y="30" text-anchor="middle" font-size="13.5" font-weight="700" fill="#271a11">${esc(titleText)}</text>
       ${
         floorObj.sideNote
-          ? `<text x="500" y="604" text-anchor="middle" font-size="11" fill="#6b513d">${esc(floorObj.sideNote)}</text>`
+          ? `<text x="500" y="602" text-anchor="middle" font-size="11" fill="#533b2a">${esc(floorObj.sideNote)}</text>`
           : ""
       }
       ${roomsSvg}

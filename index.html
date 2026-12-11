@@ -12,7 +12,9 @@
     <!-- Top Header -->
     <header id="app-header">
       <div class="header-brand">
-        <div class="crest-seal" aria-hidden="true">H</div>
+        <div class="crest-seal" aria-hidden="true">
+          <img class="crest-seal-img" src="assets/crest-seal.png" alt="">
+        </div>
         <div class="brand-text">
           <h1 id="app-title">霍格沃茨魔法学校 · 空间考据与建筑图谱</h1>
           <p id="app-subtitle" class="subtitle"></p>
@@ -74,7 +76,15 @@
 
         <!-- SVG Canvas Container + Pan/Zoom Controls -->
         <div id="svg-viewport">
+          <img class="scroll-corner scroll-corner-tr" src="assets/scroll-corner.png" alt="" aria-hidden="true">
+          <img class="scroll-corner scroll-corner-bl" src="assets/scroll-corner.png" alt="" aria-hidden="true">
           <div id="svg-pan-layer"></div>
+
+          <!-- Empty Filter Notice -->
+          <div id="empty-filter-banner" class="empty-filter-banner hidden" role="status" aria-live="polite">
+            <span id="empty-filter-text">当前视图下没有匹配筛选条件的地点</span>
+            <button type="button" class="empty-clear-btn" data-clear-filters>清除筛选</button>
+          </div>
 
           <!-- Legend Popover -->
           <aside id="legend-panel" class="legend-panel hidden" aria-label="图例说明">
@@ -113,6 +123,7 @@
 
       <!-- Right Detail Inspector -->
       <aside id="inspector" aria-label="地点与路线考据详情">
+        <img class="inspector-watermark" src="assets/castle-watermark.png" alt="" aria-hidden="true">
         <div id="inspector-content" class="inspector-content">
           <!-- Populated dynamically by app.js -->
         </div>
@@ -121,7 +132,7 @@
 
     <!-- Book-vs-Film Comparison Drawer -->
     <div id="bvf-backdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
-    <section id="bvf-drawer" class="bvf-drawer hidden" role="dialog" aria-modal="true" aria-labelledby="bvf-drawer-title">
+    <section id="bvf-drawer" class="bvf-drawer hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="bvf-drawer-title">
       <div class="drawer-head">
         <div>
           <h2 id="bvf-drawer-title">书影对照 · 原著空间考据 vs 电影建筑演进</h2>

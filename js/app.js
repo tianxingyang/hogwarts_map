@@ -10,6 +10,12 @@ import {
 import { renderGroundsSvg } from "./svg_grounds.js";
 import { renderCastleElevationSvg, renderCastleFloorplanSvg } from "./svg_castle.js";
 import { renderRoutesSvg } from "./svg_routes.js";
+import {
+  FOOTPRINTS_STRIP_SRC,
+  getLocationArtwork,
+  getRouteArtwork,
+  getBvfArtwork,
+} from "./art_catalog.js";
 
 const SOURCE_LABELS = {
   article: "文章正文考据",
@@ -70,6 +76,8 @@ const dom = {
   orientationStrip: document.getElementById("orientation-strip"),
   svgViewport: document.getElementById("svg-viewport"),
   svgPanLayer: document.getElementById("svg-pan-layer"),
+  emptyFilterBanner: document.getElementById("empty-filter-banner"),
+  emptyFilterText: document.getElementById("empty-filter-text"),
   zoomIn: document.getElementById("zoom-in"),
   zoomOut: document.getElementById("zoom-out"),
   zoomReset: document.getElementById("zoom-reset"),
@@ -99,7 +107,23 @@ function esc(str) {
     .replaceAll('"', "&quot;");
 }
 
-function resetPanZoom() {
+function readMotionTokenMs(tokenName, fallbackMs) {
+  const raw = getComputedStyle(document.documentElement).getPropertyValue(tokenName).trim();
+  if (!raw) return fallbackMs;
+  if (raw.endsWith("ms")) return parseFloat(raw) || fallbackMs;
+  if (raw.endsWith("s")) return (parseFloat(raw) || 0) * 1000 || fallbackMs;
+  return parseFloat(raw) || fallbackMs;
+}
+
+function resetPanZoom({ animate = false } = {}) {
+  if (animate) {
+    dom.svgPanLayer.classList.add("is-resetting");
+    const clearReset = () => dom.svgPanLayer.classList.remove("is-resetting");
+    dom.svgPanLayer.addEventListener("transitionend", clearReset, { once: true });
+    setTimeout(clearReset, readMotionTokenMs("--t-base", 240) + 40);
+  } else {
+    dom.svgPanLayer.classList.remove("is-resetting");
+  }
   state.panZoom = { scale: 1, tx: 0, ty: 0 };
   applyPanZoomTransform();
 }
@@ -193,6 +217,22 @@ function renderSubbar() {
   }
 }
 
+function renderEmptyFilterNotice() {
+  const hasFilter = Boolean(state.activeCategory || state.onlyBookVsFilm || state.searchQuery.trim());
+  if (!hasFilter || state.activeView === "routes") {
+    dom.emptyFilterBanner.classList.add("hidden");
+    return;
+  }
+  const allNodes = dom.svgPanLayer.querySelectorAll(".svg-node");
+  const visibleNodes = dom.svgPanLayer.querySelectorAll(".svg-node:not(.dimmed)");
+  if (allNodes.length > 0 && visibleNodes.length === 0) {
+    dom.emptyFilterText.textContent = "当前筛选或搜索条件下没有匹配地点";
+    dom.emptyFilterBanner.classList.remove("hidden");
+  } else {
+    dom.emptyFilterBanner.classList.add("hidden");
+  }
+}
+
 function renderMapSvg() {
   let svgMarkup = "";
   if (state.activeView === "grounds") {
@@ -218,11 +258,24 @@ function renderMapSvg() {
     svgMarkup = renderRoutesSvg(state, { routes: ROUTES });
   }
   dom.svgPanLayer.innerHTML = svgMarkup;
+  renderEmptyFilterNotice();
+}
+
+let lastInspectorKey = "";
+
+function triggerInspectorSwap(nextKey) {
+  if (lastInspectorKey && lastInspectorKey !== nextKey) {
+    dom.inspectorContent.classList.remove("is-swapping");
+    void dom.inspectorContent.offsetWidth;
+    dom.inspectorContent.classList.add("is-swapping");
+  }
+  lastInspectorKey = nextKey;
 }
 
 function renderInspector() {
   if (state.selectedType === "route") {
     const route = routesById.get(state.selectedRouteId) || ROUTES[0];
+    triggerInspectorSwap(`route:${route.id}`);
     const kindObj = ROUTE_GROUPS.find((g) => g.kind === route.kind) || { title: route.kind };
     const statusLabel = {
       open: "畅通",
@@ -241,13 +294,22 @@ function renderInspector() {
       )
       .join("");
 
+    const routeArt = getRouteArtwork(route);
+
     dom.inspectorContent.innerHTML = `
       <div class="insp-badge-row">
         <span class="cat-badge" style="background:#7a2320">${esc(route.code)} · ${esc(kindObj.title)}</span>
         <span class="floor-badge">状态：${esc(statusLabel)}</span>
       </div>
       <h2 class="insp-title">${esc(route.name)}</h2>
+      <figure class="insp-art-plate">
+        <div class="insp-art-frame">
+          <img class="insp-art-img" src="${esc(routeArt.src)}" alt="${esc(routeArt.caption)}" decoding="async">
+        </div>
+        <figcaption class="insp-art-caption">${esc(routeArt.caption)}</figcaption>
+      </figure>
       <p class="insp-summary">${esc(route.summary)}</p>
+      <img class="marauder-divider" src="${esc(FOOTPRINTS_STRIP_SRC)}" alt="" aria-hidden="true">
       ${
         route.triggerOrPassword
           ? `<div class="insp-section">
@@ -273,6 +335,7 @@ function renderInspector() {
   }
 
   const loc = locationsById.get(state.selectedLocationId) || LOCATIONS[0];
+  triggerInspectorSwap(`loc:${loc.id}`);
   const cat = categoriesById.get(loc.category) || { label: loc.category, color: "#475569" };
 
   const connectedHtml = (loc.connectedIds || [])
@@ -301,6 +364,8 @@ function renderInspector() {
     .map((s) => `<span class="source-tag">${esc(SOURCE_LABELS[s] || s)}</span>`)
     .join("");
 
+  const locArt = getLocationArtwork(loc);
+
   dom.inspectorContent.innerHTML = `
     <div class="insp-badge-row">
       <span class="cat-badge" style="background:${esc(cat.color)}">${esc(cat.label)}</span>
@@ -308,7 +373,14 @@ function renderInspector() {
     </div>
     <h2 class="insp-title">${esc(loc.name)}</h2>
     <p class="insp-subtitle">${esc(loc.enName)}</p>
+    <figure class="insp-art-plate">
+      <div class="insp-art-frame">
+        <img class="insp-art-img" src="${esc(locArt.src)}" alt="${esc(locArt.caption)}" decoding="async">
+      </div>
+      <figcaption class="insp-art-caption">${esc(locArt.caption)}</figcaption>
+    </figure>
     <p class="insp-summary">${esc(loc.summary)}</p>
+    <img class="marauder-divider" src="${esc(FOOTPRINTS_STRIP_SRC)}" alt="" aria-hidden="true">
 
     <div class="insp-section">
       <h3>空间方位</h3>
@@ -371,6 +443,7 @@ function renderLegend() {
 
   dom.legendBody.innerHTML = `
     <div class="legend-grid">${catHtml}</div>
+    <img class="marauder-divider" src="${esc(FOOTPRINTS_STRIP_SRC)}" alt="" aria-hidden="true">
     <div class="legend-note-box" style="margin-bottom:8px;">
       <strong>人文社楼层对照：</strong><br>${mappingRows}
     </div>
@@ -392,9 +465,16 @@ function renderBvfDrawer() {
         </button>`
       )
       .join("");
+    const bvfArt = getBvfArtwork(card.id);
     return `
       <article class="bvf-card">
-        <h3>${esc(card.topic)}</h3>
+        <div class="bvf-card-head">
+          <h3>${esc(card.topic)}</h3>
+          <figure class="bvf-art-banner">
+            <img class="bvf-art-img" src="${esc(bvfArt.src)}" alt="${esc(bvfArt.caption)}" decoding="async">
+            <figcaption class="bvf-art-caption">${esc(bvfArt.caption)}</figcaption>
+          </figure>
+        </div>
         <div class="bvf-cols">
           <div class="bvf-col book">
             <strong>原著考据（文章与人文社）</strong>
@@ -511,18 +591,60 @@ function applyTourStop(idx) {
   fullRender({ resetZoom: true });
 }
 
+let lastFocusBeforeBvf = null;
+let lastFocusBeforeLegend = null;
+
 function setBvfOpen(open) {
+  const wasOpen = state.bvfOpen;
   state.bvfOpen = open;
   dom.bvfDrawer.classList.toggle("hidden", !open);
   dom.bvfBackdrop.classList.toggle("hidden", !open);
   dom.btnBvf.classList.toggle("active", open);
+  dom.bvfDrawer.setAttribute("aria-hidden", open ? "false" : "true");
+
+  if (open && !wasOpen) {
+    lastFocusBeforeBvf = document.activeElement instanceof HTMLElement ? document.activeElement : dom.btnBvf;
+    requestAnimationFrame(() => {
+      if (state.bvfOpen) dom.btnCloseBvf.focus({ preventScroll: true });
+    });
+  } else if (!open && wasOpen) {
+    const returnTarget =
+      lastFocusBeforeBvf && lastFocusBeforeBvf.isConnected ? lastFocusBeforeBvf : dom.btnBvf;
+    lastFocusBeforeBvf = null;
+    returnTarget.focus({ preventScroll: true });
+  }
 }
 
-function setLegendOpen(open) {
+function setLegendOpen(open, { restoreFocus = false } = {}) {
+  const wasOpen = state.legendOpen;
   state.legendOpen = open;
   dom.legendPanel.classList.toggle("hidden", !open);
   dom.btnLegend.classList.toggle("active", open);
   dom.btnLegend.setAttribute("aria-expanded", open ? "true" : "false");
+
+  if (open && !wasOpen) {
+    lastFocusBeforeLegend = document.activeElement instanceof HTMLElement ? document.activeElement : dom.btnLegend;
+    requestAnimationFrame(() => {
+      if (state.legendOpen) dom.btnCloseLegend.focus({ preventScroll: true });
+    });
+  } else if (!open && wasOpen && restoreFocus) {
+    const returnTarget =
+      lastFocusBeforeLegend && lastFocusBeforeLegend.isConnected ? lastFocusBeforeLegend : dom.btnLegend;
+    lastFocusBeforeLegend = null;
+    returnTarget.focus({ preventScroll: true });
+  } else if (!open) {
+    lastFocusBeforeLegend = null;
+  }
+}
+
+function clearFilters() {
+  state.activeCategory = null;
+  state.onlyBookVsFilm = false;
+  state.searchQuery = "";
+  dom.searchInput.value = "";
+  dom.searchResults.classList.add("hidden");
+  dom.searchResults.innerHTML = "";
+  fullRender();
 }
 
 function updateSearchDropdown() {
@@ -542,7 +664,11 @@ function updateSearchDropdown() {
   ).slice(0, 4);
 
   if (matchedLocs.length === 0 && matchedRoutes.length === 0) {
-    dom.searchResults.innerHTML = `<div class="search-item"><span class="search-item-meta">未找到匹配地点或路线</span></div>`;
+    dom.searchResults.innerHTML = `
+      <div class="search-empty" role="status">
+        <span class="search-item-meta">未找到匹配地点或路线；检查关键词或清除筛选</span>
+        <button type="button" class="search-clear-btn" data-clear-filters>清除筛选</button>
+      </div>`;
     dom.searchResults.classList.remove("hidden");
     return;
   }
@@ -698,8 +824,13 @@ function initEvents() {
     }
   });
 
-  // Inspector & BVF drawer navigation chips
+  // Inspector, BVF drawer navigation chips & clear filters
   document.addEventListener("click", (e) => {
+    const clearBtn = e.target.closest("[data-clear-filters]");
+    if (clearBtn) {
+      clearFilters();
+      return;
+    }
     const jumpLoc = e.target.closest("[data-jump-location]");
     if (jumpLoc) {
       navigateToLocation(jumpLoc.getAttribute("data-jump-location"));
@@ -711,8 +842,22 @@ function initEvents() {
     }
   });
 
-  // Search input & dropdown
+  // Search input (with IME composition guard) & dropdown
+  let isComposing = false;
+
+  dom.searchInput.addEventListener("compositionstart", () => {
+    isComposing = true;
+  });
+
   dom.searchInput.addEventListener("input", () => {
+    if (isComposing) return;
+    state.searchQuery = dom.searchInput.value;
+    updateSearchDropdown();
+    renderMapSvg();
+  });
+
+  dom.searchInput.addEventListener("compositionend", () => {
+    isComposing = false;
     state.searchQuery = dom.searchInput.value;
     updateSearchDropdown();
     renderMapSvg();
@@ -736,12 +881,71 @@ function initEvents() {
     }
   });
 
-  // Legend & BVF drawer
-  dom.btnLegend.addEventListener("click", () => setLegendOpen(!state.legendOpen));
-  dom.btnCloseLegend.addEventListener("click", () => setLegendOpen(false));
+  // Legend & BVF drawer (with two-way backdrop drag guard, Esc & focus trap)
+  dom.btnLegend.addEventListener("click", () => setLegendOpen(!state.legendOpen, { restoreFocus: state.legendOpen }));
+  dom.btnCloseLegend.addEventListener("click", () => setLegendOpen(false, { restoreFocus: true }));
   dom.btnBvf.addEventListener("click", () => setBvfOpen(!state.bvfOpen));
   dom.btnCloseBvf.addEventListener("click", () => setBvfOpen(false));
-  dom.bvfBackdrop.addEventListener("click", () => setBvfOpen(false));
+
+  let bvfBackdropPointerDown = false;
+  document.addEventListener("pointerdown", (e) => {
+    bvfBackdropPointerDown = state.bvfOpen && e.target === dom.bvfBackdrop;
+  });
+  document.addEventListener("pointerup", (e) => {
+    if (state.bvfOpen && bvfBackdropPointerDown && e.target === dom.bvfBackdrop) {
+      setBvfOpen(false);
+    }
+    bvfBackdropPointerDown = false;
+  });
+  document.addEventListener("pointercancel", () => {
+    bvfBackdropPointerDown = false;
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (state.bvfOpen) {
+        e.preventDefault();
+        setBvfOpen(false);
+        return;
+      }
+      if (!dom.searchResults.classList.contains("hidden")) {
+        e.preventDefault();
+        dom.searchResults.classList.add("hidden");
+        dom.searchInput.focus({ preventScroll: true });
+        return;
+      }
+      if (state.legendOpen) {
+        e.preventDefault();
+        setLegendOpen(false, { restoreFocus: true });
+      }
+      return;
+    }
+
+    if (e.key === "Tab" && state.bvfOpen) {
+      const focusables = Array.from(
+        dom.bvfDrawer.querySelectorAll(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+
+      if (focusables.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (!dom.bvfDrawer.contains(document.activeElement)) {
+        e.preventDefault();
+        first.focus();
+      } else if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  });
 
   // Guided tour
   dom.btnTour.addEventListener("click", () => {
@@ -768,7 +972,7 @@ function initEvents() {
     state.panZoom.scale = Math.max(0.7, +(state.panZoom.scale - 0.2).toFixed(2));
     applyPanZoomTransform();
   });
-  dom.zoomReset.addEventListener("click", () => resetPanZoom());
+  dom.zoomReset.addEventListener("click", () => resetPanZoom({ animate: true }));
 
   dom.svgViewport.addEventListener(
     "wheel",
@@ -781,29 +985,43 @@ function initEvents() {
     { passive: false }
   );
 
+  // Pointer Events panning with lazy setPointerCapture (> 4px drag threshold)
+  let activePointerId = null;
   let isDragging = false;
+  let hasPointerCapture = false;
   let startX = 0;
   let startY = 0;
   let startTx = 0;
   let startTy = 0;
 
-  dom.svgViewport.addEventListener("mousedown", (e) => {
-    if (e.button !== 0 || e.target.closest(".zoom-bar, .legend-panel")) return;
+  dom.svgViewport.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (e.target.closest(".zoom-bar, .legend-panel, .empty-filter-banner")) return;
+    activePointerId = e.pointerId;
     isDragging = true;
+    hasPointerCapture = false;
     dragMoved = false;
     startX = e.clientX;
     startY = e.clientY;
     startTx = state.panZoom.tx;
     startTy = state.panZoom.ty;
-    dom.svgViewport.classList.add("dragging");
   });
 
-  window.addEventListener("mousemove", (e) => {
-    if (!isDragging) return;
+  dom.svgViewport.addEventListener("pointermove", (e) => {
+    if (!isDragging || e.pointerId !== activePointerId) return;
     const dx = e.clientX - startX;
     const dy = e.clientY - startY;
-    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+    if (!dragMoved && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
       dragMoved = true;
+      dom.svgViewport.classList.add("dragging");
+      if (!hasPointerCapture) {
+        try {
+          dom.svgViewport.setPointerCapture(e.pointerId);
+          hasPointerCapture = true;
+        } catch {
+          // Ignore if pointer already released
+        }
+      }
     }
     if (dragMoved) {
       state.panZoom.tx = startTx + dx;
@@ -812,18 +1030,38 @@ function initEvents() {
     }
   });
 
-  window.addEventListener("mouseup", () => {
-    if (!isDragging) return;
+  const endPointerDrag = (e) => {
+    if (!isDragging || e.pointerId !== activePointerId) return;
     isDragging = false;
+    activePointerId = null;
     dom.svgViewport.classList.remove("dragging");
+    if (hasPointerCapture) {
+      try {
+        if (dom.svgViewport.hasPointerCapture(e.pointerId)) {
+          dom.svgViewport.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore
+      }
+      hasPointerCapture = false;
+    }
     setTimeout(() => {
       dragMoved = false;
     }, 0);
-  });
+  };
+
+  dom.svgViewport.addEventListener("pointerup", endPointerDrag);
+  dom.svgViewport.addEventListener("pointercancel", endPointerDrag);
+}
+
+function syncPageVisibility() {
+  document.documentElement.classList.toggle("is-page-hidden", document.hidden);
 }
 
 function init() {
   dom.subtitle.textContent = META.subtitle;
+  syncPageVisibility();
+  document.addEventListener("visibilitychange", syncPageVisibility);
   renderLegend();
   renderBvfDrawer();
   initEvents();

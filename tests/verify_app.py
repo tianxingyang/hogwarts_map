@@ -34,10 +34,51 @@ REQUIRED_ASSETS = [
     "/styles.css",
     "/data/hogwarts_data.js",
     "/js/app.js",
+    "/js/art_catalog.js",
+    "/js/svg_ink.js",
     "/js/svg_grounds.js",
     "/js/svg_castle.js",
     "/js/svg_routes.js",
 ]
+
+REQUIRED_BINARY_ASSETS = [
+    "/assets/parchment-bg.png",
+    "/assets/crest-seal.png",
+    "/assets/compass-rose.png",
+    "/assets/grounds-terrain-wash.png",
+    "/assets/castle-watermark.png",
+    "/assets/scroll-corner.png",
+    "/assets/map-hogwarts-castle.png",
+    "/assets/map-forbidden-forest.png",
+    "/assets/map-black-lake-squid.png",
+    "/assets/map-quidditch-pitch.png",
+    "/assets/map-hagrids-hut.png",
+    "/assets/map-whomping-willow.png",
+    "/assets/map-greenhouses.png",
+    "/assets/map-hogwarts-express.png",
+    "/assets/map-main-gates.png",
+    "/assets/map-hogsmeade-village.png",
+    "/assets/castle-cutaway-bg.png",
+    "/assets/castle-greathall-plan.png",
+    "/assets/routes-underground-bg.png",
+    "/assets/marauder-footprints-strip.png",
+    "/assets/scene-great-hall.png",
+    "/assets/scene-grand-staircase.png",
+    "/assets/scene-gryffindor-tower.png",
+    "/assets/scene-slytherin-dungeon.png",
+    "/assets/scene-ravenclaw-astronomy.png",
+    "/assets/scene-hufflepuff-kitchens.png",
+    "/assets/scene-headmaster-office.png",
+    "/assets/scene-library-ror.png",
+    "/assets/scene-chamber-secrets.png",
+    "/assets/scene-secret-passages.png",
+    "/assets/scene-beauxbatons-durmstrang.png",
+    "/assets/scene-owlery-divination.png",
+    "/assets/scene-magic-classroom.png",
+    "/assets/scene-clocktower-courtyard.png",
+]
+
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 DATA_CHECK_SCRIPT = r"""
 import { pathToFileURL } from 'node:url';
@@ -255,7 +296,7 @@ def wait_for_server(base_url: str, proc: subprocess.Popen, timeout: float = 10.0
 
 
 def check_http_assets(base_url: str) -> None:
-    print("[3/4] Checking HTTP 200 & UTF-8 responses on served assets...")
+    print("[3/4] Checking HTTP 200 & UTF-8 / binary PNG responses on served assets...")
     for path in REQUIRED_ASSETS:
         url = base_url + path
         try:
@@ -274,6 +315,26 @@ def check_http_assets(base_url: str) -> None:
         except UnicodeDecodeError as exc:
             raise AssertionError(f"GET {url} body is not valid UTF-8: {exc}") from exc
         print(f"  OK 200 {path} ({len(body)} bytes, {ctype})")
+
+    for path in REQUIRED_BINARY_ASSETS:
+        url = base_url + path
+        try:
+            with urllib.request.urlopen(url, timeout=5.0) as resp:
+                status = resp.status
+                body = resp.read()
+                ctype = resp.headers.get("Content-Type", "")
+        except urllib.error.HTTPError as exc:
+            raise AssertionError(f"GET {url} returned HTTP {exc.code}") from exc
+        if status != 200:
+            raise AssertionError(f"GET {url} expected 200, got {status}")
+        if not body:
+            raise AssertionError(f"GET {url} returned empty binary body")
+        mime_base = ctype.split(";", 1)[0].strip().lower()
+        if mime_base != "image/png":
+            raise AssertionError(f"GET {url} expected Content-Type image/png, got {ctype!r}")
+        if not body.startswith(PNG_SIGNATURE):
+            raise AssertionError(f"GET {url} does not start with valid PNG signature")
+        print(f"  OK 200 {path} ({len(body)} bytes, {ctype}, PNG signature OK)")
 
 
 def resolve_chrome() -> str:

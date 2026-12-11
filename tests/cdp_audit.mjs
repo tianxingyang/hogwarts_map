@@ -123,6 +123,11 @@ function sleep(ms) {
 }
 
 async function launchChrome(userDataDir) {
+  const xdgConfigHome = path.join(userDataDir, '.config');
+  const xdgCacheHome = path.join(userDataDir, '.cache');
+  fs.mkdirSync(xdgConfigHome, { recursive: true });
+  fs.mkdirSync(xdgCacheHome, { recursive: true });
+
   const args = [
     '--headless=new',
     '--no-sandbox',
@@ -133,7 +138,14 @@ async function launchChrome(userDataDir) {
     '--window-size=1440,900',
     'about:blank',
   ];
-  const proc = spawn(chromeBin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+  const proc = spawn(chromeBin, args, {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: {
+      ...process.env,
+      XDG_CONFIG_HOME: xdgConfigHome,
+      XDG_CACHE_HOME: xdgCacheHome,
+    },
+  });
 
   const wsBrowserUrl = await new Promise((resolve, reject) => {
     let stderrBuf = '';
@@ -336,6 +348,117 @@ async function auditGeometry(cdp, contextLabel, { allowClip = false } = {}) {
   return result.textCount;
 }
 
+async function auditImages(cdp, contextLabel) {
+  const result = await evalFn(cdp, async (label) => {
+    const errors = [];
+    const htmlImgs = Array.from(document.querySelectorAll('img'));
+    if (htmlImgs.length === 0) {
+      errors.push(`[${label}] Expected HTML <img> raster assets, found 0`);
+    }
+    for (const img of htmlImgs) {
+      const src = img.getAttribute('src') || '';
+      const cs = getComputedStyle(img);
+      if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      if (!img.complete || img.naturalWidth <= 0) {
+        errors.push(`[${label}] HTML <img> failed to load: src="${src}" complete=${img.complete} naturalWidth=${img.naturalWidth}`);
+      }
+    }
+
+    const svgImgs = Array.from(document.querySelectorAll('#map-stage svg image'));
+    const hrefs = Array.from(
+      new Set(
+        svgImgs
+          .map((el) => el.href?.baseVal || el.getAttribute('href') || el.getAttributeNS('http://www.w3.org/1999/xlink', 'href') || '')
+          .filter(Boolean)
+      )
+    );
+    for (const href of hrefs) {
+      const probe = await new Promise((resolve) => {
+        const probeImg = new Image();
+        probeImg.onload = () => resolve({ ok: probeImg.complete && probeImg.naturalWidth > 0, w: probeImg.naturalWidth });
+        probeImg.onerror = () => resolve({ ok: false, w: 0 });
+        probeImg.src = href;
+      });
+      if (!probe.ok) {
+        errors.push(`[${label}] SVG <image> probe failed: href="${href}" naturalWidth=${probe.w}`);
+      }
+    }
+    return { errors, htmlCount: htmlImgs.length, svgImageHrefs: hrefs };
+  }, contextLabel);
+
+  if (result.errors.length > 0) {
+    throw new Error(`Image audit failures in ${contextLabel}:\n  ` + result.errors.join('\n  '));
+  }
+  return result;
+}
+
+async function auditInkGeometry(cdp, contextLabel) {
+  const result = await evalFn(cdp, (label) => {
+    const errors = [];
+    const svg = document.querySelector('#map-stage svg');
+    if (!svg) {
+      return { errors: [`[${label}] Missing #map-stage svg`], silhouetteCount: 0, bezierCount: 0 };
+    }
+
+    const silhouettes = svg.querySelectorAll('path.node-shape, path.node-pill');
+    if (silhouettes.length === 0) {
+      errors.push(`[${label}] Expected non-block <path class="node-shape|node-pill"> silhouettes, found 0`);
+    }
+
+    const paths = Array.from(svg.querySelectorAll('path'));
+    const bezierPaths = paths.filter((p) => {
+      const d = p.getAttribute('d') || '';
+      return /[CQcq]/.test(d);
+    });
+    if (bezierPaths.length === 0) {
+      errors.push(`[${label}] Expected organic curved Bezier <path d="...C/Q..."> trajectories, found 0`);
+    }
+
+    const polylines = svg.querySelectorAll('polyline');
+    if (polylines.length > 0) {
+      errors.push(`[${label}] Found ${polylines.length} rigid <polyline> element(s); expected Bezier <path> curves`);
+    }
+
+    return {
+      errors,
+      silhouetteCount: silhouettes.length,
+      bezierCount: bezierPaths.length,
+    };
+  }, contextLabel);
+
+  if (result.errors.length > 0) {
+    throw new Error(`Ink/curve audit failures in ${contextLabel}:\n  ` + result.errors.join('\n  '));
+  }
+  return result;
+}
+
+async function dispatchMouseDrag(cdp, x1, y1, x2, y2, steps = 4) {
+  await cdp.send('Input.dispatchMouseEvent', {
+    type: 'mousePressed',
+    x: x1,
+    y: y1,
+    button: 'left',
+    clickCount: 1,
+  });
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    await cdp.send('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      x: x1 + (x2 - x1) * t,
+      y: y1 + (y2 - y1) * t,
+      buttons: 1,
+    });
+    await sleep(16);
+  }
+  await cdp.send('Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    x: x2,
+    y: y2,
+    button: 'left',
+    clickCount: 1,
+  });
+}
+
 async function clickView(cdp, viewName) {
   const clicked = await evalFn(cdp, (v) => {
     const byAttr = document.querySelector(`[data-view="${v}"]`);
@@ -429,7 +552,11 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
   // 1. Grounds view
   await clickView(cdp, 'grounds');
   const gTextCount = await auditGeometry(cdp, `${vpTag}/grounds`);
-  console.log(`  [${vpTag}] grounds OK (${gTextCount} SVG labels)`);
+  const gImgs = await auditImages(cdp, `${vpTag}/grounds`);
+  const gInk = await auditInkGeometry(cdp, `${vpTag}/grounds`);
+  console.log(
+    `  [${vpTag}] grounds OK (${gTextCount} SVG labels, ${gImgs.htmlCount} img + ${gImgs.svgImageHrefs.length} svg<image>, ${gInk.silhouetteCount} silhouettes, ${gInk.bezierCount} Bezier paths)`
+  );
   if (captureScreenshots) {
     await capturePng(cdp, path.join(screenshotDir, 'grounds.png'));
   }
@@ -476,11 +603,65 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
   const inspectorText = await evalJs(cdp, () => document.querySelector('#inspector')?.textContent?.trim() || '');
   if (!inspectorText) throw new Error(`[${vpTag}] #inspector empty after clicking grounds location "${clickedLoc}"`);
 
+  // On desktop 1440x900 pass: verify real pointer panning drag (> 4px) + subsequent SVG node click
+  if (captureScreenshots) {
+    const vpCenter = await evalJs(cdp, () => {
+      const vp = document.querySelector('#svg-viewport');
+      const r = vp.getBoundingClientRect();
+      return { x: r.left + r.width * 0.35, y: r.top + r.height * 0.35 };
+    });
+    await dispatchMouseDrag(cdp, vpCenter.x, vpCenter.y, vpCenter.x + 36, vpCenter.y + 24);
+    await sleep(100);
+    const panTransform = await evalJs(cdp, () => document.querySelector('#svg-pan-layer')?.style.transform || '');
+    if (!panTransform.includes('translate(36px, 24px)')) {
+      throw new Error(`[${vpTag}] Pointer drag (>4px) did not pan #svg-pan-layer: transform="${panTransform}"`);
+    }
+    await evalJs(cdp, () => document.querySelector('#zoom-reset')?.click());
+    await sleep(300);
+
+    const targetNode = await evalJs(cdp, () => {
+      const nodes = Array.from(document.querySelectorAll('#map-stage svg [data-location-id]'));
+      const pick = nodes.find((n) => n.getAttribute('data-location-id') === 'hagrids-hut') || nodes[nodes.length - 1];
+      if (!pick) return null;
+      const r = pick.getBoundingClientRect();
+      return {
+        id: pick.getAttribute('data-location-id'),
+        x: r.left + r.width / 2,
+        y: r.top + r.height / 2,
+      };
+    });
+    if (!targetNode) throw new Error(`[${vpTag}] Missing target node for post-drag pointer click check`);
+    await cdp.send('Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      x: targetNode.x,
+      y: targetNode.y,
+      button: 'left',
+      clickCount: 1,
+    });
+    await cdp.send('Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      x: targetNode.x,
+      y: targetNode.y,
+      button: 'left',
+      clickCount: 1,
+    });
+    await sleep(140);
+    const postClickText = await evalJs(cdp, () => document.querySelector('#inspector')?.textContent?.trim() || '');
+    if (!postClickText || (targetNode.id === 'hagrids-hut' && !postClickText.includes('海格'))) {
+      throw new Error(`[${vpTag}] Post-drag click on "${targetNode.id}" did not update #inspector`);
+    }
+    console.log(`  [${vpTag}] pointer pan (>4px) & lazy-capture SVG click ("${targetNode.id}") OK`);
+  }
+
   // 2. Castle view - elevation
   await clickView(cdp, 'castle');
   await setCastleSubmode(cdp, 'elevation');
   const elevTextCount = await auditGeometry(cdp, `${vpTag}/castle-elevation`);
-  console.log(`  [${vpTag}] castle elevation OK (${elevTextCount} SVG labels)`);
+  await auditImages(cdp, `${vpTag}/castle-elevation`);
+  const elevInk = await auditInkGeometry(cdp, `${vpTag}/castle-elevation`);
+  console.log(
+    `  [${vpTag}] castle elevation OK (${elevTextCount} SVG labels, ${elevInk.silhouetteCount} silhouettes, ${elevInk.bezierCount} Bezier paths)`
+  );
   if (captureScreenshots) {
     await capturePng(cdp, path.join(screenshotDir, 'castle_elevation.png'));
   }
@@ -494,6 +675,8 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
     const cnt = await auditGeometry(cdp, `${vpTag}/castle-${fid}`);
     console.log(`  [${vpTag}] castle floor ${fid} OK (${cnt} SVG labels)`);
     if (captureScreenshots && fid === '1f') {
+      await auditImages(cdp, `${vpTag}/castle-1f`);
+      await auditInkGeometry(cdp, `${vpTag}/castle-1f`);
       await capturePng(cdp, path.join(screenshotDir, 'castle_1f.png'));
     }
     if (!crossRefTested) {
@@ -525,7 +708,11 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
   // 4. Routes view
   await clickView(cdp, 'routes');
   const routesTextCount = await auditGeometry(cdp, `${vpTag}/routes`);
-  console.log(`  [${vpTag}] routes OK (${routesTextCount} SVG labels)`);
+  await auditImages(cdp, `${vpTag}/routes`);
+  const routesInk = await auditInkGeometry(cdp, `${vpTag}/routes`);
+  console.log(
+    `  [${vpTag}] routes OK (${routesTextCount} SVG labels, ${routesInk.silhouetteCount} silhouettes, ${routesInk.bezierCount} Bezier paths)`
+  );
   if (captureScreenshots) {
     await capturePng(cdp, path.join(screenshotDir, 'routes.png'));
 
@@ -580,9 +767,46 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
     await auditGeometry(cdp, `${vpTag}/routes-${routeClicked}`);
   }
 
-  // 5. Search query, Book-vs-Film drawer, Guided Tour (run on 1440x900 pass)
+  // 5. Search query (including empty-result & clear), Book-vs-Film drawer (two-way drag guard, Esc focus, screenshot), Guided Tour, Reduced Motion
   if (captureScreenshots) {
-    // Search
+    // Search empty-result & clear-filter check on Grounds view
+    await clickView(cdp, 'grounds');
+    const emptySearchState = await evalJs(cdp, () => {
+      const input = document.querySelector('#search-input');
+      if (!input) return { foundInput: false };
+      input.value = '不存在的地点xyz';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      return { foundInput: true };
+    });
+    if (!emptySearchState.foundInput) throw new Error(`[${vpTag}] Search input not found`);
+    await sleep(160);
+    const emptyCheck = await evalJs(cdp, () => {
+      const dropdown = document.querySelector('#search-results');
+      const banner = document.querySelector('#empty-filter-banner');
+      return {
+        dropdownVisible: Boolean(dropdown && !dropdown.classList.contains('hidden')),
+        dropdownText: dropdown?.textContent?.trim() || '',
+        bannerVisible: Boolean(banner && !banner.classList.contains('hidden')),
+        clearBtnExists: Boolean(document.querySelector('[data-clear-filters]')),
+      };
+    });
+    if (!emptyCheck.dropdownVisible || !emptyCheck.dropdownText.includes('未找到') || !emptyCheck.bannerVisible || !emptyCheck.clearBtnExists) {
+      throw new Error(`[${vpTag}] Empty-search notice contract failed: ${JSON.stringify(emptyCheck)}`);
+    }
+    await evalJs(cdp, () => document.querySelector('[data-clear-filters]')?.click());
+    await sleep(140);
+    const clearedCheck = await evalJs(cdp, () => ({
+      val: document.querySelector('#search-input')?.value || '',
+      dropdownHidden: document.querySelector('#search-results')?.classList.contains('hidden') ?? false,
+      bannerHidden: document.querySelector('#empty-filter-banner')?.classList.contains('hidden') ?? false,
+      dimmedCount: document.querySelectorAll('#map-stage svg .svg-node.dimmed').length,
+    }));
+    if (clearedCheck.val !== '' || !clearedCheck.dropdownHidden || !clearedCheck.bannerHidden || clearedCheck.dimmedCount !== 0) {
+      throw new Error(`[${vpTag}] "清除筛选" did not reset clean: ${JSON.stringify(clearedCheck)}`);
+    }
+    console.log(`  [${vpTag}] empty search ("不存在的地点xyz") & "清除筛选" OK`);
+
+    // Search valid query
     const searchOk = await evalJs(cdp, () => {
       const input = document.querySelector('input[type="search"], input[placeholder*="搜"], #search-input');
       if (!input) return false;
@@ -602,32 +826,87 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
     });
     await sleep(100);
 
-    // Book vs Film drawer
+    // Book vs Film drawer: open, screenshot, two-way backdrop drag guard, Esc focus restore
     const bvfOpened = await evalJs(cdp, () => {
-      const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent.includes('书影对照'));
+      const btn = document.querySelector('#btn-bvf');
       if (!btn) return false;
+      btn.focus();
       btn.click();
       return true;
     });
-    if (!bvfOpened) throw new Error(`[${vpTag}] "书影对照" button not found`);
-    await sleep(150);
-    // Close drawer if close button exists
-    const bvfClosed = await evalJs(cdp, () => {
-      const closeBtn =
-        document.querySelector('#btn-close-bvf, [data-close-drawer]') ||
-        Array.from(document.querySelectorAll('#bvf-drawer button')).find(
-          (b) => b.getAttribute('aria-label')?.includes('关') || b.textContent.trim() === '×'
-        );
-      if (closeBtn) closeBtn.click();
-      else {
-        const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent.includes('书影对照'));
-        if (btn) btn.click();
-      }
-      const drawer = document.querySelector('#bvf-drawer');
-      return !drawer || drawer.classList.contains('hidden');
+    if (!bvfOpened) throw new Error(`[${vpTag}] "#btn-bvf" button not found`);
+    await sleep(420);
+    await capturePng(cdp, path.join(screenshotDir, 'bvf_drawer.png'));
+
+    const bvfCoords = await evalJs(cdp, () => {
+      const d = document.querySelector('#bvf-drawer');
+      if (!d || d.classList.contains('hidden')) return null;
+      const r = d.getBoundingClientRect();
+      return {
+        insideX: r.left + r.width * 0.5,
+        insideY: r.top + 48,
+        backdropX: Math.max(20, r.left - 60),
+        backdropY: r.top + 120,
+      };
     });
-    if (!bvfClosed) throw new Error(`[${vpTag}] Failed to close #bvf-drawer`);
+    if (!bvfCoords || bvfCoords.backdropX >= bvfCoords.insideX) {
+      throw new Error(`[${vpTag}] #bvf-drawer did not open cleanly: ${JSON.stringify(bvfCoords)}`);
+    }
+
+    // 1) pointerdown inside drawer -> pointerup on backdrop must NOT close
+    await dispatchMouseDrag(cdp, bvfCoords.insideX, bvfCoords.insideY, bvfCoords.backdropX, bvfCoords.backdropY, 2);
     await sleep(120);
+    const openAfterInsideToBackdrop = await evalJs(cdp, () => !document.querySelector('#bvf-drawer')?.classList.contains('hidden'));
+    if (!openAfterInsideToBackdrop) {
+      throw new Error(`[${vpTag}] #bvf-drawer closed on inside->backdrop drag (two-way drag guard failed)`);
+    }
+
+    // 2) pointerdown on backdrop -> pointerup inside drawer must NOT close
+    await dispatchMouseDrag(cdp, bvfCoords.backdropX, bvfCoords.backdropY, bvfCoords.insideX, bvfCoords.insideY, 2);
+    await sleep(120);
+    const openAfterBackdropToInside = await evalJs(cdp, () => !document.querySelector('#bvf-drawer')?.classList.contains('hidden'));
+    if (!openAfterBackdropToInside) {
+      throw new Error(`[${vpTag}] #bvf-drawer closed on backdrop->inside drag (two-way drag guard failed)`);
+    }
+
+    // 3) pointerdown + pointerup both on backdrop MUST close
+    await dispatchMouseDrag(cdp, bvfCoords.backdropX, bvfCoords.backdropY, bvfCoords.backdropX, bvfCoords.backdropY, 1);
+    await sleep(220);
+    const closedAfterBackdropClick = await evalJs(cdp, () => document.querySelector('#bvf-drawer')?.classList.contains('hidden') ?? false);
+    if (!closedAfterBackdropClick) {
+      throw new Error(`[${vpTag}] #bvf-drawer did not close on backdrop->backdrop click`);
+    }
+
+    // 4) Re-open from #btn-bvf, press Esc, verify closed + focus restored to #btn-bvf
+    await evalJs(cdp, () => {
+      const btn = document.querySelector('#btn-bvf');
+      btn?.focus();
+      btn?.click();
+    });
+    await sleep(220);
+    await cdp.send('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'Escape',
+      code: 'Escape',
+      windowsVirtualKeyCode: 27,
+      nativeVirtualKeyCode: 27,
+    });
+    await cdp.send('Input.dispatchKeyEvent', {
+      type: 'keyUp',
+      key: 'Escape',
+      code: 'Escape',
+      windowsVirtualKeyCode: 27,
+      nativeVirtualKeyCode: 27,
+    });
+    await sleep(160);
+    const escCheck = await evalJs(cdp, () => ({
+      closed: document.querySelector('#bvf-drawer')?.classList.contains('hidden') ?? false,
+      activeId: document.activeElement?.id || '',
+    }));
+    if (!escCheck.closed || escCheck.activeId !== 'btn-bvf') {
+      throw new Error(`[${vpTag}] Esc close / focus restore failed on #bvf-drawer: ${JSON.stringify(escCheck)}`);
+    }
+    console.log(`  [${vpTag}] #bvf-drawer two-way backdrop guard & Esc focus restore OK`);
 
     // Guided tour: start & step through TOUR_STOPS
     const tourStarted = await evalJs(cdp, () => {
@@ -661,6 +940,48 @@ async function runViewportPass(cdp, width, height, captureScreenshots) {
       if (btn) btn.click();
     });
     await sleep(100);
+
+    // Reduced motion check via Emulation.setEmulatedMedia
+    await clickView(cdp, 'routes');
+    await evalJs(cdp, () => document.querySelector('[data-route-id="r1"]')?.click());
+    await sleep(120);
+    const animBefore = await evalJs(cdp, () => {
+      const el = document.querySelector('#map-stage svg .route-flow-anim');
+      if (!el) return null;
+      return getComputedStyle(el).animationName;
+    });
+    if (!animBefore || animBefore === 'none') {
+      throw new Error(`[${vpTag}] Expected active .route-flow-anim animation before reduced-motion, got "${animBefore}"`);
+    }
+
+    await cdp.send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+    });
+    try {
+      await sleep(120);
+      const reducedCheck = await evalJs(cdp, () => {
+        const els = Array.from(document.querySelectorAll('#map-stage svg .route-flow-anim'));
+        const svg = document.querySelector('#map-stage svg');
+        const svgCs = svg ? getComputedStyle(svg) : null;
+        const svgRect = svg ? svg.getBoundingClientRect() : null;
+        return {
+          count: els.length,
+          animNames: els.map((e) => getComputedStyle(e).animationName),
+          svgVisible: Boolean(svg && svgRect.width > 100 && svgRect.height > 100 && parseFloat(svgCs.opacity) >= 0.99),
+        };
+      });
+      if (
+        reducedCheck.count === 0 ||
+        reducedCheck.animNames.some((n) => n !== 'none') ||
+        !reducedCheck.svgVisible
+      ) {
+        throw new Error(`[${vpTag}] prefers-reduced-motion check failed: ${JSON.stringify(reducedCheck)}`);
+      }
+      console.log(`  [${vpTag}] prefers-reduced-motion: reduce OK (animationName=none, SVG visible)`);
+    } finally {
+      await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+      await sleep(80);
+    }
   }
 }
 
@@ -732,6 +1053,7 @@ async function main() {
   const networkFailures = [];
   const httpErrors = [];
   const externalRequests = [];
+  const assetPngStatuses = new Map();
 
   try {
     const launched = await launchChrome(userDataDir);
@@ -762,8 +1084,14 @@ async function main() {
       networkFailures.push(`${p.type || 'Unknown'} failed: ${p.errorText || 'unknown'}`);
     });
     cdp.on('Network.responseReceived', (p) => {
-      if (p.response?.status >= 400) {
-        httpErrors.push(`HTTP ${p.response.status} ${p.response.url}`);
+      const u = p.response?.url || '';
+      const status = p.response?.status;
+      if (status >= 400) {
+        httpErrors.push(`HTTP ${status} ${u}`);
+      }
+      if (u.startsWith(baseUrl) && /\/assets\/[^/?#]+\.png(?:$|\?)/.test(u)) {
+        const name = new URL(u).pathname.split('/').pop();
+        assetPngStatuses.set(name, status);
       }
     });
     cdp.on('Network.requestWillBeSent', (p) => {
@@ -784,6 +1112,49 @@ async function main() {
     await runViewportPass(cdp, 1440, 900, true);
     await runViewportPass(cdp, 1024, 768, false);
     await runMobilePass(cdp);
+
+    const expectedPngs = [
+      'parchment-bg.png',
+      'crest-seal.png',
+      'compass-rose.png',
+      'grounds-terrain-wash.png',
+      'castle-watermark.png',
+      'scroll-corner.png',
+      'map-hogwarts-castle.png',
+      'map-forbidden-forest.png',
+      'map-black-lake-squid.png',
+      'map-quidditch-pitch.png',
+      'map-hagrids-hut.png',
+      'map-whomping-willow.png',
+      'map-greenhouses.png',
+      'map-hogwarts-express.png',
+      'map-main-gates.png',
+      'map-hogsmeade-village.png',
+      'castle-cutaway-bg.png',
+      'castle-greathall-plan.png',
+      'routes-underground-bg.png',
+      'marauder-footprints-strip.png',
+      'scene-great-hall.png',
+      'scene-grand-staircase.png',
+      'scene-gryffindor-tower.png',
+      'scene-slytherin-dungeon.png',
+      'scene-ravenclaw-astronomy.png',
+      'scene-hufflepuff-kitchens.png',
+      'scene-headmaster-office.png',
+      'scene-library-ror.png',
+      'scene-chamber-secrets.png',
+      'scene-secret-passages.png',
+      'scene-beauxbatons-durmstrang.png',
+      'scene-owlery-divination.png',
+      'scene-magic-classroom.png',
+      'scene-clocktower-courtyard.png',
+    ];
+    for (const png of expectedPngs) {
+      const st = assetPngStatuses.get(png);
+      if (st !== 200) {
+        throw new Error(`Expected Network.responseReceived HTTP 200 for assets/${png}, got ${st ?? 'never requested'}`);
+      }
+    }
 
     const allRuntimeFailures = [
       ...consoleErrors.map((e) => `console.error: ${e}`),
