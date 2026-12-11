@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>霍格沃茨魔法学校 · 空间考据与建筑图谱</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app-shell">
+    <!-- Top Header -->
+    <header id="app-header">
+      <div class="header-brand">
+        <div class="crest-seal" aria-hidden="true">H</div>
+        <div class="brand-text">
+          <h1 id="app-title">霍格沃茨魔法学校 · 空间考据与建筑图谱</h1>
+          <p id="app-subtitle" class="subtitle"></p>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <span class="floor-rule-pill" title="英国建筑 Ground Floor 对应中文一楼，依次类推至 Seventh Floor = 八楼">
+          一楼=Ground Floor · 八楼=7th Floor
+        </span>
+
+        <div class="search-box">
+          <input
+            id="search-input"
+            type="search"
+            placeholder="搜索地点、楼层、塔楼或密道…"
+            autocomplete="off"
+            aria-label="搜索霍格沃茨地点或路线"
+          >
+          <div id="search-results" class="search-dropdown hidden" role="listbox"></div>
+        </div>
+
+        <button id="btn-bvf" class="header-btn" type="button">书影对照</button>
+        <button id="btn-legend" class="header-btn" type="button" aria-expanded="false">图例</button>
+        <button id="btn-tour" class="header-btn accent-btn" type="button" aria-pressed="false">导览模式</button>
+      </div>
+    </header>
+
+    <!-- Primary View Tabs & Filter Chips -->
+    <nav id="toolbar" aria-label="视图切换与筛选">
+      <div class="view-tabs" role="tablist">
+        <button class="view-tab active" type="button" role="tab" data-view="grounds" aria-selected="true">
+          校园与周边全景图
+        </button>
+        <button class="view-tab" type="button" role="tab" data-view="castle" aria-selected="false">
+          城堡楼层与塔楼纵览
+        </button>
+        <button class="view-tab" type="button" role="tab" data-view="routes" aria-selected="false">
+          路线与密道图谱
+        </button>
+      </div>
+
+      <div class="filter-strip" id="filter-strip">
+        <!-- Populated by app.js from CATEGORIES + Book-vs-Film toggle -->
+      </div>
+    </nav>
+
+    <!-- Main Split Workspace -->
+    <main id="workspace">
+      <!-- Left/Center Interactive Map Stage -->
+      <section id="map-stage" aria-label="交互式地图画布">
+        <!-- Contextual Sub-controls Bar -->
+        <div id="stage-subbar">
+          <!-- Populated dynamically per active view -->
+        </div>
+
+        <!-- Grounds Orientation Note Banner (visible in grounds view) -->
+        <div id="orientation-strip" class="orientation-strip hidden"></div>
+
+        <!-- SVG Canvas Container + Pan/Zoom Controls -->
+        <div id="svg-viewport">
+          <div id="svg-pan-layer"></div>
+
+          <!-- Legend Popover -->
+          <aside id="legend-panel" class="legend-panel hidden" aria-label="图例说明">
+            <div class="legend-head">
+              <strong>图谱图例与考据说明</strong>
+              <button id="btn-close-legend" class="icon-close" type="button" aria-label="关闭图例">×</button>
+            </div>
+            <div id="legend-body" class="legend-body"></div>
+          </aside>
+
+          <!-- Pan/Zoom Bar -->
+          <div class="zoom-bar" aria-label="画布缩放控制">
+            <button id="zoom-in" type="button" title="放大">+</button>
+            <button id="zoom-out" type="button" title="缩小">-</button>
+            <button id="zoom-reset" type="button" title="重置视图">重置</button>
+            <span id="zoom-readout" class="zoom-readout">100%</span>
+          </div>
+        </div>
+
+        <!-- Guided Tour Bar -->
+        <div id="tour-bar" class="tour-bar hidden" aria-live="polite">
+          <div class="tour-info">
+            <span id="tour-step-badge" class="tour-step-badge">1 / 9</span>
+            <div class="tour-copy">
+              <strong id="tour-title"></strong>
+              <span id="tour-caption"></span>
+            </div>
+          </div>
+          <div class="tour-actions">
+            <button id="tour-prev" type="button">上一步</button>
+            <button id="tour-next" type="button">下一步</button>
+            <button id="tour-exit" type="button" class="tour-exit-btn">退出导览</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Detail Inspector -->
+      <aside id="inspector" aria-label="地点与路线考据详情">
+        <div id="inspector-content" class="inspector-content">
+          <!-- Populated dynamically by app.js -->
+        </div>
+      </aside>
+    </main>
+
+    <!-- Book-vs-Film Comparison Drawer -->
+    <div id="bvf-backdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
+    <section id="bvf-drawer" class="bvf-drawer hidden" role="dialog" aria-modal="true" aria-labelledby="bvf-drawer-title">
+      <div class="drawer-head">
+        <div>
+          <h2 id="bvf-drawer-title">书影对照 · 原著空间考据 vs 电影建筑演进</h2>
+          <p class="drawer-sub">综合人文社楼层校订、斯图尔特·克雷格微缩模型与阿方索·卡隆空间串联</p>
+        </div>
+        <button id="btn-close-bvf" class="icon-close" type="button" data-close-drawer aria-label="关闭书影对照">×</button>
+      </div>
+      <div id="bvf-body" class="drawer-body"></div>
+    </section>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

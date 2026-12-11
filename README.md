@@ -1,0 +1,189 @@
+<div align="center">
+
+# 🏰 霍格沃茨魔法学校 · 空间考据与建筑图谱
+
+**Hogwarts School of Witchcraft and Wizardry — Interactive Spatial Lore & Architectural Atlas**
+
+[![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-0f766e?style=flat-square)](#快速开始--quick-start)
+[![Offline First](https://img.shields.io/badge/Mode-100%25%20Offline-7a2320?style=flat-square)](#核心特性--features)
+[![Locations](https://img.shields.io/badge/Locations-103-b45309?style=flat-square)](#三大交互视图--interactive-views)
+[![Floors](https://img.shields.io/badge/Floors%20%26%20Towers-11-7c3aed?style=flat-square)](#英制与中制楼层对照--uk-vs-cn-floor-mapping)
+[![Routes](https://img.shields.io/badge/Routes%20%26%20Passages-12-be123c?style=flat-square)](#12-条路线与密道一览--routes--secret-passages)
+[![Vanilla Stack](https://img.shields.io/badge/Stack-HTML%20%2F%20CSS%20%2F%20SVG%20%2F%20ES%20Modules-475569?style=flat-square)](#项目结构--project-structure)
+
+基于知乎长文考据与六幅经典城堡/场地布局图构建的**纯离线、零构建依赖**本地交互式地图应用。<br/>
+系统还原霍格沃茨原著与电影的空间结构、英中楼层对应、12 条路线密道与书影建筑演进。
+
+*An **offline-first, zero-build** interactive web atlas of Hogwarts grounded in Zhihu spatial-lore research (`53432172`) and six canonical castle/grounds diagrams.*
+
+<br/>
+
+![校园与周边全景图](docs/screenshots/grounds.png)
+
+</div>
+
+---
+
+## 核心特性 / Features
+
+- **🗺️ 三大交互式 SVG 图谱视图**：涵盖**校园与周边全景图**（含霍格莫德村放大框）、**城堡楼层与塔楼纵览**（立体纵览 + 11 层分层平面图）、**路线与密道图谱**（R1–R12 全路径可视化），支持滚轮缩放与画布拖拽。
+- **📚 完整结构化考据知识库**：内置 **103 处地点**、**11 个楼层与塔楼层级**、**12 条路线/密道**、**8 处跨层传送门（`crossRefs`）**，每处地点均标注空间方位、原著细节、考据图源与关联通道。
+- **🧭 统一英中楼层换算规范**：全站同步标注人文社校订后的中制楼层（一楼–八楼）与英制楼层（Ground–Seventh Floor），彻底消除翻译错层歧义。
+- **🎬 书影建筑演进对照**：内置 **7 组专题书影对照卡片**与「仅看书影差异」一键过滤，串联原著文字、罗琳手绘草图与斯图尔特·克雷格 / 阿方索·卡隆的电影空间演进。
+- **✨ 9 站沉浸式导览模式**：从霍格莫德车站出发，按主题串联黑湖水路、一楼门厅、地下分流、校长室螺旋梯与五大塔楼，适合直播讲解或向朋友系统介绍霍格沃茨布局。
+- **⚡ 纯离线、零构建、零外部依赖**：前端无任何外部 CDN 请求，本地仅需 Python 3 标准库即可启动，亦可直接作为纯静态站点部署至 GitHub Pages。
+
+---
+
+## 三大交互视图 / Interactive Views
+
+### 1. 校园与周边全景图（Grounds & Hogsmeade Inset）
+
+统一采用“上北下南”坐标消除多图源方位冲突，顶部附有四套原始图源的方位差异说明；支持一键叠加 **R1 新生水路**、**R2 老生马车路**、**R8 独眼女巫密道**、**R10 打人柳密道** 以及**电影/网友补充地标**，右下角内置霍格莫德村大街与商店放大框。
+
+### 2. 城堡楼层与塔楼纵览（Castle Elevation & Floorplans）
+
+支持在**立体纵览与塔楼索引**和**分层平面细节**之间无缝切换：立体纵览总览地下深处至八楼与五大塔楼；分层平面包含按 `img20` 还原的一楼门厅与大礼堂详图，并支持点击跨楼层传送门直达目标楼层。
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/castle_elevation.png" alt="城堡十层立体纵览与五大塔楼索引" />
+      <br /><sub><b>立体纵览与塔楼索引</b> · 十层结构、五大塔楼与电影 29 点布局补充</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/screenshots/castle_1f.png" alt="一楼门厅与大礼堂平面考据图" />
+      <br /><sub><b>分层平面细节</b> · 一楼门厅、大礼堂与左右地下阶梯分流还原</sub>
+    </td>
+  </tr>
+</table>
+
+### 3. 路线与密道图谱（12 Canonical Routes & Secret Passages）
+
+按**入校路线 / 校内梯道 / 快捷近路 / 校外密道 / 禁区与深层**五类归档全校 12 条路线，可视化每条路线的跨层走向、通行状态（畅通 / 需口令 / 已塌陷 / 禁区危险）、触发机关与沿途可点击跳转节点。
+
+![路线与密道图谱](docs/screenshots/routes.png)
+
+---
+
+## 英制与中制楼层对照 / UK vs. CN Floor Mapping
+
+全站严格遵循人民文学出版社纠正后的中英楼层对应关系，避免把英制 `4th Floor` 误读为中文四楼：
+
+| 层级标识 | 中译楼层 | 英制楼层 | 核心地标一览 |
+| :--- | :--- | :--- | :--- |
+| `deep` | **地下深处** | Deep Underground | 藏魔法石的房间（七层关卡）、斯莱特林密室 |
+| `dungeon` | **地下层** | Dungeons & Basement | 魔药教室、斯内普办公室、斯莱特林休息室、厨房、赫奇帕奇休息室 |
+| `1f` | **一楼 (1F)** | Ground Floor | 城堡橡木大门、门厅、计分沙漏、大礼堂、费尔奇办公室、教工休息室 |
+| `2f` | **二楼 (2F)** | First Floor | 黑魔法防御术教室、变形术教室、魔法史教室、桃金娘盥洗室、校医务室（密室期） |
+| `3f` | **三楼 (3F)** | Second Floor | 校长室石头怪兽入口、DADA 教师办公室、麦格教授办公室 |
+| `4f` | **四楼 (4F)** | Third Floor | 魔咒课教室、奖品陈列室、乌姆里奇办公室、右侧禁区、独眼女巫雕像 |
+| `5f` | **五楼 (5F)** | Fourth Floor | 图书馆（含禁书区）、厄里斯魔镜废弃教室、挂毯近路、废弃镜后密道 |
+| `6f` | **六楼 (6F)** | Fifth Floor | 级长盥洗室（糊涂波里斯雕像）、东侧沼泽走廊 |
+| `7f` | **七楼 (7F)** | Sixth Floor | 斯拉格霍恩办公室、七楼男生盥洗室 |
+| `8f` | **八楼 (8F)** | Seventh Floor | 格兰芬多休息室、校长办公室、弗立维办公室、有求必应屋（傻巴拿巴挂毯对面） |
+| `towers` | **五大塔楼** | The Five Towers | 天文塔、格兰芬多塔、拉文克劳塔、西塔楼（猫头鹰棚屋）、北塔楼（占卜课） |
+
+---
+
+## 12 条路线与密道一览 / Routes & Secret Passages
+
+<details>
+<summary>点击展开全部 12 条路线与密道明细（R1 – R12）</summary>
+
+| 编号 | 路线名称 | 分类 | 状态 | 机关 / 通行方式 |
+| :--- | :--- | :--- | :--- | :--- |
+| **R1** | 一年级新生水路入校 | 入校路线 | 畅通 | 海格领队乘船（每船不超过 4 人），低头穿常春藤帐幔 |
+| **R2** | 老生四轮马车路入校 | 入校路线 | 畅通 | 夜骐牵引四轮马车，经带翅膀野猪正门 |
+| **R3** | 门厅至地下左右分流（地牢 vs 厨房/赫奇帕奇） | 校内梯道 | 需口令/机关 | 斯莱特林口令 / 挠绿梨进厨房 / 按节奏敲木桶进赫奇帕奇 |
+| **R4** | 三楼至八楼校长办公室自动螺旋梯 | 校内梯道 | 需口令/机关 | 对三楼石头怪兽说出甜食口令（如“冰镇柠檬汁”） |
+| **R5** | 二楼至三楼教师办公室直连通道 | 校内梯道 | 畅通 | 教室内部直通楼梯（DADA / 变形术教室） |
+| **R6** | 五楼至二楼挂毯近路（含消失台阶） | 快捷近路 | 畅通 | 撩开上下挂毯，注意跳过中段消失台阶 |
+| **R7** | 四楼/五楼通往格兰芬多公共休息室捷径 | 快捷近路 | 畅通 | 熟知暗道入口（五楼暗道近皮皮鬼出没处） |
+| **R8** | 四楼独眼驼背女巫密道 → 蜂蜜公爵 | 校外密道 | 需口令/机关 | 魔杖轻敲驼背并念“左右分离（Dissendium）” |
+| **R9** | 五楼镜子后废弃霍格莫德密道 | 校外密道 | 已塌陷堵死 | 不可通行 |
+| **R10** | 打人柳 → 尖叫棚屋秘密隧道 | 校外密道 | 需口令/机关 | 按压树干节疤使打人柳静止后钻入树根洞穴 |
+| **R11** | 四楼禁区走廊 → 藏魔法石的房间 | 禁区与深层 | 禁区危险 | 音乐催眠三头犬路威 + 阿拉霍洞开 |
+| **R12** | 二楼桃金娘盥洗室 → 地下深处密室 | 禁区与深层 | 需口令/机关 | 对刻蛇铜水龙头说蛇佬腔（Parseltongue） |
+
+</details>
+
+---
+
+## 快速开始 / Quick Start
+
+### 本地运行（仅需 Python 3）
+
+无需 `npm install` 或 `pip install`，克隆仓库后直接启动：
+
+```bash
+git clone https://github.com/tianxingyang/hogwarts_map.git
+cd hogwarts_map
+
+# 方式一：一键脚本启动（默认 8000 端口）
+./start.sh
+
+# 方式二：直接运行 server.py，支持自定义端口与监听地址
+python3 server.py --port 8080
+```
+
+在浏览器打开 `http://127.0.0.1:8000/`（或自定义端口），按 `Ctrl-C` 优雅停止服务。
+
+### 静态托管部署
+
+由于本项目由纯静态 HTML / CSS / 原生 ES Modules 构成且不依赖后端 API，可直接部署至 **GitHub Pages**、**Cloudflare Pages**、**Vercel** 或任意静态文件服务器（注意：因使用 ES Modules，需通过 HTTP 服务访问而非直接双击 `file://` 打开）。
+
+---
+
+## 自动化验证 / Verification
+
+项目内置零依赖黑盒验证套件，覆盖离线完整性、知识库引用完整性、HTTP 200/UTF-8 校验及无头 Chromium CDP 多视口渲染与防重叠审核（`1440×900`、`1024×768`、`390×844`）：
+
+```bash
+# 仅运行静态、数据 Schema 与 HTTP 校验（需 Python 3 + Node.js）
+python3 tests/verify_app.py --skip-cdp
+
+# 运行完整验证（含无头 Chromium CDP 渲染、交互与零文本重叠检测）
+python3 tests/verify_app.py
+
+# 如需指定本地 Chrome/Chromium 路径：
+CHROME_BIN=/path/to/chrome python3 tests/verify_app.py
+```
+
+---
+
+## 项目结构 / Project Structure
+
+```text
+hogwarts_map/
+├── index.html              # 主页面结构（纯离线，零外部 CDN 请求）
+├── styles.css              # 活点地图 / 羊皮纸建筑图谱视觉样式（含移动端响应式）
+├── server.py               # Python 3 标准库多线程静态服务器（UTF-8 MIME 支持）
+├── start.sh                # 一键启动脚本
+├── data/
+│   └── hogwarts_data.js    # 完整知识库（11 层 / 103 地点 / 12 路线 / 7 书影对照 / 9 站导览）
+├── js/
+│   ├── app.js              # 视图切换、全文检索、分类筛选、详情面板、导览与缩放控制
+│   ├── svg_grounds.js      # 校园与周边全景交互 SVG 渲染（含霍格莫德村放大框）
+│   ├── svg_castle.js       # 城堡立体纵览与 11 层平面图 SVG 渲染（含一楼门厅考据图）
+│   └── svg_routes.js       # 12 条路线与密道图谱 SVG 渲染
+├── docs/
+│   └── screenshots/        # README 预览截图
+└── tests/
+    ├── verify_app.py       # 静态完整性、Schema、HTTP 与 CDP 审核总入口
+    └── cdp_audit.mjs       # 零依赖无头 Chromium CDP 交互与防重叠检查（Node 内置 WebSocket）
+```
+
+---
+
+## 考据来源与致谢 / References & Credits
+
+- **原文考据与增补**：知乎文章 `53432172`，建立在 **@月影君** 原文与 **人民文学出版社（人文社）楼层翻译纠正** 基础之上，由 **雲绯** 校对、排版并增补“霍格沃茨场地设施”等内容。
+- **综合参考图源**：
+  1. J.K. 罗琳手绘草图（月影君翻译）
+  2. 网友 `@snapeonly` 霍格沃茨场地细节图
+  3. 黑湖地下码头剧照
+  4. 电影 29 处城堡布局图
+  5. 《混血王子》微缩模型蓝图（Gary Tomkins, *Page in Screen*）
+  6. 一楼门厅西侧平面图
+- **免责声明**：本项目为《哈利·波特》同人空间考据与学习展示项目，不作任何商业用途。*Harry Potter* 与 *Hogwarts* 相关世界观与版权归 J.K. Rowling 及 Warner Bros. Entertainment Inc. 所有。
