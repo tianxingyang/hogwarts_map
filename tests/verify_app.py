@@ -33,12 +33,13 @@ REQUIRED_ASSETS = [
     "/",
     "/styles.css",
     "/data/hogwarts_data.js",
+    "/data/castle_spatial.js",
     "/js/app.js",
     "/js/art_catalog.js",
     "/js/svg_ink.js",
     "/js/svg_overview.js",
     "/js/svg_grounds.js",
-    "/js/svg_castle.js",
+    "/js/castle_spatial_view.js",
     "/js/svg_hogsmeade.js",
     "/js/svg_routes.js",
 ]
@@ -220,6 +221,56 @@ if (errors.length > 0) {
   console.error(JSON.stringify({ ok: false, errors }, null, 2));
   process.exit(1);
 }
+
+// 9. Validate data/castle_spatial.js exports & referential integrity
+const spatialPath = path.resolve(process.argv[1], 'data/castle_spatial.js');
+const spatial = await import(pathToFileURL(spatialPath).href);
+const {
+  CASTLE_FLOOR_ORDER,
+  CASTLE_FLOOR_META,
+  CASTLE_ROOM_LAYOUT,
+  STREAMLINED_HOST_MAP,
+  MOVING_STAIRCASES,
+  getCastleRoomsForFloor,
+  getStaircasesForFloor,
+  getAdjacentFloors,
+} = spatial;
+
+assert(Array.isArray(CASTLE_FLOOR_ORDER) && CASTLE_FLOOR_ORDER.length === 11, 'CASTLE_FLOOR_ORDER must contain 11 floors');
+for (const fid of requiredFloors) {
+  assert(CASTLE_FLOOR_ORDER.includes(fid), `CASTLE_FLOOR_ORDER missing ${fid}`);
+  assert(CASTLE_FLOOR_META?.[fid]?.id === fid, `CASTLE_FLOOR_META missing ${fid}`);
+}
+assert(CASTLE_ROOM_LAYOUT && typeof CASTLE_ROOM_LAYOUT === 'object', 'CASTLE_ROOM_LAYOUT missing');
+for (const [lid, layout] of Object.entries(CASTLE_ROOM_LAYOUT)) {
+  assert(locIds.has(lid), `CASTLE_ROOM_LAYOUT references unknown locationId "${lid}"`);
+  assert(CASTLE_FLOOR_ORDER.includes(layout.floorId), `CASTLE_ROOM_LAYOUT[${lid}] invalid floorId "${layout.floorId}"`);
+  assert(['left', 'right', 'center'].includes(layout.wing), `CASTLE_ROOM_LAYOUT[${lid}] invalid wing "${layout.wing}"`);
+}
+assert(STREAMLINED_HOST_MAP && typeof STREAMLINED_HOST_MAP === 'object', 'STREAMLINED_HOST_MAP missing');
+for (const [streamlinedId, hostId] of Object.entries(STREAMLINED_HOST_MAP)) {
+  assert(locIds.has(streamlinedId), `STREAMLINED_HOST_MAP unknown key "${streamlinedId}"`);
+  assert(locIds.has(hostId), `STREAMLINED_HOST_MAP unknown host "${hostId}"`);
+  assert(Boolean(CASTLE_ROOM_LAYOUT[hostId]), `STREAMLINED_HOST_MAP host "${hostId}" must exist in CASTLE_ROOM_LAYOUT`);
+}
+assert(Array.isArray(MOVING_STAIRCASES) && MOVING_STAIRCASES.length >= 4, 'MOVING_STAIRCASES must define castle staircases');
+assert(typeof getCastleRoomsForFloor === 'function', 'getCastleRoomsForFloor export missing');
+assert(typeof getStaircasesForFloor === 'function', 'getStaircasesForFloor export missing');
+assert(typeof getAdjacentFloors === 'function', 'getAdjacentFloors export missing');
+
+for (const fid of CASTLE_FLOOR_ORDER) {
+  const rooms = getCastleRoomsForFloor(fid, LOCATIONS);
+  assert(rooms.length >= 2, `Floor ${fid} must have >= 2 spatial rooms`);
+  const wings = new Set(rooms.map(r => r.layout.wing));
+  assert(wings.has('left') && wings.has('right'), `Floor ${fid} must have both left and right wing rooms`);
+  const stairs = getStaircasesForFloor(fid);
+  assert(Array.isArray(stairs?.primary) && stairs.primary.length >= 1, `Floor ${fid} must have a primary moving staircase`);
+}
+
+if (errors.length > 0) {
+  console.error(JSON.stringify({ ok: false, errors }, null, 2));
+  process.exit(1);
+}
 console.log(JSON.stringify({
   ok: true,
   floors: FLOORS.length,
@@ -228,6 +279,8 @@ console.log(JSON.stringify({
   crossRefs: crossRefCount,
   bookVsFilm: BOOK_VS_FILM.length,
   tourStops: TOUR_STOPS.length,
+  spatialRooms: Object.keys(CASTLE_ROOM_LAYOUT).length,
+  movingStaircases: MOVING_STAIRCASES.length,
 }));
 """
 
@@ -238,15 +291,25 @@ def pick_free_port() -> int:
         return s.getsockname()[1]
 
 
-def check_static_offline_integrity() -> None:
-    print("[1/4] Checking static & offline integrity...")
+def _collect_frontend_files(*, include_hogwarts_data: bool = True) -> list[str]:
     index_path = os.path.join(ROOT_DIR, "index.html")
     css_path = os.path.join(ROOT_DIR, "styles.css")
     js_files = sorted(glob.glob(os.path.join(ROOT_DIR, "js", "*.js")))
+    data_files = sorted(glob.glob(os.path.join(ROOT_DIR, "data", "*.js")))
+    if not include_hogwarts_data:
+        data_files = [p for p in data_files if os.path.basename(p) != "hogwarts_data.js"]
 
     assert os.path.isfile(index_path), f"Missing {index_path}"
     assert os.path.isfile(css_path), f"Missing {css_path}"
     assert js_files, "No js/*.js files found"
+    assert data_files or not include_hogwarts_data, "No data/*.js files found"
+    return [index_path, css_path, *data_files, *js_files]
+
+
+def check_static_offline_integrity() -> None:
+    print("[1/4] Checking static & offline integrity...")
+    index_path = os.path.join(ROOT_DIR, "index.html")
+    files_to_scan = _collect_frontend_files()
 
     with open(index_path, "r", encoding="utf-8") as f:
         index_html = f.read()
@@ -256,7 +319,6 @@ def check_static_offline_integrity() -> None:
     ):
         raise AssertionError('index.html must include <link rel="icon" href="data:..."> to prevent /favicon.ico 404')
 
-    files_to_scan = [index_path, css_path, *js_files]
     url_pattern = re.compile(r"https?://[^\s'\"`<>)]+", re.IGNORECASE)
     violations = []
     for fpath in files_to_scan:
@@ -274,17 +336,15 @@ def check_static_offline_integrity() -> None:
 
 
 def check_static_design_lint() -> None:
-    print("[1b/4] Running lightweight static design-taste lint on UI HTML/CSS/JS...")
-    index_path = os.path.join(ROOT_DIR, "index.html")
-    css_path = os.path.join(ROOT_DIR, "styles.css")
-    js_files = sorted(glob.glob(os.path.join(ROOT_DIR, "js", "*.js")))
-    files_to_scan = [index_path, css_path, *js_files]
+    print("[1b/4] Running lightweight static design-taste & scope lint on UI HTML/CSS/JS/Data...")
+    files_to_scan = _collect_frontend_files(include_hogwarts_data=False)
 
     lint_rules = [
         ("purple-ban", re.compile(r"#(?:7c3aed|9333ea)\b", re.IGNORECASE), "Banned violet/purple hex (#7c3aed / #9333ea)"),
         ("gradient-ban", re.compile(r"(?:linear|radial)-gradient\(", re.IGNORECASE), "Banned CSS gradient (linear-gradient / radial-gradient)"),
         ("lorem-ban", re.compile(r"lorem ipsum|dolor sit amet", re.IGNORECASE), "Placeholder copy (lorem ipsum)"),
         ("emoji-ban", re.compile(r"[\U0001F300-\U0001FAFF\u2700-\u27BF\u2600-\u26FF]"), "Emoji character in UI source"),
+        ("dialogue-ban", re.compile(r"(?:\.dialogue-box|\.dialogue-choices|\[data-dialogue\]|data-dialogue=)"), "Forbidden dialogue/story flow marker (R3)"),
     ]
     comment_line_re = re.compile(r"^\s*(?://|/\*|\*|<!--)")
 
@@ -304,9 +364,9 @@ def check_static_design_lint() -> None:
 
     if violations:
         raise AssertionError(
-            "Static design-taste lint violations found:\n  " + "\n  ".join(violations)
+            "Static design-taste / scope lint violations found:\n  " + "\n  ".join(violations)
         )
-    print(f"  OK: {len(files_to_scan)} UI files clean (0 banned hexes, gradients, lorem ipsum, or UI emojis).")
+    print(f"  OK: {len(files_to_scan)} UI/data files clean (0 banned hexes, gradients, lorem ipsum, UI emojis, or dialogue markers).")
 
 
 def check_data_module() -> None:
@@ -405,13 +465,15 @@ def resolve_chrome() -> str:
     )
 
 
-def run_cdp_audit(base_url: str, screenshot_dir: str) -> None:
+def run_cdp_audit(base_url: str, screenshot_dir: str, capture_enabled: bool = False) -> None:
     print("[4/4] Running headless Chromium CDP audit...")
     chrome_bin = resolve_chrome()
     os.makedirs(screenshot_dir, exist_ok=True)
     cdp_script = os.path.join(ROOT_DIR, "tests", "cdp_audit.mjs")
     env = os.environ.copy()
     env["CHROME_BIN"] = chrome_bin
+    if capture_enabled and not env.get("CAPTURE_SCREENSHOT_DIR"):
+        env["CAPTURE_SCREENSHOT_DIR"] = screenshot_dir
 
     res = subprocess.run(
         ["node", cdp_script, base_url, screenshot_dir],
@@ -453,10 +515,19 @@ def main() -> int:
     assert os.path.isfile(server_script), f"Missing {server_script}"
 
     temp_screenshot_dir = None
-    screenshot_dir = args.screenshot_dir
+    explicit_screenshot_dir = args.screenshot_dir or os.environ.get("CAPTURE_SCREENSHOT_DIR")
+    screenshot_dir = explicit_screenshot_dir
     if screenshot_dir is None:
         temp_screenshot_dir = tempfile.mkdtemp(prefix="hogwarts_screenshots_")
         screenshot_dir = temp_screenshot_dir
+    else:
+        abs_dir = os.path.abspath(screenshot_dir)
+        abs_root = os.path.abspath(ROOT_DIR)
+        if abs_dir == abs_root or abs_dir.startswith(abs_root + os.sep):
+            raise AssertionError(
+                f"Refusing to write temp verification screenshots inside git working tree ({abs_dir}); "
+                "use /home/yangtx/.gemini/antigravity/scratch/teamwork_tmp/ or /tmp/hogwarts_screenshots"
+            )
 
     proc = subprocess.Popen(
         [sys.executable, server_script, "--host", "127.0.0.1", "--port", str(port)],
@@ -469,7 +540,7 @@ def main() -> int:
         wait_for_server(base_url, proc)
         check_http_assets(base_url)
         if not args.skip_cdp:
-            run_cdp_audit(base_url, screenshot_dir)
+            run_cdp_audit(base_url, screenshot_dir, capture_enabled=bool(explicit_screenshot_dir))
     finally:
         if proc.poll() is None:
             proc.terminate()

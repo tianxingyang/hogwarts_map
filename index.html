@@ -46,6 +46,9 @@
         <!-- Sibling Category & Book-vs-Film Filter Strip (outside stage-subbar) -->
         <div id="filter-strip" class="filter-strip hidden" aria-label="类别与书影筛选"></div>
 
+        <!-- Castle Vertical Floor Elevation Spine (left sibling of #svg-viewport in castle view) -->
+        <aside id="castle-floor-spine" class="castle-floor-spine hidden" aria-label="城堡楼层立体标尺"></aside>
+
         <!-- SVG Canvas Viewport + Pan/Zoom Controls -->
         <div id="svg-viewport">
           <img class="scroll-corner scroll-corner-tr" src="assets/scroll-corner.png" alt="" aria-hidden="true">
@@ -75,6 +78,9 @@
             <span id="zoom-readout" class="zoom-readout">100%</span>
           </div>
         </div>
+
+        <!-- Castle Visual-Novel Floor Chronicle HUD (in-flow below #svg-viewport, hidden outside castle or during tour) -->
+        <div id="castle-floor-hud" class="castle-floor-hud hidden" aria-live="polite"></div>
 
         <!-- Overview Visual-Novel Chronicle Bar (in-flow below #svg-viewport, mutually exclusive with #tour-bar) -->
         <div id="overview-chronicle-bar" class="overview-chronicle-bar" aria-live="polite"></div>

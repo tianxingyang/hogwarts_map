@@ -33,6 +33,9 @@ function resolveChromeBin() {
 
 const baseUrlArg = process.argv[2];
 const screenshotDir = process.argv[3];
+const captureScreenshotDir = process.env.CAPTURE_SCREENSHOT_DIR
+  ? path.resolve(process.env.CAPTURE_SCREENSHOT_DIR)
+  : null;
 
 if (!baseUrlArg || !screenshotDir) {
   console.error('Usage: node tests/cdp_audit.mjs <base_url> <screenshot_dir>');
@@ -48,6 +51,9 @@ if (!chromeBin || !fs.existsSync(chromeBin)) {
 }
 
 fs.mkdirSync(screenshotDir, { recursive: true });
+if (captureScreenshotDir) {
+  fs.mkdirSync(captureScreenshotDir, { recursive: true });
+}
 
 class CdpClient {
   constructor(wsUrl) {
@@ -244,15 +250,16 @@ async function waitForSettle(cdp, contextLabel, { expectInspectorOpen = null, ti
     lastState = await evalFn(cdp, (wantInsp) => {
       const ghosts = document.querySelectorAll('.svg-ghost-exit').length;
       const stage = document.querySelector('#map-stage');
+      const spatialStage = stage ? stage.querySelector('#castle-spatial-stage') : null;
       const svgs = stage
         ? Array.from(stage.querySelectorAll('svg:not(.svg-ghost-exit)')).filter((el) => {
             const cs = getComputedStyle(el);
             return cs.display !== 'none' && cs.visibility !== 'hidden';
           })
         : [];
-      const activeSvg = svgs[svgs.length - 1] || null;
-      const svgOpacity = activeSvg ? parseFloat(getComputedStyle(activeSvg).opacity) : 0;
-      const svgSettled = Boolean(activeSvg && svgOpacity >= 0.99);
+      const activeTarget = spatialStage || svgs[svgs.length - 1] || null;
+      const svgOpacity = activeTarget ? parseFloat(getComputedStyle(activeTarget).opacity) : 0;
+      const svgSettled = Boolean(activeTarget && svgOpacity >= 0.99);
 
       const inspector = document.querySelector('#inspector');
       const inspCs = inspector ? getComputedStyle(inspector) : null;
@@ -420,18 +427,77 @@ async function auditGeometry(cdp, contextLabel, { allowClip = false } = {}) {
       }
     }
 
-    // Active visible SVG inside #map-stage
+    // Forbidden R3 dialogue / story-flow UI guard
+    const dialogueNodes = document.querySelectorAll('.dialogue-box, .dialogue-choices, [data-dialogue]');
+    if (dialogueNodes.length > 0) {
+      errors.push(`[${label}] Found ${dialogueNodes.length} forbidden dialogue/story flow element(s) (R3)`);
+    }
+
+    const spatialStage = stage.querySelector('#castle-spatial-stage');
+    const tourBar = document.querySelector('#tour-bar');
+    const tourBarVisible = Boolean(
+      tourBar && !tourBar.classList.contains('hidden') && getComputedStyle(tourBar).display !== 'none'
+    );
+
+    if (spatialStage) {
+      if (zoomBar && getComputedStyle(zoomBar).display !== 'none') {
+        errors.push(
+          `[${label}] .zoom-bar must have computed display === 'none' in castle spatial view (got "${getComputedStyle(zoomBar).display}")`
+        );
+      }
+
+      const svgViewport = document.querySelector('#svg-viewport');
+      const vpRect = svgViewport ? svgViewport.getBoundingClientRect() : null;
+      const spine = document.querySelector('#castle-floor-spine');
+      const hud = document.querySelector('#castle-floor-hud');
+
+      if (!spine || spine.classList.contains('hidden') || getComputedStyle(spine).display === 'none') {
+        errors.push(`[${label}] #castle-floor-spine must be visible in castle spatial view`);
+      } else if (vpRect) {
+        const spRect = spine.getBoundingClientRect();
+        if (spRect.width <= 0 || spRect.height <= 0) {
+          errors.push(`[${label}] #castle-floor-spine has zero size`);
+        }
+        const ix = Math.max(0, Math.min(spRect.right, vpRect.right) - Math.max(spRect.left, vpRect.left));
+        const iy = Math.max(0, Math.min(spRect.bottom, vpRect.bottom) - Math.max(spRect.top, vpRect.top));
+        if (ix > 2 && iy > 2) {
+          errors.push(`[${label}] #castle-floor-spine overlaps #svg-viewport by ${ix.toFixed(1)}x${iy.toFixed(1)}px`);
+        }
+      }
+
+      const hudVisible = Boolean(hud && !hud.classList.contains('hidden') && getComputedStyle(hud).display !== 'none');
+      if (tourBarVisible) {
+        if (hudVisible) {
+          errors.push(`[${label}] #castle-floor-hud must be hidden when #tour-bar is active`);
+        }
+      } else {
+        if (!hudVisible) {
+          errors.push(`[${label}] #castle-floor-hud must be visible in castle view when tour is inactive`);
+        } else if (vpRect) {
+          const hRect = hud.getBoundingClientRect();
+          if (hRect.width <= 0 || hRect.height <= 0) {
+            errors.push(`[${label}] #castle-floor-hud has zero size`);
+          }
+          const ix = Math.max(0, Math.min(hRect.right, vpRect.right) - Math.max(hRect.left, vpRect.left));
+          const iy = Math.max(0, Math.min(hRect.bottom, vpRect.bottom) - Math.max(hRect.top, vpRect.top));
+          if (ix > 2 && iy > 2) {
+            errors.push(`[${label}] #castle-floor-hud overlaps #svg-viewport by ${ix.toFixed(1)}x${iy.toFixed(1)}px`);
+          }
+        }
+      }
+    }
+
+    // Active visible SVG(s) inside #map-stage
     const svgs = Array.from(stage.querySelectorAll('svg:not(.svg-ghost-exit)')).filter((el) => {
       const r = el.getBoundingClientRect();
       const cs = getComputedStyle(el);
-      return r.width > 20 && r.height > 20 && cs.display !== 'none' && cs.visibility !== 'hidden';
+      return r.width > 12 && r.height > 12 && cs.display !== 'none' && cs.visibility !== 'hidden';
     });
-    if (svgs.length === 0) {
+    if (!spatialStage && svgs.length === 0) {
       errors.push(`[${label}] No visible <svg> inside #map-stage`);
       return { errors, textCount: 0 };
     }
-    const svg = svgs[svgs.length - 1];
-    const svgRect = svg.getBoundingClientRect();
+    const svgsToAudit = spatialStage ? svgs : [svgs[svgs.length - 1]];
 
     const isVisibleText = (el) => {
       if (!el.textContent || !el.textContent.trim()) return false;
@@ -448,41 +514,44 @@ async function auditGeometry(cdp, contextLabel, { allowClip = false } = {}) {
     };
 
     const textBoxes = [];
-    for (const el of svg.querySelectorAll('text')) {
-      if (!isVisibleText(el)) continue;
-      const r = el.getBoundingClientRect();
-      if (r.width <= 0.5 || r.height <= 0.5) continue;
-      const txt = el.textContent.trim().replace(/\s+/g, ' ');
-      textBoxes.push({
-        text: txt,
-        left: r.left,
-        right: r.right,
-        top: r.top,
-        bottom: r.bottom,
-        width: r.width,
-        height: r.height,
-      });
+    for (const svg of svgsToAudit) {
+      const svgRect = svg.getBoundingClientRect();
+      for (const el of svg.querySelectorAll('text')) {
+        if (!isVisibleText(el)) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width <= 0.5 || r.height <= 0.5) continue;
+        const txt = el.textContent.trim().replace(/\s+/g, ' ');
+        textBoxes.push({
+          text: txt,
+          left: r.left,
+          right: r.right,
+          top: r.top,
+          bottom: r.bottom,
+          width: r.width,
+          height: r.height,
+        });
 
-      if (
-        !skipClip &&
-        (r.left < svgRect.left - 2 ||
-          r.right > svgRect.right + 2 ||
-          r.top < svgRect.top - 2 ||
-          r.bottom > svgRect.bottom + 2)
-      ) {
-        errors.push(
-          `[${label}] SVG text "${txt}" clips outside SVG viewport: text=${JSON.stringify({
-            l: +r.left.toFixed(1),
-            r: +r.right.toFixed(1),
-            t: +r.top.toFixed(1),
-            b: +r.bottom.toFixed(1),
-          })} vs svg=${JSON.stringify({
-            l: +svgRect.left.toFixed(1),
-            r: +svgRect.right.toFixed(1),
-            t: +svgRect.top.toFixed(1),
-            b: +svgRect.bottom.toFixed(1),
-          })}`
-        );
+        if (
+          !skipClip &&
+          (r.left < svgRect.left - 2 ||
+            r.right > svgRect.right + 2 ||
+            r.top < svgRect.top - 2 ||
+            r.bottom > svgRect.bottom + 2)
+        ) {
+          errors.push(
+            `[${label}] SVG text "${txt}" clips outside SVG viewport: text=${JSON.stringify({
+              l: +r.left.toFixed(1),
+              r: +r.right.toFixed(1),
+              t: +r.top.toFixed(1),
+              b: +r.bottom.toFixed(1),
+            })} vs svg=${JSON.stringify({
+              l: +svgRect.left.toFixed(1),
+              r: +svgRect.right.toFixed(1),
+              t: +svgRect.top.toFixed(1),
+              b: +svgRect.bottom.toFixed(1),
+            })}`
+          );
+        }
       }
     }
 
@@ -605,6 +674,26 @@ async function auditImages(cdp, contextLabel) {
 async function auditInkGeometry(cdp, contextLabel) {
   const result = await evalFn(cdp, (label) => {
     const errors = [];
+    const spatialStage = document.querySelector('#map-stage #castle-spatial-stage');
+    if (spatialStage) {
+      const svgs = Array.from(spatialStage.querySelectorAll('svg'));
+      if (svgs.length === 0) {
+        errors.push(`[${label}] Expected architectural <svg> elements inside #castle-spatial-stage`);
+      }
+      const polylines = spatialStage.querySelectorAll('polyline');
+      if (polylines.length > 0) {
+        errors.push(`[${label}] Found ${polylines.length} rigid <polyline> element(s) inside #castle-spatial-stage`);
+      }
+      const paths = Array.from(spatialStage.querySelectorAll('path'));
+      const bezierCount = paths.filter((p) => /[CQcq]/.test(p.getAttribute('d') || '')).length;
+      const portalCount = spatialStage.querySelectorAll('.castle-room-portal').length;
+      return {
+        errors,
+        silhouetteCount: portalCount,
+        bezierCount,
+      };
+    }
+
     const svg = document.querySelector('#map-stage svg:not(.svg-ghost-exit)');
     if (!svg) {
       return { errors: [`[${label}] Missing #map-stage svg`], silhouetteCount: 0, bezierCount: 0 };
@@ -679,7 +768,7 @@ async function clickOverviewPortal(cdp, regionId, contextLabel) {
       return true;
     },
     [regionId],
-    ['#svg-pan-layer > svg', '.svg-ghost-exit', '#stage-subbar'],
+    ['#svg-pan-layer > svg, #castle-spatial-stage', '.svg-ghost-exit', '#stage-subbar'],
     `${contextLabel}/enter-${regionId}`
   );
 
@@ -747,7 +836,7 @@ async function switchRegionView(cdp, viewName, contextLabel) {
       return true;
     },
     [viewName],
-    ['#svg-pan-layer > svg', '.svg-ghost-exit', '#stage-subbar'],
+    ['#svg-pan-layer > svg, #castle-spatial-stage', '.svg-ghost-exit', '#stage-subbar'],
     `${contextLabel}/switch-${viewName}`
   );
 }
@@ -848,16 +937,17 @@ async function assertOverviewLandingState(cdp, contextLabel, { requireInspectorC
 }
 
 async function setCastleSubmode(cdp, submode) {
+  const canonical = submode === 'floorplan' ? 'corridor' : submode;
   const ok = await evalFn(cdp, (mode) => {
     const byAttr =
       document.querySelector(`[data-submode="${mode}"]`) ||
       document.querySelector(`[data-mode="${mode}"]`) ||
       document.querySelector(`[data-castle-mode="${mode}"]`);
-    if (byAttr) {
+    if (byAttr && byAttr.matches('button, [role="tab"]')) {
       byAttr.click();
       return true;
     }
-    const kws = mode === 'elevation' ? ['立体纵览', '纵览'] : ['分层平面', '平面'];
+    const kws = mode === 'elevation' ? ['全堡立体分层', '立体纵览', '纵览'] : ['逐层走廊漫游', '走廊漫游', '分层平面'];
     const btn = Array.from(document.querySelectorAll('button, [role="tab"]')).find((el) =>
       kws.some((k) => el.textContent.includes(k))
     );
@@ -866,16 +956,21 @@ async function setCastleSubmode(cdp, submode) {
       return true;
     }
     return false;
-  }, submode);
-  if (!ok) throw new Error(`Could not switch castle submode to "${submode}"`);
-  await sleep(220);
+  }, canonical);
+  if (!ok) throw new Error(`Could not switch castle submode to "${canonical}"`);
+  await sleep(240);
 }
 
 async function selectFloor(cdp, floorId) {
   const ok = await evalFn(cdp, (fid) => {
-    const byAttr = document.querySelector(`[data-floor="${fid}"]`);
-    if (byAttr) {
-      byAttr.click();
+    const bySpine = document.querySelector(`#castle-floor-spine button[data-floor="${fid}"]`);
+    if (bySpine) {
+      bySpine.click();
+      return true;
+    }
+    const byBtn = document.querySelector(`button[data-floor="${fid}"], [role="tab"][data-floor="${fid}"]`);
+    if (byBtn) {
+      byBtn.click();
       return true;
     }
     const map = {
@@ -902,8 +997,485 @@ async function selectFloor(cdp, floorId) {
     }
     return false;
   }, floorId);
-  if (!ok) throw new Error(`Could not find castle floor tab "${floorId}"`);
-  await sleep(180);
+  if (!ok) throw new Error(`Could not find castle floor button "${floorId}"`);
+  await sleep(220);
+}
+
+async function auditCastleCorridorGeometry(cdp, contextLabel, { isMobile = false, requireStaggered = false } = {}) {
+  const res = await evalFn(cdp, (label, mobile, checkStagger) => {
+    const errors = [];
+    const stage = document.querySelector('#castle-spatial-stage');
+    if (!stage) {
+      return { errors: [`[${label}] Missing #castle-spatial-stage`] };
+    }
+    const mode = stage.getAttribute('data-castle-mode');
+    if (mode !== 'corridor') {
+      return { errors: [`[${label}] Expected data-castle-mode="corridor", got "${mode}"`] };
+    }
+    const activeFloor = stage.getAttribute('data-active-floor') || '';
+    if (!stage.querySelector('[data-floor-layer="active"]')) {
+      errors.push(`[${label}] Missing [data-floor-layer="active"]`);
+    }
+    if (activeFloor !== 'towers' && !stage.querySelector('[data-floor-layer="above"]')) {
+      errors.push(`[${label}] Missing [data-floor-layer="above"] on floor "${activeFloor}"`);
+    }
+    if (activeFloor !== 'deep' && !stage.querySelector('[data-floor-layer="below"]')) {
+      errors.push(`[${label}] Missing [data-floor-layer="below"] on floor "${activeFloor}"`);
+    }
+    if (activeFloor === 'towers' && document.querySelector('[data-action="step-floor-up"]')) {
+      errors.push(`[${label}] [data-action="step-floor-up"] must be omitted on top floor "towers"`);
+    }
+    if (activeFloor === 'deep' && document.querySelector('[data-action="step-floor-down"]')) {
+      errors.push(`[${label}] [data-action="step-floor-down"] must be omitted on bottom floor "deep"`);
+    }
+
+    const spineActive = document.querySelector(`#castle-floor-spine [data-floor="${activeFloor}"]`);
+    if (!spineActive || !spineActive.classList.contains('active') || spineActive.getAttribute('aria-current') !== 'true') {
+      errors.push(`[${label}] #castle-floor-spine [data-floor="${activeFloor}"] must have .active and aria-current="true"`);
+    }
+
+    const axis = document.querySelector('#castle-corridor-axis');
+    if (!axis) {
+      errors.push(`[${label}] Missing #castle-corridor-axis`);
+      return { errors };
+    }
+    const axisRect = axis.getBoundingClientRect();
+    const axisCenter = axisRect.left + axisRect.width / 2;
+
+    const stairSys = stage.querySelector('.moving-staircase-system');
+    if (!stairSys) {
+      errors.push(`[${label}] Missing .moving-staircase-system`);
+    }
+    const stairRect = stairSys ? stairSys.getBoundingClientRect() : null;
+    if (stairRect && (stairRect.width <= 10 || stairRect.height <= 10)) {
+      errors.push(`[${label}] .moving-staircase-system collapsed: ${stairRect.width.toFixed(1)}x${stairRect.height.toFixed(1)}`);
+    }
+
+    const spineRect = document.querySelector('#castle-floor-spine')?.getBoundingClientRect() || null;
+    const hudEl = document.querySelector('#castle-floor-hud');
+    const hudVisible = Boolean(hudEl && !hudEl.classList.contains('hidden') && getComputedStyle(hudEl).display !== 'none');
+    const hudRect = hudVisible ? hudEl.getBoundingClientRect() : null;
+
+    const portals = Array.from(stage.querySelectorAll('.castle-room-portal')).map((el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        id: el.getAttribute('data-location-id') || '',
+        wing: el.getAttribute('data-wing') || '',
+        depthTier: Number(el.getAttribute('data-depth-tier') ?? 0),
+        zLayer: Number(el.getAttribute('data-z-layer') ?? 0),
+        left: r.left,
+        right: r.right,
+        top: r.top,
+        bottom: r.bottom,
+        width: r.width,
+        height: r.height,
+        cx: r.left + r.width / 2,
+        cy: r.top + r.height / 2,
+      };
+    });
+
+    const leftPortals = portals.filter((p) => p.wing === 'left');
+    const rightPortals = portals.filter((p) => p.wing === 'right');
+    if (leftPortals.length === 0 || rightPortals.length === 0) {
+      errors.push(`[${label}] Expected both left and right wing portals on ${activeFloor}, got left=${leftPortals.length}, right=${rightPortals.length}`);
+    }
+
+    // Horizontal left/right distribution around corridor axis
+    if (!mobile && axisRect.width > 20) {
+      for (const lp of leftPortals) {
+        if (lp.cx >= axisCenter) {
+          errors.push(`[${label}] Left-wing portal "${lp.id}" center (${lp.cx.toFixed(1)}) is not left of corridor axis (${axisCenter.toFixed(1)})`);
+        }
+      }
+      for (const rp of rightPortals) {
+        if (rp.cx <= axisCenter) {
+          errors.push(`[${label}] Right-wing portal "${rp.id}" center (${rp.cx.toFixed(1)}) is not right of corridor axis (${axisCenter.toFixed(1)})`);
+        }
+      }
+    } else if (leftPortals.length > 0 && rightPortals.length > 0) {
+      const avgLeftX = leftPortals.reduce((s, p) => s + p.cx, 0) / leftPortals.length;
+      const avgRightX = rightPortals.reduce((s, p) => s + p.cx, 0) / rightPortals.length;
+      if (avgLeftX >= avgRightX) {
+        errors.push(`[${label}] Mobile left portals avgX (${avgLeftX.toFixed(1)}) must be left of right portals avgX (${avgRightX.toFixed(1)})`);
+      }
+    }
+
+    // Staggered depth & vertical distribution on multi-room floors (not a flat 1-row equal-width grid)
+    if (checkStagger && portals.length >= 4) {
+      const sidePortals = [...leftPortals, ...rightPortals];
+      const distinctTops = new Set(sidePortals.map((p) => Math.round(p.top / 4)));
+      const distinctDepthTiers = new Set(sidePortals.map((p) => p.depthTier));
+      const distinctWidths = new Set(sidePortals.map((p) => Math.round(p.width / 4)));
+      const distinctXCenters = new Set(sidePortals.map((p) => Math.round(p.cx / 4)));
+      if (distinctTops.size < 2) {
+        errors.push(`[${label}] Expected staggered vertical distribution (>= 2 distinct top rows), got ${distinctTops.size}`);
+      }
+      if (distinctDepthTiers.size < 2) {
+        errors.push(`[${label}] Expected >= 2 distinct depthTier layers on multi-room floor "${activeFloor}"`);
+      }
+      if (!mobile && distinctWidths.size < 2 && distinctXCenters.size < 3) {
+        errors.push(`[${label}] Rooms appear as flat equal-width aligned columns (widths=${distinctWidths.size}, xCenters=${distinctXCenters.size})`);
+      }
+    }
+
+    // Pairwise bounding-box overlap checks across portals, staircase, spine, and HUD
+    const boxOverlap = (a, b) => {
+      const ix = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
+      const iy = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+      return { ix, iy };
+    };
+
+    for (let i = 0; i < portals.length; i++) {
+      const a = portals[i];
+      if (a.left < -1 || a.right > window.innerWidth + 1) {
+        errors.push(`[${label}] Portal "${a.id}" clips horizontally outside viewport: [${a.left.toFixed(1)}, ${a.right.toFixed(1)}] vs [0, ${window.innerWidth}]`);
+      }
+      for (let j = i + 1; j < portals.length; j++) {
+        const b = portals[j];
+        const { ix, iy } = boxOverlap(a, b);
+        if (ix > 1.5 && iy > 1.5) {
+          errors.push(`[${label}] Room portals overlap (${ix.toFixed(1)}x${iy.toFixed(1)}px): "${a.id}" <-> "${b.id}"`);
+        }
+      }
+      if (stairRect) {
+        const { ix, iy } = boxOverlap(a, stairRect);
+        if (ix > 1.5 && iy > 1.5) {
+          errors.push(`[${label}] Room portal "${a.id}" overlaps .moving-staircase-system by ${ix.toFixed(1)}x${iy.toFixed(1)}px`);
+        }
+      }
+      if (spineRect) {
+        const { ix, iy } = boxOverlap(a, spineRect);
+        if (ix > 1.5 && iy > 1.5) {
+          errors.push(`[${label}] Room portal "${a.id}" overlaps #castle-floor-spine by ${ix.toFixed(1)}x${iy.toFixed(1)}px`);
+        }
+      }
+      if (hudRect) {
+        const { ix, iy } = boxOverlap(a, hudRect);
+        if (ix > 1.5 && iy > 1.5) {
+          errors.push(`[${label}] Room portal "${a.id}" overlaps #castle-floor-hud by ${ix.toFixed(1)}x${iy.toFixed(1)}px`);
+        }
+      }
+    }
+
+    if (stairRect && spineRect) {
+      const { ix, iy } = boxOverlap(stairRect, spineRect);
+      if (ix > 1.5 && iy > 1.5) {
+        errors.push(`[${label}] .moving-staircase-system overlaps #castle-floor-spine by ${ix.toFixed(1)}x${iy.toFixed(1)}px`);
+      }
+    }
+    if (stairRect && hudRect) {
+      const { ix, iy } = boxOverlap(stairRect, hudRect);
+      if (ix > 1.5 && iy > 1.5) {
+        errors.push(`[${label}] .moving-staircase-system overlaps #castle-floor-hud by ${ix.toFixed(1)}x${iy.toFixed(1)}px`);
+      }
+    }
+
+    // Check portal text truncation / clipping
+    for (const textEl of stage.querySelectorAll('.castle-room-portal .portal-title, .castle-room-portal .portal-subtitle')) {
+      const cs = getComputedStyle(textEl);
+      if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      if ((cs.overflowX === 'hidden' || cs.textOverflow === 'ellipsis') && textEl.scrollWidth > textEl.clientWidth + 2) {
+        errors.push(`[${label}] Text truncated inside portal: "${textEl.textContent?.trim()}" (scrollWidth=${textEl.scrollWidth} > clientWidth=${textEl.clientWidth})`);
+      }
+    }
+
+    return {
+      errors,
+      activeFloor,
+      portalCount: portals.length,
+      leftCount: leftPortals.length,
+      rightCount: rightPortals.length,
+    };
+  }, contextLabel, isMobile, requireStaggered);
+
+  if (res.errors.length > 0) {
+    throw new Error(`Castle corridor spatial audit failed (${contextLabel}):\n  ` + res.errors.join('\n  '));
+  }
+  return res;
+}
+
+async function auditCastleElevationGeometry(cdp, contextLabel) {
+  const res = await evalFn(cdp, (label) => {
+    const errors = [];
+    const stage = document.querySelector('#castle-spatial-stage');
+    if (!stage || stage.getAttribute('data-castle-mode') !== 'elevation') {
+      return { errors: [`[${label}] Expected #castle-spatial-stage[data-castle-mode="elevation"]`] };
+    }
+    const expectedFloors = ['towers', '8f', '7f', '6f', '5f', '4f', '3f', '2f', '1f', 'dungeon', 'deep'];
+    const strata = Array.from(stage.querySelectorAll('[data-floor-layer]'));
+    const strataIds = strata.map((s) => s.getAttribute('data-floor-layer'));
+    for (const fid of expectedFloors) {
+      if (!strataIds.includes(fid)) {
+        errors.push(`[${label}] Elevation mode missing stratum [data-floor-layer="${fid}"]`);
+      }
+    }
+    for (const s of strata) {
+      const fid = s.getAttribute('data-floor-layer');
+      const leftW = s.querySelector('[data-wing="left"]');
+      const rightW = s.querySelector('[data-wing="right"]');
+      const stair = s.querySelector('[data-staircase-id]');
+      if (!leftW || !rightW) {
+        errors.push(`[${label}] Elevation stratum "${fid}" missing left/right wing containers`);
+      }
+      if (!stair) {
+        errors.push(`[${label}] Elevation stratum "${fid}" missing [data-staircase-id] staircase connector`);
+      }
+    }
+
+    const portals = Array.from(stage.querySelectorAll('.castle-room-portal')).map((el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        id: el.getAttribute('data-location-id') || '',
+        left: r.left,
+        right: r.right,
+        top: r.top,
+        bottom: r.bottom,
+      };
+    });
+    for (let i = 0; i < portals.length; i++) {
+      const a = portals[i];
+      if (a.left < -1 || a.right > window.innerWidth + 1) {
+        errors.push(`[${label}] Elevation portal "${a.id}" clips horizontally outside viewport`);
+      }
+      for (let j = i + 1; j < portals.length; j++) {
+        const b = portals[j];
+        const ix = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
+        const iy = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+        if (ix > 1.5 && iy > 1.5) {
+          errors.push(`[${label}] Elevation portals overlap (${ix.toFixed(1)}x${iy.toFixed(1)}px): "${a.id}" <-> "${b.id}"`);
+        }
+      }
+    }
+
+    return { errors, strataCount: strata.length, portalCount: portals.length };
+  }, contextLabel);
+
+  if (res.errors.length > 0) {
+    throw new Error(`Castle elevation audit failed (${contextLabel}):\n  ` + res.errors.join('\n  '));
+  }
+  return res;
+}
+
+async function readStaircaseState(cdp) {
+  return evalJs(cdp, () => {
+    const sys = document.querySelector('#castle-spatial-stage .moving-staircase-system');
+    const flight = sys?.querySelector('.moving-staircase-flight');
+    if (!sys) return null;
+    const badgeEl = sys.querySelector('[data-stair-field="toFloorBadge"], .moving-staircase-svg text');
+    const flightCs = flight ? getComputedStyle(flight) : null;
+    return {
+      id: sys.getAttribute('data-staircase-id') || '',
+      fromFloor: sys.getAttribute('data-from-floor') || '',
+      toFloor: sys.getAttribute('data-to-floor') || '',
+      angle: sys.getAttribute('data-angle') || '',
+      stairState: sys.getAttribute('data-stair-state') || '',
+      toFloorBadge: badgeEl ? badgeEl.textContent.trim() : '',
+      computedTransform: flightCs ? flightCs.transform : '',
+      transitionDuration: flightCs ? flightCs.transitionDuration : '',
+      inlineTransform: flight ? flight.style.transform : '',
+    };
+  });
+}
+
+function expectedBadgeForFloor(floorId) {
+  const map = {
+    deep: '深处',
+    dungeon: '地下',
+    '1f': '1F',
+    '2f': '2F',
+    '3f': '3F',
+    '4f': '4F',
+    '5f': '5F',
+    '6f': '6F',
+    '7f': '7F',
+    '8f': '8F',
+    towers: '塔楼',
+  };
+  return map[floorId] || String(floorId || '').toUpperCase();
+}
+
+async function auditMovingStaircaseDynamics(cdp, vpTag, { isPrimaryDesktop = false } = {}) {
+  await setCastleSubmode(cdp, 'corridor');
+  await selectFloor(cdp, '1f');
+  await waitForSettle(cdp, `${vpTag}/stair-1f-ready`);
+
+  // Move pointer away from staircase & blur so autonomous timer is unpaused
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 8, y: 8 });
+  await evalJs(cdp, () => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  });
+
+  const initial = await readStaircaseState(cdp);
+  if (!initial || !initial.id || initial.fromFloor !== '1f' || !initial.toFloor || !initial.angle) {
+    throw new Error(`[${vpTag}] Invalid initial moving staircase state on 1f: ${JSON.stringify(initial)}`);
+  }
+  if (!['connected', 'swinging'].includes(initial.stairState)) {
+    throw new Error(`[${vpTag}] Unexpected data-stair-state="${initial.stairState}"`);
+  }
+  const expectedInitBadge = expectedBadgeForFloor(initial.toFloor);
+  if (initial.toFloorBadge !== expectedInitBadge) {
+    throw new Error(
+      `[${vpTag}] Initial SVG [data-stair-field="toFloorBadge"] "${initial.toFloorBadge}" !== "${expectedInitBadge}"`
+    );
+  }
+
+  if (isPrimaryDesktop && captureScreenshotDir) {
+    await capturePng(cdp, path.join(captureScreenshotDir, 'castle_1f_corridor_1440.png'));
+  }
+
+  // 1. Autonomous time mutation (poll up to 5.5s for --t-ink-flow 1800ms / --t-stair-cycle 4200ms)
+  let autoMutated = null;
+  const autoDeadline = Date.now() + 5500;
+  while (Date.now() < autoDeadline) {
+    await sleep(250);
+    const cur = await readStaircaseState(cdp);
+    if (
+      cur &&
+      (cur.angle !== initial.angle ||
+        cur.toFloor !== initial.toFloor ||
+        cur.computedTransform !== initial.computedTransform)
+    ) {
+      autoMutated = cur;
+      break;
+    }
+  }
+  if (!autoMutated) {
+    throw new Error(
+      `[${vpTag}] Moving staircase did not autonomously mutate within 5.5s (initial=${JSON.stringify(initial)})`
+    );
+  }
+  await sleep(750);
+
+  // 2. Interactive state mutation via [data-action="shift-staircase"]
+  const beforeShift = await readStaircaseState(cdp);
+  const shiftClicked = await evalJs(cdp, () => {
+    const btn = document.querySelector('[data-action="shift-staircase"]');
+    if (!btn) return false;
+    btn.click();
+    return true;
+  });
+  if (!shiftClicked) throw new Error(`[${vpTag}] Missing [data-action="shift-staircase"] button`);
+  await sleep(120);
+  const afterShift = await readStaircaseState(cdp);
+  if (
+    !afterShift ||
+    (afterShift.angle === beforeShift.angle && afterShift.toFloor === beforeShift.toFloor)
+  ) {
+    throw new Error(
+      `[${vpTag}] Clicking [data-action="shift-staircase"] did not mutate staircase state: before=${JSON.stringify(beforeShift)}, after=${JSON.stringify(afterShift)}`
+    );
+  }
+  const expectedShiftedBadge = expectedBadgeForFloor(afterShift.toFloor);
+  if (afterShift.toFloorBadge !== expectedShiftedBadge) {
+    throw new Error(
+      `[${vpTag}] SVG [data-stair-field="toFloorBadge"] frozen or mismatched after shift-staircase: got "${afterShift.toFloorBadge}", expected "${expectedShiftedBadge}"`
+    );
+  }
+  if (afterShift.toFloor !== beforeShift.toFloor && afterShift.toFloorBadge === beforeShift.toFloorBadge) {
+    throw new Error(
+      `[${vpTag}] SVG [data-stair-field="toFloorBadge"] did not change when destination floor changed (${beforeShift.toFloor} -> ${afterShift.toFloor})`
+    );
+  }
+  await sleep(800);
+  if (isPrimaryDesktop && captureScreenshotDir) {
+    await capturePng(cdp, path.join(captureScreenshotDir, 'castle_1f_shifted_stair_1440.png'));
+  }
+
+  // Rapid mid-swing double-click guard: must settle cleanly back to connected
+  await evalJs(cdp, () => document.querySelector('[data-action="shift-staircase"]')?.click());
+  await sleep(80);
+  await evalJs(cdp, () => document.querySelector('[data-action="shift-staircase"]')?.click());
+  await sleep(900);
+  const afterRapid = await readStaircaseState(cdp);
+  if (!afterRapid || afterRapid.stairState !== 'connected') {
+    throw new Error(`[${vpTag}] Rapid mid-swing double-click left staircase stuck in "${afterRapid?.stairState}"`);
+  }
+
+  // 3. Staircase traversal via keyboard focus + Enter on [data-action="traverse-staircase"] (must not drop focus to BODY)
+  const expectedFloor = afterRapid.toFloor;
+  const focusedTrav = await evalJs(cdp, () => {
+    const btn = document.querySelector('#castle-spatial-stage .moving-staircase-flight[data-action="traverse-staircase"]');
+    if (!btn) return false;
+    btn.focus();
+    return document.activeElement === btn;
+  });
+  if (!focusedTrav) throw new Error(`[${vpTag}] Could not focus .moving-staircase-flight[data-action="traverse-staircase"]`);
+  await sendKey(cdp, 'Enter', 'Enter', 13);
+  await waitForSettle(cdp, `${vpTag}/traverse-staircase`);
+  const postTraverse = await evalJs(cdp, () => ({
+    floor: document.querySelector('#castle-spatial-stage')?.getAttribute('data-active-floor') || '',
+    activeTag: document.activeElement?.tagName || '',
+    activeId: document.activeElement?.id || '',
+    activeClass: document.activeElement?.className || '',
+  }));
+  if (postTraverse.floor !== expectedFloor) {
+    throw new Error(`[${vpTag}] Traverse staircase expected floor "${expectedFloor}", landed on "${postTraverse.floor}"`);
+  }
+  if (!postTraverse.activeTag || postTraverse.activeTag === 'BODY' || postTraverse.activeTag === 'HTML') {
+    throw new Error(`[${vpTag}] Keyboard traverse-staircase dropped document.activeElement to ${postTraverse.activeTag}`);
+  }
+
+  // 4. Live prefers-reduced-motion toggle stops autonomous staircase cycle, removes transition duration, preserves static rotate transform, and keeps shift-staircase working
+  await selectFloor(cdp, '1f');
+  await cdp.send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+  });
+  try {
+    await sleep(160);
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 8, y: 8 });
+    const rmInit = await readStaircaseState(cdp);
+    const rmDur = parseFloat(rmInit.transitionDuration || '0');
+    if (Number.isFinite(rmDur) && rmDur > 0.001) {
+      throw new Error(
+        `[${vpTag}] Expected .moving-staircase-flight transitionDuration=0s under prefers-reduced-motion: reduce, got "${rmInit.transitionDuration}"`
+      );
+    }
+    if (Number(rmInit.angle) !== 0 && (!rmInit.computedTransform || rmInit.computedTransform === 'none')) {
+      throw new Error(
+        `[${vpTag}] Expected non-"none" static computedTransform for angle=${rmInit.angle} under prefers-reduced-motion: reduce, got "${rmInit.computedTransform}"`
+      );
+    }
+    await sleep(2400);
+    const rmAfterWait = await readStaircaseState(cdp);
+    if (
+      rmAfterWait.angle !== rmInit.angle ||
+      rmAfterWait.toFloor !== rmInit.toFloor
+    ) {
+      throw new Error(
+        `[${vpTag}] Autonomous staircase cycle kept mutating under prefers-reduced-motion: reduce (${JSON.stringify(rmInit)} -> ${JSON.stringify(rmAfterWait)})`
+      );
+    }
+    await evalJs(cdp, () => document.querySelector('[data-action="shift-staircase"]')?.click());
+    await sleep(100);
+    const rmShifted = await readStaircaseState(cdp);
+    if (rmShifted.angle === rmInit.angle && rmShifted.toFloor === rmInit.toFloor) {
+      throw new Error(`[${vpTag}] [data-action="shift-staircase"] failed under prefers-reduced-motion: reduce`);
+    }
+    if (Number(rmShifted.angle) !== 0 && (!rmShifted.computedTransform || rmShifted.computedTransform === 'none')) {
+      throw new Error(
+        `[${vpTag}] Expected non-"none" static computedTransform after shift under reduced-motion (angle=${rmShifted.angle}), got "${rmShifted.computedTransform}"`
+      );
+    }
+    const expectedRmBadge = expectedBadgeForFloor(rmShifted.toFloor);
+    if (rmShifted.toFloorBadge !== expectedRmBadge) {
+      throw new Error(
+        `[${vpTag}] SVG [data-stair-field="toFloorBadge"] mismatch under reduced-motion: got "${rmShifted.toFloorBadge}", expected "${expectedRmBadge}"`
+      );
+    }
+    const labelsVisible = await evalJs(cdp, () => {
+      const titles = Array.from(document.querySelectorAll('#castle-spatial-stage .portal-title'));
+      return titles.length > 0 && titles.every((el) => {
+        const cs = getComputedStyle(el);
+        return cs.visibility !== 'hidden' && parseFloat(cs.opacity) >= 0.99;
+      });
+    });
+    if (!labelsVisible) {
+      throw new Error(`[${vpTag}] Room labels hidden under prefers-reduced-motion: reduce`);
+    }
+  } finally {
+    await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+    await sleep(120);
+  }
 }
 
 async function runViewportPass(cdp, width, height, isPrimaryDesktop) {
@@ -1183,47 +1755,43 @@ async function runViewportPass(cdp, width, height, isPrimaryDesktop) {
   await closeInspectorIfOpen(cdp, vpTag);
   console.log(`  [${vpTag}] hogsmeade OK (${hogsmeadeCheck.count} nodes, ${hmTextCount} SVG labels, honeydukes + r8 jump OK)`);
 
-  // 4. Castle view - elevation + all 11 floor tabs + crossRefs portal jump
+  // 4. Castle 3D Layered Spatial Corridor + Moving Staircases + Elevation Cutaway + All 11 Floors
   await switchRegionView(cdp, 'castle', vpTag);
-  await setCastleSubmode(cdp, 'elevation');
-  const elevTextCount = await auditGeometry(cdp, `${vpTag}/castle-elevation`);
-  await auditImages(cdp, `${vpTag}/castle-elevation`);
-  const elevInk = await auditInkGeometry(cdp, `${vpTag}/castle-elevation`);
-  console.log(
-    `  [${vpTag}] castle elevation OK (${elevTextCount} SVG labels, ${elevInk.silhouetteCount} silhouettes, ${elevInk.bezierCount} Bezier paths)`
-  );
-  if (isPrimaryDesktop) {
-    await capturePng(cdp, path.join(screenshotDir, 'castle_elevation.png'));
-  }
+  await auditMovingStaircaseDynamics(cdp, vpTag, { isPrimaryDesktop });
 
-  await setCastleSubmode(cdp, 'floorplan');
-  const floors = ['deep', 'dungeon', '1f', '2f', '3f', '4f', '5f', '6f', '7f', '8f', 'towers'];
+  // Walk all 11 floors (towers down to deep) in corridor mode + verify staggered geometry & zero overlap
+  const floorsTopDown = ['towers', '8f', '7f', '6f', '5f', '4f', '3f', '2f', '1f', 'dungeon', 'deep'];
+  const multiRoomFloors = new Set(['1f', '2f', '4f', '5f', '8f', 'towers']);
   let crossRefTested = false;
-  for (const fid of floors) {
+  for (const fid of floorsTopDown) {
     await selectFloor(cdp, fid);
     const cnt = await auditGeometry(cdp, `${vpTag}/castle-${fid}`);
-    console.log(`  [${vpTag}] castle floor ${fid} OK (${cnt} SVG labels)`);
+    const corr = await auditCastleCorridorGeometry(cdp, `${vpTag}/castle-${fid}`, {
+      isMobile: false,
+      requireStaggered: multiRoomFloors.has(fid),
+    });
+    await auditImages(cdp, `${vpTag}/castle-${fid}`);
+    await auditInkGeometry(cdp, `${vpTag}/castle-${fid}`);
+    console.log(
+      `  [${vpTag}] castle floor ${fid} OK (${corr.leftCount}L/${corr.rightCount}R rooms, ${cnt} SVG labels)`
+    );
+
     if (isPrimaryDesktop && fid === '1f') {
-      await auditImages(cdp, `${vpTag}/castle-1f`);
-      await auditInkGeometry(cdp, `${vpTag}/castle-1f`);
       await capturePng(cdp, path.join(screenshotDir, 'castle_1f.png'));
     }
+
     if (!crossRefTested) {
       const portalResult = await evalJs(cdp, () => {
         const portal = document.querySelector(
-          '#map-stage svg [data-crossref-floor], #map-stage svg [data-portal-floor], #map-stage svg [data-cross-ref], #map-stage svg .crossref-node'
+          '#castle-spatial-stage [data-crossref-floor], #castle-spatial-stage .crossref-node'
         );
         if (!portal) return null;
-        const targetFloor =
-          portal.getAttribute('data-crossref-floor') ||
-          portal.getAttribute('data-portal-floor') ||
-          portal.getAttribute('data-target-floor') ||
-          'portal';
-        portal.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        const targetFloor = portal.getAttribute('data-crossref-floor') || 'portal';
+        portal.click();
         return targetFloor;
       });
       if (portalResult) {
-        await sleep(240);
+        await sleep(260);
         crossRefTested = true;
         console.log(`  [${vpTag}] crossRefs portal clicked on ${fid} -> ${portalResult}`);
         await auditGeometry(cdp, `${vpTag}/after-crossref-${portalResult}`);
@@ -1232,8 +1800,131 @@ async function runViewportPass(cdp, width, height, isPrimaryDesktop) {
     }
   }
   if (!crossRefTested) {
-    throw new Error(`[${vpTag}] No clickable crossRefs portal found across castle floors`);
+    throw new Error(`[${vpTag}] No clickable [data-crossref-floor] portal found across castle floors`);
   }
+
+  // Test step-floor-up (deep -> dungeon) & step-floor-down (dungeon -> deep)
+  await selectFloor(cdp, 'deep');
+  await evalJs(cdp, () => document.querySelector('[data-action="step-floor-up"]')?.click());
+  await waitForSettle(cdp, `${vpTag}/step-floor-up`);
+  const afterStepUp = await evalJs(cdp, () => document.querySelector('#castle-spatial-stage')?.getAttribute('data-active-floor'));
+  if (afterStepUp !== 'dungeon') {
+    throw new Error(`[${vpTag}] [data-action="step-floor-up"] from deep expected "dungeon", got "${afterStepUp}"`);
+  }
+  await evalJs(cdp, () => document.querySelector('[data-action="step-floor-down"]')?.click());
+  await waitForSettle(cdp, `${vpTag}/step-floor-down`);
+  const afterStepDown = await evalJs(cdp, () => document.querySelector('#castle-spatial-stage')?.getAttribute('data-active-floor'));
+  if (afterStepDown !== 'deep') {
+    throw new Error(`[${vpTag}] [data-action="step-floor-down"] from dungeon expected "deep", got "${afterStepDown}"`);
+  }
+
+  // Mode B (elevation): verify all 11 strata, left/right wings, staircase connectors, zero overlap, then drill back into corridor
+  await setCastleSubmode(cdp, 'elevation');
+  const elevTextCount = await auditGeometry(cdp, `${vpTag}/castle-elevation`);
+  const elevAudit = await auditCastleElevationGeometry(cdp, `${vpTag}/castle-elevation`);
+  await auditImages(cdp, `${vpTag}/castle-elevation`);
+  const elevInk = await auditInkGeometry(cdp, `${vpTag}/castle-elevation`);
+  console.log(
+    `  [${vpTag}] castle elevation OK (${elevAudit.strataCount} strata, ${elevAudit.portalCount} rooms, ${elevTextCount} SVG labels, ${elevInk.silhouetteCount} portals)`
+  );
+  if (isPrimaryDesktop) {
+    await capturePng(cdp, path.join(screenshotDir, 'castle_elevation.png'));
+    if (captureScreenshotDir) {
+      await capturePng(cdp, path.join(captureScreenshotDir, 'castle_elevation_1440.png'));
+    }
+  }
+
+  // Verify room selection in elevation mode preserves #castle-spatial-stage scrollTop (does not jump back to 0)
+  const elevScrollSetup = await evalJs(cdp, () => {
+    const stage = document.querySelector('#castle-spatial-stage');
+    if (!stage) return { ok: false, reason: 'missing #castle-spatial-stage' };
+    stage.scrollTop = 280;
+    const scrollBefore = stage.scrollTop;
+    const room =
+      stage.querySelector('[data-floor-layer="dungeon"] .castle-room-portal[data-location-id="potions-classroom"]') ||
+      stage.querySelector('[data-floor-layer="1f"] .castle-room-portal[data-location-id="great-hall"]');
+    if (!room) return { ok: false, reason: 'missing lower-stratum room portal in elevation' };
+    return {
+      ok: true,
+      scrollBefore,
+      maxScroll: stage.scrollHeight - stage.clientHeight,
+      locId: room.getAttribute('data-location-id'),
+    };
+  });
+  if (!elevScrollSetup.ok || elevScrollSetup.scrollBefore < 40) {
+    throw new Error(`[${vpTag}] Elevation scroll setup failed: ${JSON.stringify(elevScrollSetup)}`);
+  }
+  await evalFn(cdp, (locId) => {
+    document.querySelector(`#castle-spatial-stage .castle-room-portal[data-location-id="${locId}"]`)?.click();
+  }, elevScrollSetup.locId);
+  await waitForSettle(cdp, `${vpTag}/elev-room-select`, { expectInspectorOpen: true });
+  const elevScrollAfter = await evalJs(cdp, () => {
+    const stage = document.querySelector('#castle-spatial-stage');
+    return {
+      mode: stage?.getAttribute('data-castle-mode') || '',
+      scrollTop: stage ? stage.scrollTop : -1,
+    };
+  });
+  if (
+    elevScrollAfter.mode !== 'elevation' ||
+    elevScrollAfter.scrollTop < elevScrollSetup.scrollBefore - 12
+  ) {
+    throw new Error(
+      `[${vpTag}] Room selection in elevation mode jumped scrollTop (before=${elevScrollSetup.scrollBefore}, after=${JSON.stringify(elevScrollAfter)})`
+    );
+  }
+  await closeInspectorIfOpen(cdp, vpTag);
+
+  // Click a floor header in elevation mode -> returns cleanly to corridor mode on that floor
+  const drilledFromElev = await evalJs(cdp, () => {
+    const hdr = document.querySelector('#castle-spatial-stage .elev-floor-header[data-floor="5f"]');
+    if (!hdr) return false;
+    hdr.click();
+    return true;
+  });
+  if (!drilledFromElev) {
+    throw new Error(`[${vpTag}] Missing .elev-floor-header[data-floor="5f"] in elevation mode`);
+  }
+  await waitForSettle(cdp, `${vpTag}/elev-drill-5f`);
+  const postDrillState = await evalJs(cdp, () => {
+    const st = document.querySelector('#castle-spatial-stage');
+    return {
+      mode: st?.getAttribute('data-castle-mode'),
+      floor: st?.getAttribute('data-active-floor'),
+    };
+  });
+  if (postDrillState.mode !== 'corridor' || postDrillState.floor !== '5f') {
+    throw new Error(`[${vpTag}] Clicking floor in elevation mode did not return to corridor on 5f: ${JSON.stringify(postDrillState)}`);
+  }
+
+  // Click room portal -> opens #inspector with real content & zero overlap on both 1440x900 (5f) and 1024x768 (2f)
+  const targetInspFloor = isPrimaryDesktop ? '5f' : '2f';
+  const targetInspRoom = isPrimaryDesktop ? 'library' : 'dada-classroom';
+  await selectFloor(cdp, targetInspFloor);
+  await triggerAndMeasureTransition(
+    cdp,
+    (locId) => {
+      const el = document.querySelector(`#castle-spatial-stage .castle-room-portal[data-location-id="${locId}"]`);
+      if (!el) return false;
+      el.click();
+      return true;
+    },
+    [targetInspRoom],
+    ['#inspector', '#inspector-content'],
+    `${vpTag}/castle-${targetInspFloor}-inspector`,
+    { expectInspectorOpen: true }
+  );
+  await auditGeometry(cdp, `${vpTag}/castle-${targetInspFloor}+inspector`);
+  await auditImages(cdp, `${vpTag}/castle-${targetInspFloor}+inspector`);
+  const castleInspText = await evalJs(cdp, () => document.querySelector('#inspector')?.textContent?.trim() || '');
+  if (!castleInspText) {
+    throw new Error(`[${vpTag}] #inspector empty after clicking castle room "${targetInspRoom}"`);
+  }
+  if (captureScreenshotDir) {
+    const shotName = isPrimaryDesktop ? 'castle_5f_inspector_1440.png' : 'castle_2f_1024_inspector.png';
+    await capturePng(cdp, path.join(captureScreenshotDir, shotName));
+  }
+  await closeInspectorIfOpen(cdp, vpTag);
 
   // 5. Routes view - all 12 routes (r1..r12) + route-flow-anim
   await switchRegionView(cdp, 'routes', vpTag);
@@ -1346,13 +2037,22 @@ async function runViewportPass(cdp, width, height, isPrimaryDesktop) {
 
     // Cross-region empty filter check: Castle [data-cat="classroom"] -> Hogsmeade -> #empty-filter-banner visible -> clear
     await switchRegionView(cdp, 'castle', vpTag);
-    const catClicked = await evalJs(cdp, () => {
-      const chip = document.querySelector('#filter-strip [data-cat="classroom"]');
-      if (!chip) return false;
+    const toggledFilterForTest = await evalJs(cdp, () => {
+      let chip = document.querySelector('#filter-strip [data-cat="classroom"]');
+      let toggled = false;
+      if (!chip) {
+        const toggle = document.querySelector('[data-action="toggle-filters"], [data-action="toggle-mobile-filters"]');
+        if (toggle) {
+          toggle.click();
+          toggled = true;
+        }
+        chip = document.querySelector('#filter-strip [data-cat="classroom"]');
+      }
+      if (!chip) return { ok: false, toggled };
       chip.click();
-      return true;
+      return { ok: true, toggled };
     });
-    if (!catClicked) throw new Error(`[${vpTag}] Missing [data-cat="classroom"] filter chip in Castle`);
+    if (!toggledFilterForTest.ok) throw new Error(`[${vpTag}] Missing [data-cat="classroom"] filter chip in Castle`);
     await sleep(140);
     await switchRegionView(cdp, 'hogsmeade', vpTag);
     const crossRegionBanner = await evalJs(cdp, () => {
@@ -1367,10 +2067,17 @@ async function runViewportPass(cdp, width, height, isPrimaryDesktop) {
     }
     await evalJs(cdp, () => document.querySelector('[data-clear-filters]')?.click());
     await sleep(140);
+    if (toggledFilterForTest.toggled) {
+      await evalJs(cdp, () => {
+        const toggle = document.querySelector('[data-action="toggle-filters"][aria-expanded="true"]');
+        toggle?.click();
+      });
+      await sleep(100);
+    }
     const crossCleared = await evalJs(cdp, () => ({
       bannerHidden: document.querySelector('#empty-filter-banner')?.classList.contains('hidden') ?? false,
       allActive: document.querySelector('#filter-strip [data-cat="all"]')?.classList.contains('active') ?? false,
-      dimmedCount: document.querySelectorAll('#map-stage svg .svg-node.dimmed').length,
+      dimmedCount: document.querySelectorAll('#map-stage .svg-node.dimmed').length,
     }));
     if (!crossCleared.bannerHidden || !crossCleared.allActive || crossCleared.dimmedCount !== 0) {
       throw new Error(`[${vpTag}] Cross-region [data-clear-filters] failed: ${JSON.stringify(crossCleared)}`);
@@ -1455,6 +2162,52 @@ async function runViewportPass(cdp, width, height, isPrimaryDesktop) {
     });
     await closeInspectorIfOpen(cdp, vpTag);
     console.log(`  [${vpTag}] valid search ("有求必应屋") drill-down & VN Inspector OK`);
+
+    // Streamlined host-anchor search ("扫帚间" -> highlights host "entrance-hall" on 1f, Esc restores focus to host)
+    const broomPicked = await evalJs(cdp, () => {
+      const input = document.querySelector('#search-input');
+      if (!input) return false;
+      input.value = '扫帚间';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    });
+    if (!broomPicked) throw new Error(`[${vpTag}] Search input not found for streamlined host-anchor check`);
+    await sleep(180);
+    const broomHitClicked = await evalJs(cdp, () => {
+      const hit = document.querySelector('#search-results [data-search-id], #search-results button, #search-results .search-item');
+      if (!hit) return false;
+      hit.click();
+      return true;
+    });
+    if (!broomHitClicked) throw new Error(`[${vpTag}] Search "扫帚间" returned no clickable hit`);
+    await waitForSettle(cdp, `${vpTag}/search-hit-broom`, { expectInspectorOpen: true });
+    const broomHostCheck = await evalJs(cdp, () => ({
+      inspText: document.querySelector('#inspector')?.textContent || '',
+      activeFloor: document.querySelector('#castle-spatial-stage')?.getAttribute('data-active-floor') || '',
+      hostSelected: Boolean(document.querySelector('#castle-spatial-stage [data-location-id="entrance-hall"].selected')),
+    }));
+    if (
+      !broomHostCheck.inspText.includes('扫帚间') ||
+      broomHostCheck.activeFloor !== '1f' ||
+      !broomHostCheck.hostSelected
+    ) {
+      throw new Error(`[${vpTag}] Streamlined host-anchor search "扫帚间" failed: ${JSON.stringify(broomHostCheck)}`);
+    }
+    await evalJs(cdp, () => {
+      const input = document.querySelector('#search-input');
+      if (input) {
+        input.value = '';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      document.querySelector('#inspector [data-action="close-inspector"]')?.focus();
+    });
+    await sendKey(cdp, 'Escape', 'Escape', 27);
+    await waitForSettle(cdp, `${vpTag}/broom-esc-restore`, { expectInspectorOpen: false });
+    const restoredHost = await evalJs(cdp, () => document.activeElement?.getAttribute('data-location-id') || '');
+    if (restoredHost !== 'entrance-hall') {
+      throw new Error(`[${vpTag}] Esc after streamlined "扫帚间" did not restore focus to host "entrance-hall" (got "${restoredHost}")`);
+    }
+    console.log(`  [${vpTag}] streamlined host-anchor search ("扫帚间" -> host "entrance-hall") OK`);
 
     // Book vs Film drawer: open, image audit, screenshot, two-way drag guard, Esc focus restore
     const bvfOpened = await evalJs(cdp, () => {
@@ -1743,16 +2496,19 @@ async function runMobilePass(cdp) {
   }
 
   // Open mobile filter drawer if collapsed to verify .filter-chip height >= 44, then restore
-  const hadMobileToggle = await evalJs(cdp, () => {
-    const btn = document.querySelector('[data-action="toggle-mobile-filters"]');
+  const toggledMobileOpen = await evalJs(cdp, () => {
+    const fs = document.querySelector('#filter-strip');
+    const isAlreadyOpen = Boolean(fs && getComputedStyle(fs).display !== 'none');
+    if (isAlreadyOpen) return false;
+    const btn = document.querySelector('[data-action="toggle-filters"], [data-action="toggle-mobile-filters"]');
     if (!btn) return false;
     btn.click();
     return true;
   });
   await sleep(120);
   await assertMobileViewLayout('grounds-filters', ['.filter-chip']);
-  if (hadMobileToggle) {
-    await evalJs(cdp, () => document.querySelector('[data-action="toggle-mobile-filters"]')?.click());
+  if (toggledMobileOpen) {
+    await evalJs(cdp, () => document.querySelector('[data-action="toggle-filters"], [data-action="toggle-mobile-filters"]')?.click());
     await sleep(120);
   }
 
@@ -1815,9 +2571,39 @@ async function runMobilePass(cdp) {
   }
   await closeInspectorIfOpen(cdp, vpTag);
 
-  // 4. Verify Castle, Hogsmeade, and Routes on mobile 390x844 (#svg-viewport >= 300x250, body.scrollWidth <= 390, control heights >= 44)
+  // 4. Verify Castle (3D corridor + moving staircase + >=44px hit targets + inspector), Hogsmeade, and Routes on mobile 390x844
   await switchRegionView(cdp, 'castle', vpTag);
-  await assertMobileViewLayout('castle', ['.return-overview-btn', '.sub-btn', '.floor-tab']);
+  await setCastleSubmode(cdp, 'corridor');
+  await selectFloor(cdp, '1f');
+  await assertMobileViewLayout('castle', [
+    '.return-overview-btn',
+    '.sub-btn',
+    '#castle-floor-spine .spine-floor-btn',
+    '.castle-room-portal',
+    '.staircase-ctrl-btn',
+    '.hud-stair-btn',
+  ]);
+  await auditGeometry(cdp, `${vpTag}/castle-1f`);
+  await auditCastleCorridorGeometry(cdp, `${vpTag}/castle-1f`, { isMobile: true, requireStaggered: true });
+  if (captureScreenshotDir) {
+    await capturePng(cdp, path.join(captureScreenshotDir, 'castle_1f_390_mobile.png'));
+  }
+
+  await triggerAndMeasureTransition(
+    cdp,
+    () => {
+      const el = document.querySelector('#castle-spatial-stage .castle-room-portal[data-location-id="great-hall"]');
+      if (!el) return false;
+      el.click();
+      return true;
+    },
+    [],
+    ['#inspector', '#inspector-content'],
+    `${vpTag}/mobile-castle-inspector`,
+    { expectInspectorOpen: true }
+  );
+  await auditGeometry(cdp, `${vpTag}/mobile-castle-1f+inspector`);
+  await closeInspectorIfOpen(cdp, vpTag);
 
   await switchRegionView(cdp, 'hogsmeade', vpTag);
   await assertMobileViewLayout('hogsmeade', ['.return-overview-btn', '.sub-btn']);

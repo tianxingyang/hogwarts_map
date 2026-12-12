@@ -30,9 +30,12 @@
   --t-base: 240ms;
   --t-nav: 360ms;
   --t-stage: 420ms;
+  --t-stair: 680ms;
+  --t-stair-cycle: 4200ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --ease-nav: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-stair: cubic-bezier(0.25, 0.9, 0.3, 1);
   --t-ink-flow: 1800ms;
 }
 
@@ -727,19 +730,28 @@ button:focus-visible {
   display: block;
 }
 
-#svg-pan-layer > svg.is-entering-region {
+#svg-pan-layer > #castle-spatial-stage {
+  width: 100%;
+  height: 100%;
+}
+
+#svg-pan-layer > svg.is-entering-region,
+#svg-pan-layer > #castle-spatial-stage.is-entering-region {
   animation: svgRegionEnter var(--t-stage) var(--ease-nav) both;
 }
 
-#svg-pan-layer > svg.is-entering-overview {
+#svg-pan-layer > svg.is-entering-overview,
+#svg-pan-layer > #castle-spatial-stage.is-entering-overview {
   animation: svgOverviewEnter var(--t-nav) var(--ease-nav) both;
 }
 
-#svg-pan-layer > svg.is-entering-cross {
+#svg-pan-layer > svg.is-entering-cross,
+#svg-pan-layer > #castle-spatial-stage.is-entering-cross {
   animation: svgCrossEnter var(--t-nav) var(--ease-nav) both;
 }
 
-#svg-pan-layer > svg.is-region-swapping {
+#svg-pan-layer > svg.is-region-swapping,
+#svg-pan-layer > #castle-spatial-stage.is-region-swapping {
   animation: svgRegionSwap var(--t-base) var(--ease-out) both;
 }
 
@@ -754,21 +766,25 @@ button:focus-visible {
   transform-origin: center center;
 }
 
-.svg-ghost-exit > svg {
+.svg-ghost-exit > svg,
+.svg-ghost-exit > #castle-spatial-stage {
   width: 100%;
   height: 100%;
   display: block;
 }
 
-.svg-ghost-exit.ghost-zoom-in-exit > svg {
+.svg-ghost-exit.ghost-zoom-in-exit > svg,
+.svg-ghost-exit.ghost-zoom-in-exit > #castle-spatial-stage {
   animation: ghostZoomInExit var(--t-fast) var(--ease-exit) forwards;
 }
 
-.svg-ghost-exit.ghost-zoom-out-exit > svg {
+.svg-ghost-exit.ghost-zoom-out-exit > svg,
+.svg-ghost-exit.ghost-zoom-out-exit > #castle-spatial-stage {
   animation: ghostZoomOutExit var(--t-fast) var(--ease-exit) forwards;
 }
 
-.svg-ghost-exit.ghost-cross-exit > svg {
+.svg-ghost-exit.ghost-cross-exit > svg,
+.svg-ghost-exit.ghost-cross-exit > #castle-spatial-stage {
   animation: ghostCrossExit var(--t-fast) var(--ease-exit) forwards;
 }
 
@@ -825,6 +841,11 @@ button:focus-visible {
   background-color: var(--surface-bright);
   border-radius: var(--radius);
   z-index: 20;
+}
+
+.zoom-bar.hidden,
+#map-stage.is-castle-view .zoom-bar {
+  display: none;
 }
 
 .zoom-bar button {
@@ -1956,6 +1977,1106 @@ html.is-page-hidden .route-flow-anim {
     stroke: var(--accent);
     fill: rgba(31, 78, 95, 0.14);
   }
+
+  .spine-step-btn:hover,
+  .spine-floor-btn:hover:not(.active),
+  .hud-stair-btn:hover:not(.primary),
+  .staircase-ctrl-btn:hover:not(.primary),
+  .elev-floor-header:hover {
+    background-color: #2d3138;
+    border-color: #d4af64;
+  }
+
+  .hud-stair-btn.primary:hover,
+  .staircase-ctrl-btn.primary:hover {
+    background-color: var(--accent-strong);
+  }
+
+  .strata-band-btn:hover {
+    background-color: #2b2f36;
+    border-color: #d4af64;
+    transform: translateZ(-54px) scale(0.91);
+  }
+
+  .castle-room-portal:hover {
+    border-color: #d4af64;
+    background-color: #282c33;
+  }
+
+  .portal-crossref-link:hover {
+    background-color: var(--accent);
+    color: var(--accent-ink);
+  }
+}
+
+/* ============================================================================
+   Castle 3D Spatial Stage, Floor Elevation Spine & VN Floor Chronicle HUD
+   ============================================================================ */
+
+#map-stage.is-castle-view {
+  display: grid;
+  grid-template-columns: 164px minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  background-color: var(--vn-ground);
+}
+
+#map-stage.is-castle-view #stage-subbar {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+
+#map-stage.is-castle-view #filter-strip {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+#map-stage.is-castle-view #castle-floor-spine {
+  grid-column: 1;
+  grid-row: 3;
+}
+
+#map-stage.is-castle-view #svg-viewport {
+  grid-column: 2;
+  grid-row: 3;
+  cursor: default;
+  touch-action: auto;
+  background-color: var(--vn-ground);
+  background-image: none;
+}
+
+#map-stage.is-castle-view #castle-floor-hud,
+#map-stage.is-castle-view #overview-chronicle-bar,
+#map-stage.is-castle-view #tour-bar {
+  grid-column: 1 / -1;
+  grid-row: 4;
+}
+
+#map-stage.is-castle-view .scroll-corner {
+  display: none;
+}
+
+#map-stage.is-castle-view .filter-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Vertical Castle Floor Elevation Spine */
+.castle-floor-spine {
+  background-color: var(--vn-ground);
+  color: var(--vn-ink);
+  border-right: 1px solid rgba(138, 105, 43, 0.36);
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 8px;
+}
+
+.castle-floor-spine.hidden {
+  display: none;
+}
+
+.castle-spine-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  min-height: 0;
+}
+
+.spine-step-btn {
+  min-height: 32px;
+  padding: 5px 8px;
+  border: 1px solid rgba(138, 105, 43, 0.45);
+  border-radius: var(--radius);
+  background-color: var(--vn-surface);
+  color: #d4af64;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: center;
+  flex-shrink: 0;
+  transition:
+    background-color var(--t-fast) var(--ease-out),
+    border-color var(--t-fast) var(--ease-out),
+    transform var(--t-press) var(--ease-out);
+}
+
+.castle-spine-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.spine-floor-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background-color: var(--vn-surface);
+  color: var(--vn-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color var(--t-fast) var(--ease-out),
+    color var(--t-fast) var(--ease-out),
+    border-color var(--t-fast) var(--ease-out),
+    transform var(--t-press) var(--ease-out);
+}
+
+.spine-floor-btn.active {
+  background-color: var(--accent);
+  color: var(--accent-ink);
+  border-color: #d4af64;
+  font-weight: 700;
+}
+
+.spine-badge {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: 11px;
+  min-width: 32px;
+  padding: 1px 4px;
+  text-align: center;
+  border-radius: 2px;
+  background-color: rgba(23, 25, 28, 0.72);
+  color: #d4af64;
+  flex-shrink: 0;
+}
+
+.spine-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Visual-Novel Floor Chronicle HUD */
+.castle-floor-hud {
+  background-color: var(--vn-ground);
+  color: var(--vn-ink);
+  border-top: 1px solid rgba(138, 105, 43, 0.36);
+  padding: 8px 16px;
+  flex-shrink: 0;
+}
+
+.castle-floor-hud.hidden {
+  display: none;
+}
+
+.castle-hud-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.castle-hud-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.castle-hud-floor-badge {
+  padding: 4px 9px;
+  border-radius: var(--radius);
+  background-color: var(--vn-surface);
+  border: 1px solid var(--seal-brass);
+  color: #d4af64;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.castle-hud-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.castle-hud-title {
+  font-family: var(--font-serif);
+  font-size: 14.5px;
+  color: var(--vn-ink);
+}
+
+.castle-hud-note {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--vn-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.castle-hud-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+}
+
+.castle-hud-stair-readout {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--vn-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.castle-hud-stair-readout strong {
+  color: var(--vn-ink);
+}
+
+.hud-stair-state {
+  padding: 2px 7px;
+  border-radius: 2px;
+  background-color: var(--vn-surface);
+  color: #d4af64;
+  font-weight: 600;
+}
+
+.castle-hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-stair-btn {
+  min-height: 32px;
+  padding: 5px 11px;
+  border: 1px solid rgba(138, 105, 43, 0.55);
+  border-radius: var(--radius);
+  background-color: var(--vn-surface);
+  color: var(--vn-ink);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color var(--t-fast) var(--ease-out),
+    border-color var(--t-fast) var(--ease-out),
+    transform var(--t-press) var(--ease-out);
+}
+
+.hud-stair-btn.primary {
+  background-color: var(--accent);
+  border-color: #d4af64;
+  color: var(--accent-ink);
+}
+
+.spine-step-btn:active:not(:disabled),
+.spine-floor-btn:active:not(:disabled),
+.hud-stair-btn:active:not(:disabled),
+.staircase-ctrl-btn:active:not(:disabled),
+.strata-band-btn:active:not(:disabled),
+.castle-room-portal:active:not(:disabled),
+.elev-floor-header:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* 3D Spatial Stage (Mode A: Corridor & Mode B: Elevation) */
+.castle-spatial-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background-color: var(--vn-ground);
+  color: var(--vn-ink);
+  overflow: hidden;
+  perspective: 1350px;
+  transform-style: preserve-3d;
+}
+
+.castle-spatial-stage.mode-corridor {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 10px 14px;
+}
+
+.castle-backdrop-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translateZ(-180px) scale(1.12);
+  overflow: hidden;
+}
+
+.castle-backdrop-vault-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.castle-arch-parchment {
+  position: relative;
+  width: min(340px, 44%);
+  aspect-ratio: 16 / 10;
+  margin-bottom: 18px;
+  border-radius: 140px 140px 6px 6px;
+  padding: 10px;
+  background-color: var(--surface-warm);
+  border: 2px solid var(--seal-brass);
+  opacity: 0.34;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.castle-backdrop-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  mix-blend-mode: multiply;
+  display: block;
+}
+
+/* Neighboring Floor Strata (Above / Below) */
+.castle-strata-band {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+}
+
+.castle-strata-band.is-above {
+  grid-row: 1;
+}
+
+.castle-strata-band.is-below {
+  grid-row: 3;
+}
+
+.strata-band-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(740px, 100%);
+  padding: 5px 14px;
+  border: 1px solid rgba(138, 105, 43, 0.45);
+  border-radius: var(--radius);
+  background-color: rgba(34, 37, 42, 0.92);
+  color: var(--vn-ink);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  cursor: pointer;
+  transform: translateZ(-70px) scale(0.88);
+  transition:
+    transform var(--t-base) var(--ease-out),
+    border-color var(--t-fast) var(--ease-out),
+    background-color var(--t-fast) var(--ease-out);
+}
+
+.strata-dir-tag {
+  color: #d4af64;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.strata-floor-badge {
+  padding: 1px 6px;
+  border-radius: 2px;
+  background-color: var(--vn-ground);
+  color: #d4af64;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.strata-floor-name {
+  font-family: var(--font-serif);
+  color: var(--vn-ink);
+  white-space: nowrap;
+}
+
+.strata-floor-theme {
+  color: var(--vn-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Active Floor Corridor */
+@keyframes corridorAscend {
+  from {
+    opacity: 0.25;
+    transform: translateY(-18px) translateZ(-40px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) translateZ(0);
+  }
+}
+
+@keyframes corridorDescend {
+  from {
+    opacity: 0.25;
+    transform: translateY(18px) translateZ(-40px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) translateZ(0);
+  }
+}
+
+.castle-active-corridor {
+  grid-row: 2;
+  position: relative;
+  z-index: 2;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 2px 4px;
+}
+
+#castle-spatial-stage[data-floor-transition="ascend"] .castle-active-corridor {
+  animation: corridorAscend var(--t-nav) var(--ease-nav) both;
+}
+
+#castle-spatial-stage[data-floor-transition="descend"] .castle-active-corridor {
+  animation: corridorDescend var(--t-nav) var(--ease-nav) both;
+}
+
+.corridor-floor-banner {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.corridor-floor-pill {
+  padding: 2px 8px;
+  border-radius: var(--radius);
+  background-color: var(--vn-surface);
+  border: 1px solid rgba(138, 105, 43, 0.5);
+  color: #d4af64;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.corridor-floor-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--vn-ink);
+}
+
+.corridor-floor-theme {
+  font-size: 12.5px;
+  color: var(--vn-muted);
+}
+
+.castle-corridor-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 34%) minmax(0, 32%) minmax(0, 34%);
+  align-items: stretch;
+  flex: 1 0 auto;
+  position: relative;
+}
+
+.castle-wing-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  padding: 4px 6px;
+}
+
+.castle-wing-col[data-wing="left"] {
+  align-items: flex-end;
+}
+
+.castle-wing-col[data-wing="right"] {
+  align-items: flex-start;
+}
+
+.castle-portal-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: calc(100% - var(--inward-inset, 0%));
+  max-width: 100%;
+  transition: transform var(--t-base) var(--ease-out);
+}
+
+.castle-portal-slot[data-wing="left"] {
+  align-self: flex-end;
+  margin-left: var(--inward-inset, 0%);
+  transform-origin: right center;
+  transform: translateY(var(--stagger-offset, 0px)) scale(var(--depth-scale, 1));
+}
+
+.castle-portal-slot[data-wing="right"] {
+  align-self: flex-start;
+  margin-right: var(--inward-inset, 0%);
+  transform-origin: left center;
+  transform: translateY(var(--stagger-offset, 0px)) scale(var(--depth-scale, 1));
+}
+
+.castle-portal-slot[data-wing="center"] {
+  width: 100%;
+  transform: none;
+}
+
+/* Recessed Gothic Doorway / Arch Plaque */
+.castle-room-portal {
+  position: relative;
+  width: 100%;
+  padding: 4px 8px 8px;
+  border: 1px solid rgba(138, 105, 43, 0.42);
+  border-top: 2px solid var(--cat-color, var(--seal-brass));
+  border-radius: 14px 14px 4px 4px;
+  background-color: var(--vn-surface);
+  color: var(--vn-ink);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition:
+    border-color var(--t-fast) var(--ease-out),
+    background-color var(--t-fast) var(--ease-out),
+    opacity var(--t-fast) var(--ease-out),
+    transform var(--t-press) var(--ease-out);
+}
+
+.castle-room-portal:focus-visible {
+  outline: 2px solid #d4af64;
+  outline-offset: 2px;
+}
+
+.castle-room-portal.selected {
+  background-color: #293038;
+  border-color: #d4af64;
+  outline: 2px solid #d4af64;
+  outline-offset: -1px;
+}
+
+.castle-room-portal.selected:focus-visible {
+  outline-offset: 2px;
+}
+
+.castle-room-portal.dimmed {
+  opacity: 0.24;
+}
+
+.castle-room-portal.selected.dimmed {
+  opacity: 1;
+}
+
+.portal-arch-crown {
+  width: 100%;
+  height: 14px;
+  display: block;
+}
+
+.portal-inner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.portal-vignette-frame {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border-radius: 10px 10px 3px 3px;
+  padding: 3px;
+  background-color: var(--surface-bright);
+  border: 1px solid rgba(138, 105, 43, 0.55);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.portal-vignette-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  mix-blend-mode: multiply;
+  display: block;
+}
+
+.portal-copy {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.portal-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--vn-muted);
+}
+
+.portal-cat-seal {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.portal-cat-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portal-title {
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--vn-ink);
+}
+
+.portal-subtitle {
+  font-size: 11.5px;
+  line-height: 1.25;
+  color: var(--vn-muted);
+}
+
+.portal-crossref-link {
+  align-self: flex-start;
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 1px solid rgba(138, 105, 43, 0.55);
+  border-radius: 2px;
+  background-color: var(--vn-ground);
+  color: #d4af64;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease-out),
+    color var(--t-fast) var(--ease-out);
+}
+
+/* Central Corridor Axis & Moving Staircase Bay */
+.castle-corridor-axis {
+  position: relative;
+  height: 100%;
+  min-height: 260px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 6px;
+}
+
+.castle-corridor-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.corridor-stairwell-bay {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.castle-center-anchors {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.moving-staircase-system {
+  width: 100%;
+  max-width: 244px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background-color: rgba(23, 25, 28, 0.92);
+  border: 1px solid var(--seal-brass);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  transition: border-color var(--t-fast) var(--ease-out);
+}
+
+.moving-staircase-system[data-stair-state="swinging"] {
+  border-color: #d4af64;
+}
+
+.staircase-turret-header {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  text-align: center;
+}
+
+.staircase-name {
+  font-family: var(--font-serif);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #d4af64;
+}
+
+.staircase-stage-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  font-size: 11.5px;
+  color: var(--vn-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.stair-badge-state {
+  padding: 1px 5px;
+  border-radius: 2px;
+  background-color: var(--vn-surface);
+  color: #d4af64;
+  font-weight: 600;
+}
+
+.stair-badge-target strong {
+  color: var(--vn-ink);
+}
+
+.stair-badge-angle {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: #d4af64;
+}
+
+.moving-staircase-flight {
+  display: block;
+  width: min(176px, 100%);
+  aspect-ratio: 220 / 180;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transform-origin: center 55%;
+  transition: transform var(--t-stair) var(--ease-stair);
+}
+
+.moving-staircase-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.staircase-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+}
+
+.staircase-ctrl-btn {
+  min-height: 28px;
+  padding: 4px 9px;
+  border: 1px solid rgba(138, 105, 43, 0.55);
+  border-radius: var(--radius);
+  background-color: var(--vn-surface);
+  color: var(--vn-ink);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color var(--t-fast) var(--ease-out),
+    border-color var(--t-fast) var(--ease-out),
+    transform var(--t-press) var(--ease-out);
+}
+
+.staircase-ctrl-btn.primary {
+  background-color: var(--accent);
+  border-color: #d4af64;
+  color: var(--accent-ink);
+}
+
+/* Mode B: 3D Layered Isometric Multi-Floor Elevation Cutaway */
+.castle-spatial-stage.mode-elevation {
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 14px 18px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.elevation-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background-color: var(--vn-surface);
+  border-left: 4px solid var(--seal-brass);
+  border-radius: var(--radius);
+  flex-shrink: 0;
+}
+
+.elevation-banner-copy h2 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  color: var(--vn-ink);
+}
+
+.elevation-banner-copy p {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--vn-muted);
+}
+
+.castle-elevation-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  perspective: 1200px;
+}
+
+.castle-elevation-stratum {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(186px, 240px) minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  background-color: var(--vn-surface);
+  border: 1px solid rgba(138, 105, 43, 0.35);
+  border-radius: var(--radius);
+  transform: perspective(900px) rotateX(12deg);
+  transform-origin: center center;
+  transition:
+    transform var(--t-base) var(--ease-out),
+    border-color var(--t-fast) var(--ease-out),
+    background-color var(--t-fast) var(--ease-out);
+}
+
+.castle-elevation-stratum.is-active {
+  background-color: #272b32;
+  border-color: #d4af64;
+  transform: perspective(900px) rotateX(6deg) translateZ(10px);
+}
+
+.elev-wing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.elev-wing[data-wing="left"] {
+  justify-content: flex-end;
+}
+
+.elev-wing[data-wing="right"] {
+  justify-content: flex-start;
+}
+
+.elev-wing .castle-portal-slot.is-compact,
+.elev-center-anchors .castle-portal-slot.is-compact {
+  width: auto;
+  margin: 0;
+  transform: none;
+  align-self: flex-start;
+}
+
+.castle-room-portal.is-compact {
+  width: auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 8px 8px 3px 3px;
+}
+
+.portal-compact-copy {
+  display: inline-flex;
+  align-items: center;
+}
+
+.elev-staircase-atrium {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  background-color: rgba(23, 25, 28, 0.8);
+  border: 1px solid rgba(138, 105, 43, 0.48);
+  border-radius: var(--radius);
+  min-width: 0;
+}
+
+.elev-floor-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 1px solid rgba(138, 105, 43, 0.45);
+  border-radius: var(--radius);
+  background-color: var(--vn-ground);
+  color: var(--vn-ink);
+  cursor: pointer;
+  text-align: left;
+  font-family: var(--font-sans);
+  transition:
+    background-color var(--t-fast) var(--ease-out),
+    border-color var(--t-fast) var(--ease-out),
+    transform var(--t-press) var(--ease-out);
+}
+
+.elev-floor-badge {
+  padding: 2px 6px;
+  border-radius: 2px;
+  background-color: var(--accent);
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.elev-floor-titles {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.elev-floor-titles strong {
+  font-family: var(--font-serif);
+  font-size: 13px;
+  color: var(--vn-ink);
+}
+
+.elev-floor-titles small {
+  font-size: 11px;
+  color: var(--vn-muted);
+}
+
+.elev-enter-hint {
+  font-size: 11px;
+  color: #d4af64;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.elev-stair-connector {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: #d4af64;
+  font-variant-numeric: tabular-nums;
+}
+
+.elev-stair-flight {
+  display: inline-block;
+  width: 48px;
+  height: 32px;
+  transition: transform var(--t-stair) var(--ease-stair);
+}
+
+.elev-stair-mini-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.elev-center-anchors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+
+.elev-atrium-rails {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-top: 1px dashed rgba(138, 105, 43, 0.45);
+  border-bottom: 1px dashed rgba(138, 105, 43, 0.45);
+  color: #d4af64;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.moving-staircase-system.is-compact {
+  max-width: 100%;
+  padding: 6px;
+}
+
+.moving-staircase-system.is-compact .moving-staircase-flight {
+  width: 112px;
 }
 
 /* Reduced Motion Respect */
@@ -1974,7 +3095,28 @@ html.is-page-hidden .route-flow-anim {
   #svg-pan-layer > svg.is-entering-region,
   #svg-pan-layer > svg.is-entering-overview,
   #svg-pan-layer > svg.is-entering-cross,
-  #svg-pan-layer > svg.is-region-swapping {
+  #svg-pan-layer > svg.is-region-swapping,
+  #svg-pan-layer > #castle-spatial-stage.is-entering-region,
+  #svg-pan-layer > #castle-spatial-stage.is-entering-overview,
+  #svg-pan-layer > #castle-spatial-stage.is-entering-cross,
+  #svg-pan-layer > #castle-spatial-stage.is-region-swapping,
+  #castle-spatial-stage[data-floor-transition="ascend"] .castle-active-corridor,
+  #castle-spatial-stage[data-floor-transition="descend"] .castle-active-corridor {
+    animation: none !important;
+  }
+
+  .castle-backdrop-layer,
+  .strata-band-btn,
+  .castle-elevation-stratum,
+  .castle-elevation-stratum.is-active {
+    transition: none !important;
+    transform: none !important;
+  }
+
+  .castle-portal-slot,
+  .moving-staircase-flight,
+  .elev-stair-flight {
+    transition: none !important;
     animation: none !important;
   }
 
@@ -2046,7 +3188,14 @@ html.is-page-hidden .route-flow-anim {
   .icon-close:active:not(:disabled),
   .search-clear-btn:active:not(:disabled),
   .empty-clear-btn:active:not(:disabled),
-  .step-card.clickable:active:not(:disabled) {
+  .step-card.clickable:active:not(:disabled),
+  .spine-step-btn:active:not(:disabled),
+  .spine-floor-btn:active:not(:disabled),
+  .hud-stair-btn:active:not(:disabled),
+  .staircase-ctrl-btn:active:not(:disabled),
+  .strata-band-btn:active:not(:disabled),
+  .castle-room-portal:active:not(:disabled),
+  .elev-floor-header:active:not(:disabled) {
     transform: none;
   }
 }
@@ -2068,6 +3217,56 @@ html.is-page-hidden .route-flow-anim {
 
   .chronicle-prompt {
     white-space: normal;
+  }
+
+  #map-stage.is-castle-view {
+    grid-template-columns: 132px minmax(0, 1fr);
+  }
+
+  .castle-spatial-stage.mode-corridor {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .castle-wing-col {
+    gap: 5px;
+    padding: 2px 4px;
+  }
+
+  .castle-room-portal {
+    padding: 3px 6px 6px;
+    gap: 2px;
+  }
+
+  .portal-arch-crown {
+    height: 10px;
+  }
+
+  .portal-vignette-frame {
+    width: 34px;
+    height: 34px;
+  }
+
+  .portal-title {
+    font-size: 12.5px;
+  }
+
+  .portal-subtitle {
+    font-size: 11px;
+  }
+
+  .moving-staircase-flight {
+    width: min(142px, 100%);
+  }
+
+  .castle-elevation-stratum {
+    grid-template-columns: minmax(0, 1fr) 168px minmax(0, 1fr);
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .elev-enter-hint {
+    display: none;
   }
 }
 
@@ -2241,5 +3440,205 @@ html.is-page-hidden .route-flow-anim {
 
   .bvf-cols {
     grid-template-columns: 1fr;
+  }
+
+  /* Castle Spatial Mobile Layout (<= 860px) */
+  #map-stage.is-castle-view {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  }
+
+  #map-stage.is-castle-view #castle-floor-spine {
+    grid-column: 1;
+    grid-row: 3;
+    border-right: 0;
+    border-bottom: 1px solid rgba(138, 105, 43, 0.36);
+    padding: 8px 10px;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  #map-stage.is-castle-view #svg-viewport {
+    grid-column: 1;
+    grid-row: 4;
+    min-height: 460px;
+  }
+
+  #map-stage.is-castle-view #castle-floor-hud,
+  #map-stage.is-castle-view #tour-bar {
+    grid-column: 1;
+    grid-row: 5;
+  }
+
+  .castle-spine-inner {
+    flex-direction: row;
+    align-items: center;
+    height: auto;
+    gap: 6px;
+  }
+
+  .castle-spine-list {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    gap: 6px;
+    padding-bottom: 0;
+    scrollbar-width: none;
+  }
+
+  .castle-spine-list::-webkit-scrollbar {
+    display: none;
+  }
+
+  #map-stage.is-castle-view #castle-floor-spine {
+    padding: 6px 8px;
+  }
+
+  .spine-step-btn,
+  .spine-floor-btn {
+    width: auto;
+    min-height: 44px;
+    padding: 6px 10px;
+    flex-shrink: 0;
+  }
+
+  .castle-floor-hud {
+    padding: 10px 12px;
+  }
+
+  .castle-hud-inner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .castle-hud-right {
+    justify-content: flex-start;
+  }
+
+  .castle-hud-actions {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .castle-hud-note {
+    white-space: normal;
+  }
+
+  .hud-stair-btn,
+  .staircase-ctrl-btn,
+  .strata-band-btn,
+  .castle-room-portal,
+  .portal-crossref-link,
+  .elev-floor-header {
+    min-height: 44px;
+  }
+
+  .castle-spatial-stage {
+    height: auto;
+    min-height: 460px;
+    overflow: visible;
+    perspective: none;
+    transform-style: flat;
+  }
+
+  .castle-spatial-stage.mode-corridor {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .castle-backdrop-layer {
+    transform: none;
+  }
+
+  .strata-band-btn {
+    width: 100%;
+    justify-content: space-between;
+    transform: none;
+    padding: 8px 12px;
+  }
+
+  .strata-floor-theme {
+    display: none;
+  }
+
+  .castle-active-corridor {
+    overflow: visible;
+    padding: 0;
+  }
+
+  .castle-corridor-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    gap: 8px;
+    align-items: start;
+  }
+
+  .castle-corridor-axis {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    min-height: 220px;
+    height: auto;
+  }
+
+  .castle-wing-col[data-wing="left"] {
+    grid-column: 1;
+    grid-row: 2;
+    align-items: stretch;
+    padding: 0;
+  }
+
+  .castle-wing-col[data-wing="right"] {
+    grid-column: 2;
+    grid-row: 2;
+    align-items: stretch;
+    padding: 0;
+    padding-top: 14px;
+  }
+
+  .castle-portal-slot,
+  .castle-portal-slot[data-wing="left"],
+  .castle-portal-slot[data-wing="right"] {
+    width: 100%;
+    margin-left: 0;
+    margin-right: 0;
+    transform: none;
+  }
+
+  .portal-vignette-frame {
+    width: 34px;
+    height: 34px;
+  }
+
+  .castle-spatial-stage.mode-elevation {
+    height: auto;
+    overflow: visible;
+    padding: 10px 12px 16px;
+  }
+
+  .castle-elevation-stack {
+    perspective: none;
+  }
+
+  .castle-elevation-stratum,
+  .castle-elevation-stratum.is-active {
+    grid-template-columns: minmax(0, 1fr);
+    transform: none;
+    gap: 8px;
+  }
+
+  .elev-staircase-atrium {
+    order: -1;
+  }
+
+  .elev-wing[data-wing="left"],
+  .elev-wing[data-wing="right"] {
+    justify-content: flex-start;
+  }
+
+  .elev-enter-hint {
+    display: inline;
   }
 }

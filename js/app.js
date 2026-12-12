@@ -9,7 +9,16 @@ import {
 } from "../data/hogwarts_data.js";
 import { renderOverviewSvg } from "./svg_overview.js";
 import { renderGroundsSvg } from "./svg_grounds.js";
-import { renderCastleElevationSvg, renderCastleFloorplanSvg } from "./svg_castle.js";
+import {
+  CASTLE_FLOOR_ORDER,
+  STREAMLINED_HOST_MAP,
+  getAdjacentFloors,
+  getStaircasesForFloor,
+} from "../data/castle_spatial.js";
+import {
+  renderCastleSpatialHtml,
+  updateStaircaseDomState,
+} from "./castle_spatial_view.js";
 import { renderHogsmeadeSvg } from "./svg_hogsmeade.js";
 import { renderRoutesSvg } from "./svg_routes.js";
 import {
@@ -59,20 +68,23 @@ const REGION_LINKS = [
 ];
 
 const categoriesById = new Map(CATEGORIES.map((c) => [c.id, c]));
+const floorsById = new Map(FLOORS.map((f) => [f.id, f]));
 const locationsById = new Map(LOCATIONS.map((l) => [l.id, l]));
 const routesById = new Map(ROUTES.map((r) => [r.id, r]));
 
 const state = {
   activeView: "overview", // "overview" | "grounds" | "castle" | "hogsmeade" | "routes"
-  castleSubmode: "elevation", // "elevation" | "floorplan"
-  activeFloor: "1f", // "all" | "deep" | "dungeon" | "1f".."8f" | "towers"
+  castleSubmode: "corridor", // "corridor" | "elevation"
+  activeFloor: "1f", // "deep" | "dungeon" | "1f".."8f" | "towers"
+  floorTransition: "none", // "ascend" | "descend" | "none"
+  activeStaircase: null,
   selectedType: "location", // "location" | "route"
   selectedLocationId: "entrance-hall",
   selectedRouteId: "r1",
   hoveredRegionId: null, // "grounds" | "castle" | "hogsmeade" | "routes" | null
   inspectorOpen: false,
   inspectorDetailsExpanded: false,
-  mobileFiltersOpen: false,
+  filtersOpen: false,
   activeCategory: null, // null | category id
   onlyBookVsFilm: false,
   searchQuery: "",
@@ -90,8 +102,22 @@ const state = {
   panZoom: { scale: 1, tx: 0, ty: 0 },
 };
 
+let isComposing = false;
+let stairTransitionToken = 0;
+let stairSwingSettleTimer = null;
+let stairCycleInitialTimer = null;
+let stairCycleIntervalTimer = null;
+
+function clearStairSwingTimer() {
+  if (stairSwingSettleTimer !== null) {
+    clearTimeout(stairSwingSettleTimer);
+    stairSwingSettleTimer = null;
+  }
+}
+
 const dom = {
   workspace: document.getElementById("workspace"),
+  mapStage: document.getElementById("map-stage"),
   searchInput: document.getElementById("search-input"),
   searchResults: document.getElementById("search-results"),
   btnBvf: document.getElementById("btn-bvf"),
@@ -99,8 +125,11 @@ const dom = {
   btnTour: document.getElementById("btn-tour"),
   stageSubbar: document.getElementById("stage-subbar"),
   filterStrip: document.getElementById("filter-strip"),
+  castleFloorSpine: document.getElementById("castle-floor-spine"),
+  castleFloorHud: document.getElementById("castle-floor-hud"),
   svgViewport: document.getElementById("svg-viewport"),
   svgPanLayer: document.getElementById("svg-pan-layer"),
+  zoomBar: document.querySelector(".zoom-bar"),
   emptyFilterBanner: document.getElementById("empty-filter-banner"),
   emptyFilterText: document.getElementById("empty-filter-text"),
   zoomIn: document.getElementById("zoom-in"),
@@ -149,6 +178,63 @@ function readMotionTokenMs(tokenName, fallbackMs) {
 
 function isReducedMotion() {
   return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function normalizeCastleSubmode(mode) {
+  return mode === "elevation" ? "elevation" : "corridor";
+}
+
+function normalizeCastleFloor(floorId) {
+  return floorId && CASTLE_FLOOR_ORDER.includes(floorId) ? floorId : "1f";
+}
+
+function computeFloorTransition(fromFloor, toFloor) {
+  const fromIdx = CASTLE_FLOOR_ORDER.indexOf(normalizeCastleFloor(fromFloor));
+  const toIdx = CASTLE_FLOOR_ORDER.indexOf(normalizeCastleFloor(toFloor));
+  if (toIdx > fromIdx) return "ascend";
+  if (toIdx < fromIdx) return "descend";
+  return "none";
+}
+
+function resolveHighlightLocationId(locId) {
+  if (!locId) return null;
+  return STREAMLINED_HOST_MAP[locId] || locId;
+}
+
+function getFloorShortLabel(floorId) {
+  return floorsById.get(floorId)?.shortLabel || floorId;
+}
+
+function initStaircaseForFloor(floorId) {
+  stairTransitionToken += 1;
+  clearStairSwingTimer();
+  const fid = normalizeCastleFloor(floorId);
+  const { primary, secondary } = getStaircasesForFloor(fid);
+  const first = primary[0] || secondary[0];
+  if (!first) {
+    const adj = getAdjacentFloors(fid);
+    const toFloor = adj.above || adj.below || "1f";
+    state.activeStaircase = {
+      activeId: "grand-stair-main",
+      fromFloor: fid,
+      toFloor,
+      angleDeg: -16,
+      isSwinging: false,
+      label: "大理石主移动楼梯",
+      toFloorLabel: getFloorShortLabel(toFloor),
+    };
+    return state.activeStaircase;
+  }
+  state.activeStaircase = {
+    activeId: first.staircaseId,
+    fromFloor: first.fromFloor,
+    toFloor: first.toFloor,
+    angleDeg: first.angleDeg,
+    isSwinging: false,
+    label: first.label,
+    toFloorLabel: getFloorShortLabel(first.toFloor),
+  };
+  return state.activeStaircase;
 }
 
 function isMobileViewport() {
@@ -224,7 +310,23 @@ let lastFocusBeforeInspector = null;
 let renderedInspectorOpen = false;
 
 function restoreFocusAfterInspectorClose() {
-  if (lastFocusBeforeInspector && lastFocusBeforeInspector.isConnected) {
+  const isRealControl =
+    lastFocusBeforeInspector &&
+    lastFocusBeforeInspector !== document.body &&
+    lastFocusBeforeInspector !== document.documentElement;
+  const shouldBypassSavedFocus =
+    state.activeView === "castle" &&
+    Boolean(
+      lastFocusBeforeInspector &&
+        lastFocusBeforeInspector.closest &&
+        lastFocusBeforeInspector.closest(".search-box")
+    );
+
+  if (
+    isRealControl &&
+    lastFocusBeforeInspector.isConnected &&
+    !shouldBypassSavedFocus
+  ) {
     if (typeof lastFocusBeforeInspector.focus === "function") {
       lastFocusBeforeInspector.focus({ preventScroll: true });
     }
@@ -235,9 +337,13 @@ function restoreFocusAfterInspectorClose() {
 
   let fallback = null;
   if (state.selectedType === "location" && state.selectedLocationId) {
-    fallback = dom.svgPanLayer.querySelector(
-      `[data-location-id="${CSS.escape(state.selectedLocationId)}"]`
-    );
+    const focusLocId =
+      state.activeView === "castle"
+        ? resolveHighlightLocationId(state.selectedLocationId)
+        : state.selectedLocationId;
+    fallback =
+      dom.svgPanLayer.querySelector(`[data-location-id="${CSS.escape(focusLocId)}"]`) ||
+      dom.svgPanLayer.querySelector(`[data-location-id="${CSS.escape(state.selectedLocationId)}"]`);
   } else if (state.selectedType === "route" && state.selectedRouteId) {
     fallback = dom.svgPanLayer.querySelector(
       `[data-route-id="${CSS.escape(state.selectedRouteId)}"]`
@@ -288,13 +394,17 @@ function setInspectorOpen(open, { restoreFocus = false, scrollOnMobile = false }
 }
 
 function renderFilters() {
+  const hasActiveFilter = Boolean(state.activeCategory || state.onlyBookVsFilm);
   const showFilters =
     state.activeView === "grounds" ||
-    state.activeView === "castle" ||
-    state.activeView === "hogsmeade";
+    state.activeView === "hogsmeade" ||
+    (state.activeView === "castle" && (state.filtersOpen || hasActiveFilter));
 
   dom.filterStrip.classList.toggle("hidden", !showFilters);
-  dom.filterStrip.classList.toggle("is-mobile-open", showFilters && state.mobileFiltersOpen);
+  dom.filterStrip.classList.toggle(
+    "is-mobile-open",
+    showFilters && (state.filtersOpen || (state.activeView === "castle" && hasActiveFilter))
+  );
 
   if (!showFilters) {
     dom.filterStrip.innerHTML = "";
@@ -339,9 +449,14 @@ function renderSubbar({ animateEntrance = false } = {}) {
     </div>
   `;
 
-  const mobileFilterBtnHtml =
+  const filterExpanded =
+    state.activeView === "castle"
+      ? state.filtersOpen || Boolean(state.activeCategory || state.onlyBookVsFilm)
+      : state.filtersOpen;
+
+  const filterToggleBtnHtml =
     state.activeView !== "routes"
-      ? `<button type="button" class="mobile-filter-toggle filter-toggle-btn ${state.mobileFiltersOpen ? "active" : ""}" data-action="toggle-mobile-filters" aria-expanded="${state.mobileFiltersOpen ? "true" : "false"}">筛选条件</button>`
+      ? `<button type="button" class="mobile-filter-toggle filter-toggle-btn ${filterExpanded ? "active" : ""}" data-action="toggle-filters" aria-expanded="${filterExpanded ? "true" : "false"}">筛选条件</button>`
       : "";
 
   let regionControlsHtml = "";
@@ -360,30 +475,18 @@ function renderSubbar({ animateEntrance = false } = {}) {
           <button type="button" class="overlay-toggle ${state.overlays.supplement ? "active" : ""}" data-overlay="supplement">
             电影/网友补充地标${state.overlays.supplement ? "（已开启）" : ""}
           </button>
-          ${mobileFilterBtnHtml}
+          ${filterToggleBtnHtml}
         </div>
       </div>
     `;
   } else if (state.activeView === "castle") {
-    const floorTabsHtml = [
-      `<button type="button" class="floor-tab ${state.castleSubmode === "elevation" && state.activeFloor === "all" ? "active" : ""}" data-floor="all">全部纵览</button>`,
-      ...FLOORS.map(
-        (f) => `
-        <button type="button" class="floor-tab ${state.activeFloor === f.id && (state.castleSubmode === "floorplan" || state.activeFloor !== "all") ? "active" : ""}" data-floor="${esc(f.id)}">
-          ${esc(f.shortLabel)}
-        </button>`
-      ),
-    ].join("");
-
+    const castleSubmode = normalizeCastleSubmode(state.castleSubmode);
     regionControlsHtml = `
       <div class="subbar-controls">
-        <div class="subbar-group">
-          <button type="button" class="sub-btn ${state.castleSubmode === "elevation" ? "active" : ""}" data-submode="elevation">立体纵览与塔楼索引</button>
-          <button type="button" class="sub-btn ${state.castleSubmode === "floorplan" ? "active" : ""}" data-submode="floorplan">分层平面细节</button>
-          ${mobileFilterBtnHtml}
-        </div>
-        <div class="floor-tab-strip" role="tablist" aria-label="城堡楼层选择">
-          ${floorTabsHtml}
+        <div class="subbar-group castle-submode-group" role="group" aria-label="城堡空间视图模式">
+          <button type="button" class="sub-btn ${castleSubmode === "corridor" ? "active" : ""}" data-submode="corridor">逐层走廊漫游</button>
+          <button type="button" class="sub-btn ${castleSubmode === "elevation" ? "active" : ""}" data-submode="elevation">全堡立体分层</button>
+          ${filterToggleBtnHtml}
         </div>
       </div>
     `;
@@ -395,7 +498,7 @@ function renderSubbar({ animateEntrance = false } = {}) {
           <button type="button" class="sub-btn" data-jump-route="r8">独眼女巫密道 R8</button>
           <button type="button" class="sub-btn" data-jump-route="r10">打人柳地道 R10</button>
           <button type="button" class="sub-btn" data-jump-location="hogsmeade-station">前往霍格莫德车站</button>
-          ${mobileFilterBtnHtml}
+          ${filterToggleBtnHtml}
         </div>
       </div>
     `;
@@ -482,12 +585,17 @@ function renderEmptyFilterNotice() {
     dom.emptyFilterBanner.classList.add("hidden");
     return;
   }
-  const allNodes = dom.svgPanLayer.querySelectorAll(".svg-node:not(.region-portal)");
-  const visibleNodes = dom.svgPanLayer.querySelectorAll(
-    ".svg-node:not(.region-portal):not(.dimmed)"
-  );
+  const scope =
+    state.activeView === "castle"
+      ? dom.svgPanLayer.querySelector('[data-floor-layer="active"]') || dom.svgPanLayer
+      : dom.svgPanLayer;
+  const allNodes = scope.querySelectorAll(".svg-node:not(.region-portal)");
+  const visibleNodes = scope.querySelectorAll(".svg-node:not(.region-portal):not(.dimmed)");
   if (allNodes.length > 0 && visibleNodes.length === 0) {
-    dom.emptyFilterText.textContent = "当前筛选或搜索条件下没有匹配地点";
+    dom.emptyFilterText.textContent =
+      state.activeView === "castle"
+        ? "当前筛选条件下此楼层无匹配地点"
+        : "当前筛选或搜索条件下没有匹配地点";
     dom.emptyFilterBanner.classList.remove("hidden");
   } else {
     dom.emptyFilterBanner.classList.add("hidden");
@@ -497,6 +605,197 @@ function renderEmptyFilterNotice() {
 let renderedView = null;
 let transitionToken = 0;
 let activeGhostCleanup = null;
+
+function stopStaircaseCycle() {
+  if (stairCycleInitialTimer !== null) {
+    clearTimeout(stairCycleInitialTimer);
+    stairCycleInitialTimer = null;
+  }
+  if (stairCycleIntervalTimer !== null) {
+    clearInterval(stairCycleIntervalTimer);
+    stairCycleIntervalTimer = null;
+  }
+}
+
+function isPointerOrFocusInsideStaircase() {
+  const stairEl = dom.svgPanLayer.querySelector(".moving-staircase-system");
+  if (!stairEl) return false;
+  if (stairEl.matches(":hover")) return true;
+  const active = document.activeElement;
+  return Boolean(active && stairEl.contains(active));
+}
+
+function syncCastleHudVisibility() {
+  if (!dom.castleFloorHud) return;
+  const showHud = state.activeView === "castle" && !state.tourActive;
+  dom.castleFloorHud.classList.toggle("hidden", !showHud);
+}
+
+function shiftStaircase() {
+  if (state.activeView !== "castle") return;
+  const floorId = normalizeCastleFloor(state.activeFloor);
+  const { primary, secondary } = getStaircasesForFloor(floorId);
+  const landings = [...primary, ...secondary];
+  if (landings.length === 0) return;
+
+  const cur = state.activeStaircase;
+  let nextIdx = 0;
+  if (cur && cur.fromFloor === floorId) {
+    const curIdx = landings.findIndex(
+      (l) => l.staircaseId === cur.activeId && l.toFloor === cur.toFloor
+    );
+    nextIdx = curIdx >= 0 ? (curIdx + 1) % landings.length : 0;
+  }
+  const next = landings[nextIdx];
+  const reduced = isReducedMotion();
+
+  stairTransitionToken += 1;
+  const token = stairTransitionToken;
+  clearStairSwingTimer();
+
+  state.activeStaircase = {
+    activeId: next.staircaseId,
+    fromFloor: next.fromFloor,
+    toFloor: next.toFloor,
+    angleDeg: next.angleDeg,
+    isSwinging: !reduced,
+    label: next.label,
+    toFloorLabel: getFloorShortLabel(next.toFloor),
+  };
+
+  updateStaircaseDomState(
+    dom.svgPanLayer.querySelector("#castle-spatial-stage"),
+    dom.castleFloorHud,
+    state.activeStaircase
+  );
+
+  if (!reduced) {
+    const stairMs = readMotionTokenMs("--t-stair", 680);
+    stairSwingSettleTimer = setTimeout(() => {
+      stairSwingSettleTimer = null;
+      if (token !== stairTransitionToken || !state.activeStaircase) return;
+      state.activeStaircase.isSwinging = false;
+      updateStaircaseDomState(
+        dom.svgPanLayer.querySelector("#castle-spatial-stage"),
+        dom.castleFloorHud,
+        state.activeStaircase
+      );
+    }, stairMs);
+  }
+}
+
+function setCastleFloor(
+  targetFloor,
+  { switchSubmodeToCorridor = false, preserveSpineFocus = false } = {}
+) {
+  const prevActive = document.activeElement;
+  const wasInSpine =
+    preserveSpineFocus || Boolean(prevActive && dom.castleFloorSpine.contains(prevActive));
+  const wasInHud = Boolean(prevActive && dom.castleFloorHud.contains(prevActive));
+  const prevHudAction = wasInHud ? prevActive?.getAttribute?.("data-action") || "" : "";
+  const wasInSvg = Boolean(prevActive && dom.svgPanLayer.contains(prevActive));
+
+  const prevFloor = normalizeCastleFloor(state.activeFloor);
+  const nextFloor = normalizeCastleFloor(targetFloor);
+  stairTransitionToken += 1;
+  clearStairSwingTimer();
+
+  state.activeView = "castle";
+  if (switchSubmodeToCorridor || state.castleSubmode === "floorplan") {
+    state.castleSubmode = "corridor";
+  } else {
+    state.castleSubmode = normalizeCastleSubmode(state.castleSubmode);
+  }
+  state.floorTransition = computeFloorTransition(prevFloor, nextFloor);
+  state.activeFloor = nextFloor;
+  initStaircaseForFloor(nextFloor);
+
+  fullRender({ resetZoom: true, transition: "region-swap" });
+
+  const activeSpineBtn = dom.castleFloorSpine.querySelector(".spine-floor-btn.active");
+  if (activeSpineBtn && typeof activeSpineBtn.scrollIntoView === "function") {
+    activeSpineBtn.scrollIntoView({ inline: "nearest", block: "nearest" });
+  }
+
+  let focusTarget = null;
+  if (wasInSpine) {
+    focusTarget =
+      dom.castleFloorSpine.querySelector(`[data-floor="${CSS.escape(nextFloor)}"]`) ||
+      activeSpineBtn ||
+      dom.castleFloorSpine.querySelector("button");
+  } else if (wasInHud) {
+    focusTarget =
+      (prevHudAction &&
+        dom.castleFloorHud.querySelector(`[data-action="${CSS.escape(prevHudAction)}"]`)) ||
+      dom.castleFloorHud.querySelector(".hud-stair-btn");
+  } else if (wasInSvg) {
+    focusTarget =
+      dom.svgPanLayer.querySelector(".moving-staircase-flight") ||
+      activeSpineBtn ||
+      document.getElementById("btn-return-overview");
+  }
+
+  if (focusTarget && typeof focusTarget.focus === "function") {
+    focusTarget.focus({ preventScroll: true });
+  }
+}
+
+function traverseStaircase(targetFloor) {
+  const destination = normalizeCastleFloor(targetFloor || state.activeStaircase?.toFloor);
+  stairTransitionToken += 1;
+  clearStairSwingTimer();
+  setCastleFloor(destination, { switchSubmodeToCorridor: true });
+}
+
+function syncStaircaseLoop() {
+  const shouldRun =
+    state.activeView === "castle" &&
+    !document.hidden &&
+    !isReducedMotion() &&
+    !isComposing &&
+    !isPointerOrFocusInsideStaircase();
+
+  if (!shouldRun) {
+    stopStaircaseCycle();
+    return;
+  }
+
+  if (stairCycleInitialTimer !== null || stairCycleIntervalTimer !== null) {
+    return;
+  }
+
+  const inkFlowMs = readMotionTokenMs("--t-ink-flow", 1800);
+  stairCycleInitialTimer = setTimeout(() => {
+    stairCycleInitialTimer = null;
+    if (
+      state.activeView === "castle" &&
+      !document.hidden &&
+      !isReducedMotion() &&
+      !isPointerOrFocusInsideStaircase()
+    ) {
+      shiftStaircase();
+    }
+    if (
+      stairCycleIntervalTimer === null &&
+      state.activeView === "castle" &&
+      !document.hidden &&
+      !isReducedMotion() &&
+      !isPointerOrFocusInsideStaircase()
+    ) {
+      const cycleMs = readMotionTokenMs("--t-stair-cycle", 4200);
+      stairCycleIntervalTimer = setInterval(() => {
+        if (
+          state.activeView === "castle" &&
+          !document.hidden &&
+          !isReducedMotion() &&
+          !isPointerOrFocusInsideStaircase()
+        ) {
+          shiftStaircase();
+        }
+      }, cycleMs);
+    }
+  }, inkFlowMs);
+}
 
 function cancelActiveTransitions() {
   transitionToken += 1;
@@ -532,27 +831,18 @@ function buildSvgMarkupForState() {
       routes: ROUTES,
     });
   }
-  if (state.activeView === "castle") {
-    if (state.castleSubmode === "elevation") {
-      return renderCastleElevationSvg(state, {
-        categoriesById,
-        locations: LOCATIONS,
-      });
-    }
-    return renderCastleFloorplanSvg(state, {
-      floors: FLOORS,
-      categoriesById,
-      locations: LOCATIONS,
-    });
-  }
   return renderRoutesSvg(state, { routes: ROUTES });
 }
 
 function renderMapSvg({ transition = "none", resetZoom = false } = {}) {
   const prevView = renderedView;
   const nextView = state.activeView;
+  const isCastle = nextView === "castle";
   const isViewSwitch = Boolean(prevView && prevView !== nextView);
-  const outgoingSvg = isViewSwitch ? dom.svgPanLayer.querySelector("svg") : null;
+  const outgoingRoot = isViewSwitch
+    ? dom.svgPanLayer.querySelector("#castle-spatial-stage") ||
+      dom.svgPanLayer.querySelector("svg")
+    : null;
   const outgoingTransform = dom.svgPanLayer.style.transform;
 
   cancelActiveTransitions();
@@ -576,15 +866,15 @@ function renderMapSvg({ transition = "none", resetZoom = false } = {}) {
     enterClass = "is-region-swapping";
   }
 
-  if (outgoingSvg && ghostClass) {
+  if (outgoingRoot && ghostClass) {
     const ghostWrap = document.createElement("div");
     ghostWrap.className = `svg-ghost-exit ${ghostClass}`;
     ghostWrap.setAttribute("aria-hidden", "true");
     if (outgoingTransform) {
       ghostWrap.style.transform = outgoingTransform;
     }
-    const clonedSvg = outgoingSvg.cloneNode(true);
-    ghostWrap.appendChild(clonedSvg);
+    const clonedRoot = outgoingRoot.cloneNode(true);
+    ghostWrap.appendChild(clonedRoot);
     dom.svgViewport.appendChild(ghostWrap);
 
     const removeGhost = () => {
@@ -594,7 +884,7 @@ function renderMapSvg({ transition = "none", resetZoom = false } = {}) {
       if (token === transitionToken) removeGhost();
     }, readMotionTokenMs("--t-fast", 160) + 90);
 
-    clonedSvg.addEventListener(
+    clonedRoot.addEventListener(
       "animationend",
       () => {
         clearTimeout(ghostTimer);
@@ -609,19 +899,57 @@ function renderMapSvg({ transition = "none", resetZoom = false } = {}) {
     };
   }
 
-  if (resetZoom) {
+  dom.mapStage.classList.toggle("is-castle-view", isCastle);
+  dom.svgViewport.classList.toggle("is-castle-viewport", isCastle);
+  if (dom.zoomBar) {
+    dom.zoomBar.classList.toggle("hidden", isCastle);
+  }
+
+  if (isCastle || resetZoom) {
     resetPanZoom();
   }
 
-  dom.svgPanLayer.innerHTML = buildSvgMarkupForState();
+  if (isCastle) {
+    state.castleSubmode = normalizeCastleSubmode(state.castleSubmode);
+    state.activeFloor = normalizeCastleFloor(state.activeFloor);
+    if (!state.activeStaircase || state.activeStaircase.fromFloor !== state.activeFloor) {
+      initStaircaseForFloor(state.activeFloor);
+    }
+
+    const { stageHtml, spineHtml, hudHtml } = renderCastleSpatialHtml(
+      { ...state, staircase: state.activeStaircase },
+      {
+        floors: FLOORS,
+        categoriesById,
+        locations: LOCATIONS,
+        routes: ROUTES,
+      }
+    );
+
+    dom.svgPanLayer.innerHTML = stageHtml;
+    dom.castleFloorSpine.innerHTML = spineHtml;
+    dom.castleFloorSpine.classList.remove("hidden");
+    dom.castleFloorHud.innerHTML = hudHtml;
+    syncCastleHudVisibility();
+    state.floorTransition = "none";
+  } else {
+    dom.svgPanLayer.innerHTML = buildSvgMarkupForState();
+    dom.castleFloorSpine.innerHTML = "";
+    dom.castleFloorSpine.classList.add("hidden");
+    dom.castleFloorHud.innerHTML = "";
+    dom.castleFloorHud.classList.add("hidden");
+  }
+
   renderedView = nextView;
 
-  const incomingSvg = dom.svgPanLayer.querySelector("svg");
-  if (incomingSvg && enterClass) {
-    incomingSvg.classList.add(enterClass);
+  const incomingRoot =
+    dom.svgPanLayer.querySelector("#castle-spatial-stage") ||
+    dom.svgPanLayer.querySelector("svg");
+  if (incomingRoot && enterClass) {
+    incomingRoot.classList.add(enterClass);
     const clearEnter = () => {
-      if (token === transitionToken && incomingSvg.isConnected) {
-        incomingSvg.classList.remove(enterClass);
+      if (token === transitionToken && incomingRoot.isConnected) {
+        incomingRoot.classList.remove(enterClass);
       }
     };
     const enterTimeoutMs =
@@ -631,7 +959,7 @@ function renderMapSvg({ transition = "none", resetZoom = false } = {}) {
           ? readMotionTokenMs("--t-base", 240)
           : readMotionTokenMs("--t-nav", 360);
     const enterTimer = setTimeout(clearEnter, enterTimeoutMs + 90);
-    incomingSvg.addEventListener(
+    incomingRoot.addEventListener(
       "animationend",
       () => {
         clearTimeout(enterTimer);
@@ -642,6 +970,7 @@ function renderMapSvg({ transition = "none", resetZoom = false } = {}) {
   }
 
   renderEmptyFilterNotice();
+  syncStaircaseLoop();
 }
 
 let lastInspectorKey = "";
@@ -990,6 +1319,7 @@ function renderTourBar() {
     dom.btnTour.classList.remove("active");
     dom.btnTour.setAttribute("aria-pressed", "false");
     renderOverviewChronicleBar();
+    syncCastleHudVisibility();
     return;
   }
   const stop = TOUR_STOPS[state.tourIndex] || TOUR_STOPS[0];
@@ -1002,6 +1332,7 @@ function renderTourBar() {
   dom.tourPrev.disabled = state.tourIndex <= 0;
   dom.tourNext.disabled = state.tourIndex >= TOUR_STOPS.length - 1;
   renderOverviewChronicleBar();
+  syncCastleHudVisibility();
 }
 
 function fullRender({ resetZoom = false, transition = "none", animateSubbar = false, scrollInspectorOnMobile = false } = {}) {
@@ -1041,6 +1372,12 @@ function enterRegion(regionId) {
   } else {
     state.selectedType = "location";
   }
+  if (regionId === "castle") {
+    state.castleSubmode = normalizeCastleSubmode(state.castleSubmode);
+    state.activeFloor = normalizeCastleFloor(state.activeFloor);
+    state.floorTransition = "none";
+    initStaircaseForFloor(state.activeFloor);
+  }
 
   fullRender({ resetZoom: true, animateSubbar: comingFromOverview });
 
@@ -1058,9 +1395,12 @@ function returnToOverview() {
   const prevActive = document.activeElement;
   const moveFocus = shouldRestoreFocusAfterRegionRender(prevActive);
 
+  stairTransitionToken += 1;
+  clearStairSwingTimer();
   state.activeView = "overview";
   state.hoveredRegionId = null;
   state.inspectorOpen = false;
+  state.floorTransition = "none";
   fullRender({ resetZoom: true });
 
   if (moveFocus) {
@@ -1099,8 +1439,14 @@ function navigateToLocation(locId, { closeDrawers = true, openInspector = true }
     }
   } else {
     state.activeView = "castle";
-    state.castleSubmode = "floorplan";
-    state.activeFloor = loc.floorId;
+    state.castleSubmode = "corridor";
+    const nextFloor = normalizeCastleFloor(loc.floorId);
+    state.floorTransition =
+      prevView === "castle" ? computeFloorTransition(prevFloor, nextFloor) : "none";
+    state.activeFloor = nextFloor;
+    if (prevView !== "castle" || prevFloor !== nextFloor) {
+      initStaircaseForFloor(nextFloor);
+    }
   }
 
   if (openInspector) {
@@ -1130,13 +1476,18 @@ function navigateToLocation(locId, { closeDrawers = true, openInspector = true }
       closeBtn.focus({ preventScroll: true });
     }
   } else if (wasInSvg) {
+    const focusLocId =
+      state.activeView === "castle" ? resolveHighlightLocationId(loc.id) : loc.id;
     const newNode =
+      dom.svgPanLayer.querySelector(`[data-location-id="${CSS.escape(focusLocId)}"]`) ||
       dom.svgPanLayer.querySelector(`[data-location-id="${CSS.escape(loc.id)}"]`) ||
       document.getElementById("btn-return-overview");
     if (newNode && typeof newNode.focus === "function") {
       newNode.focus({ preventScroll: true });
       lastFocusBeforeInspector = newNode;
     }
+  } else {
+    lastFocusBeforeInspector = null;
   }
 }
 
@@ -1187,6 +1538,8 @@ function navigateToRoute(routeId, { closeDrawers = true, openInspector = true } 
       newNode.focus({ preventScroll: true });
       lastFocusBeforeInspector = newNode;
     }
+  } else {
+    lastFocusBeforeInspector = null;
   }
 }
 
@@ -1208,8 +1561,12 @@ function applyTourStop(idx) {
   }
 
   if (state.activeView === "castle") {
-    state.castleSubmode = "floorplan";
-    state.activeFloor = stop.floorId || "1f";
+    state.castleSubmode = "corridor";
+    const nextFloor = normalizeCastleFloor(stop.floorId);
+    state.floorTransition =
+      prevView === "castle" ? computeFloorTransition(state.activeFloor, nextFloor) : "none";
+    state.activeFloor = nextFloor;
+    initStaircaseForFloor(nextFloor);
   }
   if (stop.routeId) {
     state.selectedRouteId = stop.routeId;
@@ -1290,6 +1647,7 @@ function setLegendOpen(open, { restoreFocus = false } = {}) {
 function clearFilters() {
   state.activeCategory = null;
   state.onlyBookVsFilm = false;
+  state.filtersOpen = false;
   state.searchQuery = "";
   dom.searchInput.value = "";
   dom.searchResults.classList.add("hidden");
@@ -1383,9 +1741,9 @@ function initEvents() {
       return;
     }
 
-    const toggleMobileFilters = e.target.closest('[data-action="toggle-mobile-filters"]');
-    if (toggleMobileFilters) {
-      state.mobileFiltersOpen = !state.mobileFiltersOpen;
+    const toggleFilters = e.target.closest('[data-action="toggle-filters"], [data-action="toggle-mobile-filters"]');
+    if (toggleFilters) {
+      state.filtersOpen = !state.filtersOpen;
       renderSubbar();
       renderFilters();
       return;
@@ -1401,11 +1759,10 @@ function initEvents() {
 
     const subBtn = e.target.closest("[data-submode]");
     if (subBtn) {
-      const mode = subBtn.dataset.submode;
+      const mode = normalizeCastleSubmode(subBtn.dataset.submode);
       state.castleSubmode = mode;
-      if (mode === "floorplan" && (!state.activeFloor || state.activeFloor === "all")) {
-        state.activeFloor = "1f";
-      }
+      state.activeFloor = normalizeCastleFloor(state.activeFloor);
+      state.floorTransition = "none";
       fullRender({ resetZoom: true, transition: "region-swap" });
       return;
     }
@@ -1413,13 +1770,13 @@ function initEvents() {
     const floorBtn = e.target.closest("[data-floor]");
     if (floorBtn) {
       const fid = floorBtn.dataset.floor;
-      state.activeFloor = fid;
       if (fid === "all") {
         state.castleSubmode = "elevation";
-      } else if (state.castleSubmode === "elevation") {
-        state.castleSubmode = "floorplan";
+        state.floorTransition = "none";
+        fullRender({ resetZoom: true, transition: "region-swap" });
+      } else {
+        setCastleFloor(fid, { switchSubmodeToCorridor: state.castleSubmode === "elevation" });
       }
-      fullRender({ resetZoom: true, transition: "region-swap" });
       return;
     }
 
@@ -1444,10 +1801,50 @@ function initEvents() {
     true
   );
 
-  // Unified SVG activation (regions, portals, crossRefs, routes, locations)
+  // Unified map-stage activation (regions, portals, crossRefs, routes, locations, spine, staircases)
   let dragMoved = false;
 
   const handleSvgActivate = (target) => {
+    const shiftBtn = target.closest('[data-action="shift-staircase"]');
+    if (shiftBtn) {
+      shiftStaircase();
+      return true;
+    }
+
+    const traverseBtn = target.closest('[data-action="traverse-staircase"], .moving-staircase-flight');
+    if (traverseBtn) {
+      const targetFloor =
+        traverseBtn.getAttribute("data-target-floor") || state.activeStaircase?.toFloor;
+      if (targetFloor) {
+        traverseStaircase(targetFloor);
+      }
+      return true;
+    }
+
+    const stepUpBtn = target.closest('[data-action="step-floor-up"]');
+    if (stepUpBtn) {
+      const { above } = getAdjacentFloors(normalizeCastleFloor(state.activeFloor));
+      if (above) {
+        setCastleFloor(above, {
+          switchSubmodeToCorridor: state.castleSubmode === "elevation",
+          preserveSpineFocus: Boolean(stepUpBtn.closest("#castle-floor-spine")),
+        });
+      }
+      return true;
+    }
+
+    const stepDownBtn = target.closest('[data-action="step-floor-down"]');
+    if (stepDownBtn) {
+      const { below } = getAdjacentFloors(normalizeCastleFloor(state.activeFloor));
+      if (below) {
+        setCastleFloor(below, {
+          switchSubmodeToCorridor: state.castleSubmode === "elevation",
+          preserveSpineFocus: Boolean(stepDownBtn.closest("#castle-floor-spine")),
+        });
+      }
+      return true;
+    }
+
     const regionEl = target.closest("[data-region], [data-enter-region]");
     if (regionEl) {
       const regionId = regionEl.getAttribute("data-region") || regionEl.getAttribute("data-enter-region");
@@ -1460,14 +1857,19 @@ function initEvents() {
     const crossrefPortal = target.closest("[data-crossref-floor], .crossref-node");
     if (crossrefPortal) {
       const wasFocusedInSvg = dom.svgPanLayer.contains(document.activeElement);
-      const targetFloor = crossrefPortal.getAttribute("data-crossref-floor");
+      const rawTargetFloor = crossrefPortal.getAttribute("data-crossref-floor");
       const targetLocId =
         crossrefPortal.getAttribute("data-location-id") ||
         crossrefPortal.getAttribute("data-loc-id");
-      if (targetFloor) {
+      if (rawTargetFloor) {
+        const prevFloor = state.activeFloor;
+        const nextFloor = normalizeCastleFloor(rawTargetFloor);
+        state.floorTransition =
+          state.activeView === "castle" ? computeFloorTransition(prevFloor, nextFloor) : "none";
         state.activeView = "castle";
-        state.castleSubmode = "floorplan";
-        state.activeFloor = targetFloor;
+        state.castleSubmode = "corridor";
+        state.activeFloor = nextFloor;
+        initStaircaseForFloor(nextFloor);
       }
       if (targetLocId && locationsById.has(targetLocId)) {
         state.selectedType = "location";
@@ -1476,10 +1878,13 @@ function initEvents() {
       state.inspectorOpen = true;
       fullRender({ resetZoom: true, transition: "region-swap", scrollInspectorOnMobile: true });
       if (wasFocusedInSvg) {
+        const focusLocId = resolveHighlightLocationId(state.selectedLocationId);
         const nextNode =
+          dom.svgPanLayer.querySelector(`[data-location-id="${CSS.escape(focusLocId)}"]`) ||
           dom.svgPanLayer.querySelector(
             `[data-location-id="${CSS.escape(state.selectedLocationId)}"]`
-          ) || document.getElementById("btn-return-overview");
+          ) ||
+          document.getElementById("btn-return-overview");
         if (nextNode && typeof nextNode.focus === "function") {
           nextNode.focus({ preventScroll: true });
           lastFocusBeforeInspector = nextNode;
@@ -1519,16 +1924,34 @@ function initEvents() {
         state.selectedType = "location";
         state.selectedLocationId = locId;
         state.inspectorOpen = true;
-        renderMapSvg();
-        setInspectorOpen(true, { scrollOnMobile: true });
-        renderInspector();
-        if (wasFocusedInSvg) {
-          const newNode = dom.svgPanLayer.querySelector(
-            `[data-location-id="${CSS.escape(locId)}"]`
-          );
-          if (newNode && typeof newNode.focus === "function") {
-            newNode.focus({ preventScroll: true });
-            lastFocusBeforeInspector = newNode;
+        state.floorTransition = "none";
+
+        if (state.activeView === "castle") {
+          const hostLocId = resolveHighlightLocationId(locId);
+          for (const el of dom.svgPanLayer.querySelectorAll(".castle-room-portal.selected")) {
+            el.classList.remove("selected");
+          }
+          for (const el of dom.svgPanLayer.querySelectorAll(
+            `[data-location-id="${CSS.escape(hostLocId)}"], [data-location-id="${CSS.escape(locId)}"]`
+          )) {
+            if (el.classList.contains("castle-room-portal")) {
+              el.classList.add("selected");
+            }
+          }
+          setInspectorOpen(true, { scrollOnMobile: true });
+          renderInspector();
+        } else {
+          renderMapSvg();
+          setInspectorOpen(true, { scrollOnMobile: true });
+          renderInspector();
+          if (wasFocusedInSvg) {
+            const newNode = dom.svgPanLayer.querySelector(
+              `[data-location-id="${CSS.escape(locId)}"]`
+            );
+            if (newNode && typeof newNode.focus === "function") {
+              newNode.focus({ preventScroll: true });
+              lastFocusBeforeInspector = newNode;
+            }
           }
         }
       }
@@ -1566,18 +1989,75 @@ function initEvents() {
       return true;
     }
 
+    const floorTarget = target.closest("[data-floor]");
+    if (floorTarget) {
+      const fid = floorTarget.getAttribute("data-floor");
+      if (fid && CASTLE_FLOOR_ORDER.includes(fid)) {
+        setCastleFloor(fid, {
+          switchSubmodeToCorridor: state.castleSubmode === "elevation",
+          preserveSpineFocus: Boolean(floorTarget.closest("#castle-floor-spine")),
+        });
+        return true;
+      }
+    }
+
     return false;
   };
 
-  dom.svgPanLayer.addEventListener("click", (e) => {
+  dom.mapStage.addEventListener("click", (e) => {
     if (dragMoved) return;
+    if (
+      e.target.closest(
+        "#stage-subbar, #filter-strip, .legend-panel, .zoom-bar, .empty-filter-banner, .overview-chronicle-bar, .tour-bar"
+      )
+    ) {
+      return;
+    }
     handleSvgActivate(e.target);
   });
 
-  dom.svgPanLayer.addEventListener("keydown", (e) => {
+  dom.mapStage.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" && e.key !== " ") return;
+    if (
+      e.target.closest(
+        "#stage-subbar, #filter-strip, .legend-panel, .zoom-bar, .empty-filter-banner, .overview-chronicle-bar, .tour-bar"
+      )
+    ) {
+      return;
+    }
     if (handleSvgActivate(e.target)) {
       e.preventDefault();
+    }
+  });
+
+  // Pause autonomous staircase swing while pointer or keyboard focus is inside .moving-staircase-system
+  dom.svgPanLayer.addEventListener("pointerover", (e) => {
+    if (state.activeView !== "castle") return;
+    if (e.target.closest(".moving-staircase-system")) {
+      syncStaircaseLoop();
+    }
+  });
+  dom.svgPanLayer.addEventListener("pointerout", (e) => {
+    if (state.activeView !== "castle") return;
+    const stair = e.target.closest(".moving-staircase-system");
+    if (!stair) return;
+    const nextStair =
+      e.relatedTarget instanceof Element ? e.relatedTarget.closest(".moving-staircase-system") : null;
+    if (!nextStair) {
+      syncStaircaseLoop();
+    }
+  });
+  dom.svgPanLayer.addEventListener("focusin", (e) => {
+    if (state.activeView === "castle" && e.target.closest(".moving-staircase-system")) {
+      syncStaircaseLoop();
+    }
+  });
+  dom.svgPanLayer.addEventListener("focusout", (e) => {
+    if (state.activeView !== "castle") return;
+    const nextStair =
+      e.relatedTarget instanceof Element ? e.relatedTarget.closest(".moving-staircase-system") : null;
+    if (!nextStair) {
+      syncStaircaseLoop();
     }
   });
 
@@ -1656,7 +2136,7 @@ function initEvents() {
       return;
     }
 
-    if (e.target.closest("#svg-pan-layer")) return;
+    if (e.target.closest("#svg-pan-layer, #castle-floor-spine, #castle-floor-hud")) return;
 
     const enterRegionEl = e.target.closest("[data-enter-region]");
     if (enterRegionEl) {
@@ -1677,10 +2157,9 @@ function initEvents() {
   });
 
   // Search input (with IME composition guard) & dropdown
-  let isComposing = false;
-
   dom.searchInput.addEventListener("compositionstart", () => {
     isComposing = true;
+    syncStaircaseLoop();
   });
 
   dom.searchInput.addEventListener("input", () => {
@@ -1764,6 +2243,57 @@ function initEvents() {
       return;
     }
 
+    if (
+      state.activeView === "castle" &&
+      !state.bvfOpen &&
+      !state.legendOpen &&
+      !isComposing &&
+      !e.isComposing &&
+      dom.searchResults.classList.contains("hidden") &&
+      !e.altKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      (e.key === "ArrowUp" ||
+        e.key === "ArrowDown" ||
+        e.key === "ArrowLeft" ||
+        e.key === "ArrowRight")
+    ) {
+      const ae = document.activeElement;
+      const inBlockedControl = Boolean(
+        ae &&
+          (ae.matches("input, textarea, select") ||
+            ae.isContentEditable ||
+            ae.closest("#inspector, #search-results"))
+      );
+      if (!inBlockedControl) {
+        if (e.key === "ArrowUp") {
+          const { above } = getAdjacentFloors(normalizeCastleFloor(state.activeFloor));
+          if (above) {
+            e.preventDefault();
+            setCastleFloor(above, {
+              preserveSpineFocus: Boolean(ae && ae.closest("#castle-floor-spine")),
+            });
+          }
+          return;
+        }
+        if (e.key === "ArrowDown") {
+          const { below } = getAdjacentFloors(normalizeCastleFloor(state.activeFloor));
+          if (below) {
+            e.preventDefault();
+            setCastleFloor(below, {
+              preserveSpineFocus: Boolean(ae && ae.closest("#castle-floor-spine")),
+            });
+          }
+          return;
+        }
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+          e.preventDefault();
+          shiftStaircase();
+          return;
+        }
+      }
+    }
+
     if (e.key === "Tab" && state.bvfOpen) {
       const focusables = Array.from(
         dom.bvfDrawer.querySelectorAll(
@@ -1808,18 +2338,24 @@ function initEvents() {
 
   // Pan & Zoom
   dom.zoomIn.addEventListener("click", () => {
+    if (state.activeView === "castle") return;
     state.panZoom.scale = Math.min(2.6, +(state.panZoom.scale + 0.2).toFixed(2));
     applyPanZoomTransform();
   });
   dom.zoomOut.addEventListener("click", () => {
+    if (state.activeView === "castle") return;
     state.panZoom.scale = Math.max(0.7, +(state.panZoom.scale - 0.2).toFixed(2));
     applyPanZoomTransform();
   });
-  dom.zoomReset.addEventListener("click", () => resetPanZoom({ animate: true }));
+  dom.zoomReset.addEventListener("click", () => {
+    if (state.activeView === "castle") return;
+    resetPanZoom({ animate: true });
+  });
 
   dom.svgViewport.addEventListener(
     "wheel",
     (e) => {
+      if (state.activeView === "castle") return;
       e.preventDefault();
       const delta = e.deltaY < 0 ? 0.12 : -0.12;
       state.panZoom.scale = Math.max(
@@ -1841,8 +2377,15 @@ function initEvents() {
   let startTy = 0;
 
   dom.svgViewport.addEventListener("pointerdown", (e) => {
+    if (state.activeView === "castle") return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    if (e.target.closest(".zoom-bar, .legend-panel, .empty-filter-banner")) return;
+    if (
+      e.target.closest(
+        ".zoom-bar, .legend-panel, .empty-filter-banner, .castle-floor-spine, .castle-floor-hud, .moving-staircase-system"
+      )
+    ) {
+      return;
+    }
     activePointerId = e.pointerId;
     isDragging = true;
     hasPointerCapture = false;
@@ -1902,11 +2445,36 @@ function initEvents() {
 
 function syncPageVisibility() {
   document.documentElement.classList.toggle("is-page-hidden", document.hidden);
+  syncStaircaseLoop();
+}
+
+function handleReducedMotionChange() {
+  if (isReducedMotion()) {
+    stairTransitionToken += 1;
+    clearStairSwingTimer();
+    if (state.activeStaircase && state.activeStaircase.isSwinging) {
+      state.activeStaircase.isSwinging = false;
+      updateStaircaseDomState(
+        dom.svgPanLayer.querySelector("#castle-spatial-stage"),
+        dom.castleFloorHud,
+        state.activeStaircase
+      );
+    }
+  }
+  syncStaircaseLoop();
 }
 
 function init() {
   syncPageVisibility();
   document.addEventListener("visibilitychange", syncPageVisibility);
+  if (window.matchMedia) {
+    const reducedMq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (typeof reducedMq.addEventListener === "function") {
+      reducedMq.addEventListener("change", handleReducedMotionChange);
+    } else if (typeof reducedMq.addListener === "function") {
+      reducedMq.addListener(handleReducedMotionChange);
+    }
+  }
   renderLegend();
   renderBvfDrawer();
   initEvents();
