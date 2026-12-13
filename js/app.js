@@ -1,3 +1,4 @@
+import { t, locale, installLanguages } from "./i18n.js";
 import {
   META,
   CATEGORIES,
@@ -6,7 +7,7 @@ import {
   ROUTES,
   BOOK_VS_FILM,
   TOUR_STOPS,
-} from "../data/hogwarts_data.js";
+} from "./atlas-data.js";
 import { renderOverviewSvg } from "./svg_overview.js";
 import { renderGroundsSvg } from "./svg_grounds.js";
 import {
@@ -14,7 +15,7 @@ import {
   STREAMLINED_HOST_MAP,
   getAdjacentFloors,
   getStaircasesForFloor,
-} from "../data/castle_spatial.js";
+} from "./atlas-data.js";
 import {
   renderCastleSpatialHtml,
   updateStaircaseDomState,
@@ -44,27 +45,27 @@ const DISPLAY_CATEGORY_COLORS = {
 };
 
 const SOURCE_LABELS = {
-  article: "文章正文考据",
-  rowling_map: "罗琳手绘草图 (img01)",
-  grounds_map: "@snapeonly 场地图 (img02)",
-  movie_layout: "电影29点布局图 (img15)",
-  img16: "《混血王子》蓝图 (img16)",
-  entrance_diagram: "一楼门厅平面图 (img20)",
+  article: t("文章正文考据"),
+  rowling_map: t("罗琳手绘草图 (img01)"),
+  grounds_map: t("@snapeonly 场地图 (img02)"),
+  movie_layout: t("电影29点布局图 (img15)"),
+  img16: t("《混血王子》蓝图 (img16)"),
+  entrance_diagram: t("一楼门厅平面图 (img20)"),
 };
 
 const ROUTE_GROUPS = [
-  { kind: "arrival", title: "入校路线" },
-  { kind: "internal_stair", title: "校内梯道" },
-  { kind: "shortcut", title: "快捷近路" },
-  { kind: "secret_passage", title: "校外密道" },
-  { kind: "danger", title: "禁区与深层" },
+  { kind: "arrival", title: t("入校路线") },
+  { kind: "internal_stair", title: t("校内梯道") },
+  { kind: "shortcut", title: t("快捷近路") },
+  { kind: "secret_passage", title: t("校外密道") },
+  { kind: "danger", title: t("禁区与深层") },
 ];
 
 const REGION_LINKS = [
-  { id: "grounds", label: "校园高地" },
-  { id: "castle", label: "城堡纵览" },
-  { id: "hogsmeade", label: "霍格莫德" },
-  { id: "routes", label: "路线密道" },
+  { id: "grounds", label: t("校园高地") },
+  { id: "castle", label: t("城堡纵览") },
+  { id: "hogsmeade", label: t("霍格莫德") },
+  { id: "routes", label: t("路线密道") },
 ];
 
 const categoriesById = new Map(CATEGORIES.map((c) => [c.id, c]));
@@ -220,7 +221,7 @@ function initStaircaseForFloor(floorId) {
       toFloor,
       angleDeg: -16,
       isSwinging: false,
-      label: "大理石主移动楼梯",
+      label: t("大理石主移动楼梯"),
       toFloorLabel: getFloorShortLabel(toFloor),
     };
     return state.activeStaircase;
@@ -260,27 +261,27 @@ function computeRegionSummaries() {
   return {
     grounds: buildRegionEntry(
       "grounds",
-      `${groundsCore.length} 核心地标 · 含补充共 ${groundsAll.length} 处`,
-      "校园高地与黑湖禁林",
-      "渡口、禁林、魁地奇球场、草药温室与外围夜骐马车坡道"
+      t("{0} 核心地标 · 含补充共 {1} 处", groundsCore.length, groundsAll.length),
+      t("校园高地与黑湖禁林"),
+      t("渡口、禁林、魁地奇球场、草药温室与外围夜骐马车坡道")
     ),
     castle: buildRegionEntry(
       "castle",
-      `${castleLocs.length} 处室内空间 · ${FLOORS.length} 个楼层纵览`,
-      "霍格沃茨城堡与塔楼",
-      "由地下深处密室至八楼校长室与五大高耸塔楼的立体结构"
+      t("{0} 处室内空间 · {1} 个楼层纵览", castleLocs.length, FLOORS.length),
+      t("霍格沃茨城堡与塔楼"),
+      t("由地下深处密室至八楼校长室与五大高耸塔楼的立体结构")
     ),
     hogsmeade: buildRegionEntry(
       "hogsmeade",
-      `${hogsmeadeLocs.length} 处村落店铺与山洞`,
-      "霍格莫德村与列车驿站",
-      "雪覆屋脊下的糖果店地窖、三把扫帚酒吧与山崖尖叫棚屋"
+      t("{0} 处村落店铺与山洞", hogsmeadeLocs.length),
+      t("霍格莫德村与列车驿站"),
+      t("雪覆屋脊下的糖果店地窖、三把扫帚酒吧与山崖尖叫棚屋")
     ),
     routes: buildRegionEntry(
       "routes",
-      `${ROUTES.length} 条入校路线与地下密道`,
-      "隐秘通道与地下脉络",
-      "贯穿活板门、蛇语滑道、挂毯近路与校外密道的立体轨迹"
+      t("{0} 条入校路线与地下密道", ROUTES.length),
+      t("隐秘通道与地下脉络"),
+      t("贯穿活板门、蛇语滑道、挂毯近路与校外密道的立体轨迹")
     ),
   };
 }
@@ -412,7 +413,7 @@ function renderFilters() {
   }
 
   const chips = [
-    `<button type="button" class="filter-chip ${state.activeCategory === null ? "active" : ""}" data-cat="all">全部类别</button>`,
+    `<button type="button" class="filter-chip ${state.activeCategory === null ? "active" : ""}" data-cat="all">${esc(t("全部类别"))}</button>`,
     ...CATEGORIES.map(
       (cat) => `
       <button type="button" class="filter-chip ${state.activeCategory === cat.id ? "active" : ""}" data-cat="${esc(cat.id)}">
@@ -420,7 +421,7 @@ function renderFilters() {
         <span>${esc(cat.label)}</span>
       </button>`
     ),
-    `<button type="button" class="filter-chip ${state.onlyBookVsFilm ? "active" : ""}" data-bvf-filter="true">仅看书影差异</button>`,
+    `<button type="button" class="filter-chip ${state.onlyBookVsFilm ? "active" : ""}" data-bvf-filter="true">${esc(t("仅看书影差异"))}</button>`,
   ];
   dom.filterStrip.innerHTML = chips.join("");
 }
@@ -437,8 +438,8 @@ function renderSubbar({ animateEntrance = false } = {}) {
 
   const navAnchorHtml = `
     <div class="subbar-nav-anchor">
-      <button id="btn-return-overview" type="button" class="return-overview-btn" data-action="return-overview">← 返回全境总览</button>
-      <div class="region-switchers" role="navigation" aria-label="区域图卷快速切换">
+      <button id="btn-return-overview" type="button" class="return-overview-btn" data-action="return-overview">${esc(t("← 返回全境总览"))}</button>
+      <div class="region-switchers" role="navigation" aria-label="${esc(t("区域图卷快速切换"))}">
         ${REGION_LINKS.map(
           (reg) => `
           <button type="button" class="region-switch-btn ${state.activeView === reg.id ? "active" : ""}" data-view="${esc(reg.id)}">
@@ -456,7 +457,7 @@ function renderSubbar({ animateEntrance = false } = {}) {
 
   const filterToggleBtnHtml =
     state.activeView !== "routes"
-      ? `<button type="button" class="mobile-filter-toggle filter-toggle-btn ${filterExpanded ? "active" : ""}" data-action="toggle-filters" aria-expanded="${filterExpanded ? "true" : "false"}">筛选条件</button>`
+      ? `<button type="button" class="mobile-filter-toggle filter-toggle-btn ${filterExpanded ? "active" : ""}" data-action="toggle-filters" aria-expanded="${filterExpanded ? "true" : "false"}">${esc(t("筛选条件"))}</button>`
       : "";
 
   let regionControlsHtml = "";
@@ -465,15 +466,15 @@ function renderSubbar({ animateEntrance = false } = {}) {
     regionControlsHtml = `
       <div class="subbar-controls">
         <div class="subbar-group">
-          <span class="subbar-label">路线叠加</span>
-          <button type="button" class="overlay-toggle ${state.overlays.r1 ? "active" : ""}" data-overlay="r1">新生水路 R1</button>
-          <button type="button" class="overlay-toggle ${state.overlays.r2 ? "active" : ""}" data-overlay="r2">老生马车路 R2</button>
-          <button type="button" class="overlay-toggle ${state.overlays.r8 ? "active" : ""}" data-overlay="r8">独眼女巫密道 R8</button>
-          <button type="button" class="overlay-toggle ${state.overlays.r10 ? "active" : ""}" data-overlay="r10">打人柳密道 R10</button>
+          <span class="subbar-label">${esc(t("路线叠加"))}</span>
+          <button type="button" class="overlay-toggle ${state.overlays.r1 ? "active" : ""}" data-overlay="r1">${esc(t("新生水路 R1"))}</button>
+          <button type="button" class="overlay-toggle ${state.overlays.r2 ? "active" : ""}" data-overlay="r2">${esc(t("老生马车路 R2"))}</button>
+          <button type="button" class="overlay-toggle ${state.overlays.r8 ? "active" : ""}" data-overlay="r8">${esc(t("独眼女巫密道 R8"))}</button>
+          <button type="button" class="overlay-toggle ${state.overlays.r10 ? "active" : ""}" data-overlay="r10">${esc(t("打人柳密道 R10"))}</button>
         </div>
         <div class="subbar-group">
           <button type="button" class="overlay-toggle ${state.overlays.supplement ? "active" : ""}" data-overlay="supplement">
-            电影/网友补充地标${state.overlays.supplement ? "（已开启）" : ""}
+            ${esc(state.overlays.supplement ? t("电影/网友补充地标（已开启）") : t("电影/网友补充地标"))}
           </button>
           ${filterToggleBtnHtml}
         </div>
@@ -483,9 +484,9 @@ function renderSubbar({ animateEntrance = false } = {}) {
     const castleSubmode = normalizeCastleSubmode(state.castleSubmode);
     regionControlsHtml = `
       <div class="subbar-controls">
-        <div class="subbar-group castle-submode-group" role="group" aria-label="城堡空间视图模式">
-          <button type="button" class="sub-btn ${castleSubmode === "corridor" ? "active" : ""}" data-submode="corridor">逐层走廊漫游</button>
-          <button type="button" class="sub-btn ${castleSubmode === "elevation" ? "active" : ""}" data-submode="elevation">全堡立体分层</button>
+        <div class="subbar-group castle-submode-group" role="group" aria-label="${esc(t("城堡空间视图模式"))}">
+          <button type="button" class="sub-btn ${castleSubmode === "corridor" ? "active" : ""}" data-submode="corridor">${esc(t("逐层走廊漫游"))}</button>
+          <button type="button" class="sub-btn ${castleSubmode === "elevation" ? "active" : ""}" data-submode="elevation">${esc(t("全堡立体分层"))}</button>
           ${filterToggleBtnHtml}
         </div>
       </div>
@@ -494,10 +495,10 @@ function renderSubbar({ animateEntrance = false } = {}) {
     regionControlsHtml = `
       <div class="subbar-controls">
         <div class="subbar-group">
-          <span class="subbar-label">村落连通</span>
-          <button type="button" class="sub-btn" data-jump-route="r8">独眼女巫密道 R8</button>
-          <button type="button" class="sub-btn" data-jump-route="r10">打人柳地道 R10</button>
-          <button type="button" class="sub-btn" data-jump-location="hogsmeade-station">前往霍格莫德车站</button>
+          <span class="subbar-label">${esc(t("村落连通"))}</span>
+          <button type="button" class="sub-btn" data-jump-route="r8">${esc(t("独眼女巫密道 R8"))}</button>
+          <button type="button" class="sub-btn" data-jump-route="r10">${esc(t("打人柳地道 R10"))}</button>
+          <button type="button" class="sub-btn" data-jump-location="hogsmeade-station">${esc(t("前往霍格莫德车站"))}</button>
           ${filterToggleBtnHtml}
         </div>
       </div>
@@ -518,7 +519,7 @@ function renderSubbar({ animateEntrance = false } = {}) {
 
     regionControlsHtml = `
       <div class="subbar-controls">
-        <div class="routes-panel-strip" aria-label="霍格沃茨 12 条路线切换">
+        <div class="routes-panel-strip" aria-label="${esc(t("霍格沃茨 12 条路线切换"))}">
           ${groupedHtml}
         </div>
       </div>
@@ -544,13 +545,13 @@ function renderOverviewChronicleBar() {
 
   const preview = state.hoveredRegionId ? REGION_SUMMARIES[state.hoveredRegionId] : null;
   const overviewArt = typeof getOverviewArtwork === "function" ? getOverviewArtwork() : null;
-  const titleText = preview ? preview.title : overviewArt?.title || "霍格沃茨全境立体图卷";
+  const titleText = preview ? preview.title : overviewArt?.title || t("霍格沃茨全境立体图卷");
   const countText = preview
     ? preview.countLabel
-    : `共收录 ${LOCATIONS.length} 处考据坐标 · ${FLOORS.length} 层城堡空间 · ${ROUTES.length} 条秘道轨迹`;
+    : t("共收录 {0} 处考据坐标 · {1} 层城堡空间 · {2} 条秘道轨迹", LOCATIONS.length, FLOORS.length, ROUTES.length);
   const promptText = preview
     ? preview.hook
-    : "点击地图任一区域展开考据图卷，或开启九站导览深入每处细节";
+    : t("点击地图任一区域展开考据图卷，或开启九站导览深入每处细节");
 
   dom.overviewChronicleBar.innerHTML = `
     <div class="chronicle-lead">
@@ -572,7 +573,7 @@ function renderOverviewChronicleBar() {
           ${esc(reg.label)}
         </button>`
       ).join("")}
-      <button type="button" class="chronicle-open-btn" data-action="open-chronicle">方位考据手记</button>
+      <button type="button" class="chronicle-open-btn" data-action="open-chronicle">${esc(t("方位考据手记"))}</button>
     </div>
   `;
 }
@@ -594,8 +595,8 @@ function renderEmptyFilterNotice() {
   if (allNodes.length > 0 && visibleNodes.length === 0) {
     dom.emptyFilterText.textContent =
       state.activeView === "castle"
-        ? "当前筛选条件下此楼层无匹配地点"
-        : "当前筛选或搜索条件下没有匹配地点";
+        ? t("当前筛选条件下此楼层无匹配地点")
+        : t("当前筛选或搜索条件下没有匹配地点");
     dom.emptyFilterBanner.classList.remove("hidden");
   } else {
     dom.emptyFilterBanner.classList.add("hidden");
@@ -991,10 +992,10 @@ function renderInspector() {
     const kindObj = ROUTE_GROUPS.find((g) => g.kind === route.kind) || { title: route.kind };
     const statusLabel =
       {
-        open: "畅通",
-        password: "需口令或机关",
-        blocked: "已塌陷堵死",
-        restricted: "禁区危险",
+        open: t("畅通"),
+        password: t("需口令或机关"),
+        blocked: t("已塌陷堵死"),
+        restricted: t("禁区危险"),
       }[route.status] || route.status;
 
     const stepsHtml = route.steps
@@ -1030,7 +1031,7 @@ function renderInspector() {
               <span>· ${esc(statusLabel)}</span>
             </div>
           </div>
-          <button type="button" class="vn-close-btn" data-action="close-inspector" aria-label="收起考据手记">收起手记 ×</button>
+          <button type="button" class="vn-close-btn" data-action="close-inspector" aria-label="${esc(t("收起考据手记"))}">${esc(t("收起手记 ×"))}</button>
         </div>
         <h2 class="insp-title">${esc(route.name)}</h2>
       </header>
@@ -1047,24 +1048,24 @@ function renderInspector() {
         <img class="marauder-divider" src="${esc(FOOTPRINTS_STRIP_SRC)}" alt="" aria-hidden="true">
 
         <details class="vn-archive" ${state.inspectorDetailsExpanded ? "open" : ""}>
-          <summary class="vn-archive-toggle" data-action="toggle-details">考据档案与沿途节点</summary>
+          <summary class="vn-archive-toggle" data-action="toggle-details">${esc(t("考据档案与沿途节点"))}</summary>
           <div class="vn-archive-body">
             ${
               route.triggerOrPassword
                 ? `<div class="insp-section">
-                     <h3>通行机关与口令</h3>
+                     <h3>${esc(t("通行机关与口令"))}</h3>
                      <div class="insp-meta-box">${esc(route.triggerOrPassword)}</div>
                    </div>`
                 : ""
             }
             <div class="insp-section">
-              <h3>沿途节点（点击跳转地点）</h3>
+              <h3>${esc(t("沿途节点（点击跳转地点）"))}</h3>
               <ol class="step-list">${stepsHtml}</ol>
             </div>
             ${
               route.bookVsFilm
                 ? `<div class="insp-section">
-                     <h3>书影对照说明</h3>
+                     <h3>${esc(t("书影对照说明"))}</h3>
                      <div class="insp-bvf-box">${esc(route.bookVsFilm)}</div>
                    </div>`
                 : ""
@@ -1122,10 +1123,10 @@ function renderInspector() {
             <span>· ${esc(loc.floorLabel)}</span>
           </div>
         </div>
-        <button type="button" class="vn-close-btn" data-action="close-inspector" aria-label="收起考据手记">收起手记 ×</button>
+        <button type="button" class="vn-close-btn" data-action="close-inspector" aria-label="${esc(t("收起考据手记"))}">${esc(t("收起手记 ×"))}</button>
       </div>
       <h2 class="insp-title">${esc(loc.name)}</h2>
-      <p class="insp-subtitle">${esc(loc.enName)}</p>
+      ${locale === "en" ? "" : `<p class="insp-subtitle">${esc(loc.enName)}</p>`}
     </header>
 
     <div class="vn-body">
@@ -1140,15 +1141,15 @@ function renderInspector() {
       <img class="marauder-divider" src="${esc(FOOTPRINTS_STRIP_SRC)}" alt="" aria-hidden="true">
 
       <details class="vn-archive" ${state.inspectorDetailsExpanded ? "open" : ""}>
-        <summary class="vn-archive-toggle" data-action="toggle-details">考据档案与空间连通</summary>
+        <summary class="vn-archive-toggle" data-action="toggle-details">${esc(t("考据档案与空间连通"))}</summary>
         <div class="vn-archive-body">
           <div class="insp-section">
-            <h3>空间方位</h3>
+            <h3>${esc(t("空间方位"))}</h3>
             <div class="insp-meta-box">${esc(loc.orientation)}</div>
           </div>
 
           <div class="insp-section">
-            <h3>文章与地图考据细节</h3>
+            <h3>${esc(t("文章与地图考据细节"))}</h3>
             <ul class="insp-details-list">
               ${(loc.details || []).map((d) => `<li>${esc(d)}</li>`).join("")}
             </ul>
@@ -1157,7 +1158,7 @@ function renderInspector() {
           ${
             loc.bookVsFilm
               ? `<div class="insp-section">
-                   <h3>书影差异考据</h3>
+                   <h3>${esc(t("书影差异考据"))}</h3>
                    <div class="insp-bvf-box">${esc(loc.bookVsFilm)}</div>
                  </div>`
               : ""
@@ -1166,7 +1167,7 @@ function renderInspector() {
           ${
             connectedHtml
               ? `<div class="insp-section">
-                   <h3>空间连通地点</h3>
+                   <h3>${esc(t("空间连通地点"))}</h3>
                    <div class="chip-list">${connectedHtml}</div>
                  </div>`
               : ""
@@ -1175,14 +1176,14 @@ function renderInspector() {
           ${
             routeChipsHtml
               ? `<div class="insp-section">
-                   <h3>关联路线与密道</h3>
+                   <h3>${esc(t("关联路线与密道"))}</h3>
                    <div class="chip-list">${routeChipsHtml}</div>
                  </div>`
               : ""
           }
 
           <div class="insp-section">
-            <h3>考据来源依据</h3>
+            <h3>${esc(t("考据来源依据"))}</h3>
             <div class="source-tags">${sourcesHtml}</div>
           </div>
         </div>
@@ -1192,21 +1193,10 @@ function renderInspector() {
 }
 
 function parseOrientationParagraphs(note) {
-  const cleaned = String(note || "").replace(/^【方位考据说明】/, "").trim();
-  const segments = cleaned.split(/\s*\(\d+\)\s*/).filter(Boolean);
-  if (segments.length <= 1) {
-    return [cleaned];
-  }
-  const paragraphs = [];
-  for (let i = 1; i < segments.length; i++) {
-    let text = segments[i].trim().replace(/；$/, "。");
-    if (i === segments.length - 1) {
-      paragraphs.push(text);
-    } else {
-      paragraphs.push(text);
-    }
-  }
-  return paragraphs;
+  const cleaned = String(note || "").replace(/^【[^】]+】/, "").trim();
+  const segments = cleaned.split(/\s*\(\d+\)\s*/);
+  if (segments.length === 1) return [cleaned];
+  return segments.slice(1).map((text) => text.trim().replace(/；$/, "。"));
 }
 
 function renderLegend() {
@@ -1231,7 +1221,7 @@ function renderLegend() {
   const orientationParas = parseOrientationParagraphs(META.orientationNote);
   const orientationHtml = orientationParas
     .map((para) => {
-      const colonIdx = para.indexOf("：");
+      const colonIdx = para.search(/[:：]/);
       if (colonIdx > 0 && colonIdx < 28) {
         const head = para.slice(0, colonIdx + 1);
         const rest = para.slice(colonIdx + 1);
@@ -1243,19 +1233,19 @@ function renderLegend() {
 
   dom.legendBody.innerHTML = `
     <div>
-      <h3 class="legend-subhead">地标类别图例</h3>
+      <h3 class="legend-subhead">${esc(t("地标类别图例"))}</h3>
       <div class="legend-grid">${catHtml}</div>
     </div>
 
     <img class="marauder-divider" src="${esc(FOOTPRINTS_STRIP_SRC)}" alt="" aria-hidden="true">
 
     <div>
-      <h3 class="legend-subhead">英制 vs 中译楼层对照</h3>
+      <h3 class="legend-subhead">${esc(t("英制 vs 中译楼层对照"))}</h3>
       <table class="floor-map-table">
         <thead>
           <tr>
-            <th>中译楼层</th>
-            <th>英制原文</th>
+            <th>${esc(t("中译楼层"))}</th>
+            <th>${esc(t("英制原文"))}</th>
           </tr>
         </thead>
         <tbody>${mappingRows}</tbody>
@@ -1263,14 +1253,14 @@ function renderLegend() {
     </div>
 
     <div>
-      <h3 class="legend-subhead">方位考据手记</h3>
+      <h3 class="legend-subhead">${esc(t("方位考据手记"))}</h3>
       <div class="chronicle-paragraphs">
         ${orientationHtml}
       </div>
     </div>
 
     <div class="legend-note-box">
-      <strong>文献考据来源：</strong>${esc(META.attribution)}
+      <strong>${esc(t("文献考据来源："))}</strong>${esc(META.attribution)}
     </div>
   `;
 }
@@ -1283,7 +1273,7 @@ function renderBvfDrawer() {
       .map(
         (loc) => `
         <button type="button" class="nav-chip" data-jump-location="${esc(loc.id)}">
-          查看：${esc(loc.name)}
+          ${esc(t("查看：{0}", loc.name))}
         </button>`
       )
       .join("");
@@ -1299,11 +1289,11 @@ function renderBvfDrawer() {
         </div>
         <div class="bvf-cols">
           <div class="bvf-col book">
-            <strong>原著考据（文章与人文社）</strong>
+            <strong>${esc(t("原著考据（文章与人文社）"))}</strong>
             <div>${esc(card.book)}</div>
           </div>
           <div class="bvf-col film">
-            <strong>电影与图源演进</strong>
+            <strong>${esc(t("电影与图源演进"))}</strong>
             <div>${esc(card.film)}</div>
           </div>
         </div>
@@ -1655,27 +1645,41 @@ function clearFilters() {
   fullRender();
 }
 
+function normaliseSearch(text) {
+  return text.trim().toLowerCase().replace(/[’‘]/g, "'");
+}
+
+// Rank exact names first so a mention in another place’s notes cannot hide
+// the destination when the short list is full. Aliases cover other languages.
+function searchEntries(entries, query, limit) {
+  const exact = [];
+  const partial = [];
+  for (const item of entries) {
+    const fields = [item.code, item.name, item.enName, item.floorLabel, item.summary, ...(item.searchAliases || [])]
+      .filter(Boolean)
+      .map(normaliseSearch);
+    if (fields.includes(query)) exact.push(item);
+    else if (fields.join(" ").includes(query)) partial.push(item);
+  }
+  return exact.concat(partial).slice(0, limit);
+}
+
 function updateSearchDropdown() {
-  const q = state.searchQuery.trim().toLowerCase();
+  const q = normaliseSearch(state.searchQuery);
   if (!q) {
     dom.searchResults.classList.add("hidden");
     dom.searchResults.innerHTML = "";
     return;
   }
 
-  const matchedLocs = LOCATIONS.filter((l) =>
-    `${l.name} ${l.enName} ${l.floorLabel} ${l.summary}`.toLowerCase().includes(q)
-  ).slice(0, 8);
-
-  const matchedRoutes = ROUTES.filter((r) =>
-    `${r.code} ${r.name} ${r.summary}`.toLowerCase().includes(q)
-  ).slice(0, 4);
+  const matchedLocs = searchEntries(LOCATIONS, q, 8);
+  const matchedRoutes = searchEntries(ROUTES, q, 4);
 
   if (matchedLocs.length === 0 && matchedRoutes.length === 0) {
     dom.searchResults.innerHTML = `
       <div class="search-empty" role="status">
-        <span class="search-item-meta">未找到匹配地点或路线；检查关键词或清除筛选</span>
-        <button type="button" class="search-clear-btn" data-clear-filters>清除筛选</button>
+        <span class="search-item-meta">${esc(t("未找到匹配地点或路线；检查关键词或清除筛选"))}</span>
+        <button type="button" class="search-clear-btn" data-clear-filters>${esc(t("清除筛选"))}</button>
       </div>`;
     dom.searchResults.classList.remove("hidden");
     return;
@@ -1686,14 +1690,14 @@ function updateSearchDropdown() {
       (l) => `
       <button type="button" class="search-item" data-search-loc="${esc(l.id)}">
         <span class="search-item-title">${esc(l.name)}</span>
-        <span class="search-item-meta">${esc(l.floorLabel)} · ${esc(l.enName)}</span>
+        <span class="search-item-meta">${esc(l.floorLabel)}${locale === "en" ? "" : ` · ${esc(l.enName)}`}</span>
       </button>`
     ),
     ...matchedRoutes.map(
       (r) => `
       <button type="button" class="search-item" data-search-route="${esc(r.id)}">
         <span class="search-item-title">${esc(r.code)} · ${esc(r.name)}</span>
-        <span class="search-item-meta">路线与密道</span>
+        <span class="search-item-meta">${esc(t("路线与密道"))}</span>
       </button>`
     ),
   ];
@@ -2464,7 +2468,19 @@ function handleReducedMotionChange() {
   syncStaircaseLoop();
 }
 
+// The map initialises its SVG dimensions and catalogues per language.
+// Preserve the current view on this history entry only while rebuilding them.
 function init() {
+  const previous = history.state?.atlasView;
+  if (previous) {
+    history.replaceState(null, "");
+    Object.assign(state, previous, { activeStaircase: null, hoveredRegionId: null, floorTransition: "none" });
+    dom.searchInput.value = state.searchQuery;
+  }
+  installLanguages(() => {
+    history.replaceState({ atlasView: state }, "");
+    location.reload();
+  });
   syncPageVisibility();
   document.addEventListener("visibilitychange", syncPageVisibility);
   if (window.matchMedia) {
@@ -2478,7 +2494,10 @@ function init() {
   renderLegend();
   renderBvfDrawer();
   initEvents();
-  fullRender({ resetZoom: true });
+  fullRender({ resetZoom: !previous });
+  if (state.legendOpen) setLegendOpen(true);
+  if (state.bvfOpen) setBvfOpen(true);
+  if (previous) document.getElementById("language-select").focus({ preventScroll: true });
 }
 
 init();

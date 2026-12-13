@@ -680,9 +680,10 @@ function isRoomMatched(loc, opts) {
   if (opts.activeCategory && loc.category !== opts.activeCategory) return false;
   if (opts.onlyBookVsFilm && !loc.bookVsFilm) return false;
   if (opts.searchQuery) {
-    const q = String(opts.searchQuery).trim().toLowerCase();
+    const normalise = text => text.toLowerCase().replace(/[’‘]/g, "'");
+    const q = normalise(String(opts.searchQuery).trim());
     if (q) {
-      const hay = `${loc.name || ""} ${loc.enName || ""} ${loc.summary || ""} ${loc.floorLabel || ""}`.toLowerCase();
+      const hay = normalise([loc.name, loc.enName, loc.summary, loc.floorLabel, ...(loc.searchAliases || [])].join(' '));
       if (!hay.includes(q)) return false;
     }
   }

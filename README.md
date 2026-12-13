@@ -1,8 +1,42 @@
-<div align="center">
+# 霍格沃茨漫游记
 
-# 🏰 霍格沃茨魔法学校 · 空间考据与建筑图谱
+**[进入霍格沃茨](https://tianxingyang.github.io/hogwarts_map/)** · [全境图谱](https://tianxingyang.github.io/hogwarts_map/atlas.html)
 
-**Hogwarts School of Witchcraft and Wizardry — Interactive Spatial Lore & Architectural Atlas**
+黑湖对岸的城堡亮着灯。前面那条船驶入峭壁下方，忽然消失了。
+
+![进入门厅后，楼梯、侧廊和双开门分向三处](docs/screenshots/walk-entrance.webp)
+
+运行 `./start.sh`，打开[漫游首页](http://127.0.0.1:8000/)。首次进入从黑湖出发，右上角可以开启环境声。两种体验在同一浏览器内各自保存进度，左下角随时切换。
+
+### 语言 / Languages
+
+[简体中文](https://tianxingyang.github.io/hogwarts_map/?lang=zh-CN) · [繁體中文](https://tianxingyang.github.io/hogwarts_map/?lang=zh-TW) · [English](https://tianxingyang.github.io/hogwarts_map/?lang=en)
+
+点击右上角的地球图标即可切换。语言偏好仅存在当前浏览器（`hogwarts.lang`）。打开带 `?lang=` 的链接会选中并记住指定语言。没有指定时，优先用上次选择，其次匹配浏览器语言，最后回退到简体中文。
+
+漫游和家书会原地切换，写入的个人附言保留原文。图谱会重新载入并恢复当前视图和选择。搜索支持三种写法。繁体版按本项目用词转为繁体字，保留原有中文人名和地名。英文版采用英式楼层编号，CN 标记对应中译楼层。全部语言资源随网页提供，无需联网翻译。
+
+Use the globe in the top right to change language. Your place in the story, discoveries and personal notes stay in this browser. [Preview the English edition](docs/screenshots/en-lake.webp).
+
+### 自由探索
+
+- 点击画面里的菱形路标前进，点星光细看。拖动画面环顾四周，方向箭头提示视野外的物件。数字键可以选路，左方向键沿原路返回。H 隐藏或恢复界面。
+- 地图上的「我的足迹」会留下曾经到访的地点。岔路通往不同楼层，路线省略了中间路程和等待时间，不能据此推定房间直接相邻。完整的[全境图谱](atlas.html)仍可查阅。
+- 地下走廊的静物画可以用手指或鼠标来回轻挠，也可点星光选择动作。天文塔的望远镜可以拖动和调焦。在楼梯上多听听肖像说的话，或许能找到一间原本不存在的屋子。
+
+[手机开场](docs/screenshots/walk-lake-mobile.webp) · [八楼走廊](docs/screenshots/walk-passage-mobile.webp) · [望远镜](docs/screenshots/walk-telescope.webp)
+
+### 家书故事
+
+临行前你答应写一封信回家。该从湖水写起，还是从悬崖上的灯火写起？
+
+- 故事有 27 个叙事节点。按空格或右方向键推进单选页面，数字键 1、2 选择分支。「回顾」可以重读过去的段落。做出不同选择前，还可以一键回到原进度。
+- 在西塔楼点「再添几笔」给信添一段自己的话。文字保存在本地，寄信仅是剧情演出。寄出后重返塔楼，可以重读原信。
+- 两个模式合计覆盖 13 处地点、26 处可观察的细节。读者是未具名的新生，家书、对白与漫游经历是原创。手记区分小说依据、电影改编与绘画取舍。详见[书影依据](docs/scene-sources.md)和[26 幅插画的提示词](docs/illustrations.md)。
+
+[家书开场](docs/screenshots/story.webp) · [黑湖倒影](docs/screenshots/story-water.webp) · [藤帘特写](docs/screenshots/story-leaf.webp) · [竖屏大礼堂](docs/screenshots/story-hall-mobile.webp) · [家书](docs/screenshots/story-letter.webp) · [手机结尾](docs/screenshots/story-mobile-ending.webp)
+
+## 原有全境图谱
 
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-0f766e?style=flat-square)](#快速开始--quick-start)
 [![Offline First](https://img.shields.io/badge/Mode-100%25%20Offline-7a2320?style=flat-square)](#核心特性--features)
@@ -11,16 +45,14 @@
 [![Routes](https://img.shields.io/badge/Routes%20%26%20Passages-12-be123c?style=flat-square)](#12-条路线与密道一览--routes--secret-passages)
 [![Vanilla Stack](https://img.shields.io/badge/Stack-HTML%20%2F%20CSS%20%2F%20SVG%20%2F%20ES%20Modules-475569?style=flat-square)](#项目结构--project-structure)
 
-基于知乎长文考据与六幅经典城堡/场地布局图构建的**纯离线、零构建依赖**本地交互式地图应用。<br/>
-系统还原霍格沃茨原著与电影的空间结构、英中楼层对应、12 条路线密道与书影建筑演进。
+全境图谱综合原著、电影、读者考据与六幅布局图，包含推测性的空间关系。漫游分支不据此推定房间相邻。
 
-*An **offline-first, zero-build** interactive web atlas of Hogwarts grounded in Zhihu spatial-lore research (`53432172`) and six canonical castle/grounds diagrams.*
+*An **offline-first, zero-build** interactive web atlas of Hogwarts grounded in Zhihu spatial-lore research (`53432172`) and six castle/grounds diagrams.*
 
 <br/>
 
 ![校园与周边全景图](docs/screenshots/grounds.png)
 
-</div>
 
 ---
 
@@ -137,7 +169,7 @@ python3 server.py --port 8080
 
 ## 自动化验证 / Verification
 
-项目内置零依赖黑盒验证套件，覆盖离线完整性、知识库引用完整性、HTTP 200/UTF-8 校验及无头 Chromium CDP 多视口渲染与防重叠审核（`1440×900`、`1024×768`、`390×844`）：
+项目内置零依赖黑盒验证套件，覆盖语言切换、跨语言搜索、附言原文保留、自由探索、三次折返、触摸机关、望远镜调焦、两条家书分支、观察点、跳读回顾、离线完整性、知识库引用完整性、HTTP 200/UTF-8 校验及无头 Chromium CDP 多视口渲染与防重叠审核（`1440×900`、`1024×768`、`390×844`）：
 
 ```bash
 # 仅运行静态、数据 Schema 与 HTTP 校验（需 Python 3 + Node.js）
@@ -156,20 +188,36 @@ CHROME_BIN=/path/to/chrome python3 tests/verify_app.py
 
 ```text
 hogwarts_map/
-├── index.html              # 主页面结构（纯离线，零外部 CDN 请求）
+├── index.html              # 视觉小说入口
+├── walk.css                # 路标与观星操作界面
+├── language.css            # 语言选择器和多语言排版
+├── story.css               # 漫游界面与横竖屏适配
+├── assets/story/           # 本地 WebP 插画
+├── atlas.html              # 原有地图入口
 ├── styles.css              # 活点地图 / 羊皮纸建筑图谱视觉样式（含移动端响应式）
 ├── server.py               # Python 3 标准库多线程静态服务器（UTF-8 MIME 支持）
 ├── start.sh                # 一键启动脚本
 ├── data/
+│   ├── locales/            # 英式英文文案和离线繁体字转换
+│   ├── walk.js             # 探索路线、观察线索和隐藏房间
+│   ├── story.js            # 漫游地点、书影手记、观察点与剧情选项
+│   ├── castle_spatial.js   # 楼层空间数据
 │   └── hogwarts_data.js    # 完整知识库（11 层 / 103 地点 / 12 路线 / 7 书影对照 / 9 站导览）
 ├── js/
+│   ├── i18n.js             # 语言偏好与文案切换
+│   ├── atlas-data.js       # 图谱本地化及多语言检索别名
+│   ├── story.js            # 阅读、存档、地图与场景交互
+│   ├── walk.js             # 路标定位、命中判断与足迹
+│   ├── scenery.js         # 与插画坐标对齐的灯火、水光和星光
+│   ├── ambience.js         # 本地合成的环境音
 │   ├── app.js              # 视图切换、全文检索、分类筛选、详情面板、导览与缩放控制
 │   ├── svg_grounds.js      # 校园与周边全景交互 SVG 渲染（含霍格莫德村放大框）
-│   ├── svg_castle.js       # 城堡立体纵览与 11 层平面图 SVG 渲染（含一楼门厅考据图）
+│   ├── castle_spatial_view.js # 城堡楼层与空间视图
 │   └── svg_routes.js       # 12 条路线与密道图谱 SVG 渲染
 ├── docs/
 │   └── screenshots/        # README 预览截图
 └── tests/
+    ├── i18n.mjs            # 文案覆盖与占位符校验
     ├── verify_app.py       # 静态完整性、Schema、HTTP 与 CDP 审核总入口
     └── cdp_audit.mjs       # 零依赖无头 Chromium CDP 交互与防重叠检查（Node 内置 WebSocket）
 ```

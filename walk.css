@@ -1,0 +1,152 @@
+/* Paths belong to the painting. Reserve the bottom of the screen for the
+   narrator and keep navigation separate from the reader's letter. */
+#ways {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity var(--t-base);
+}
+#story.quiet #ways { opacity: 0 }
+#story[data-boot] #ways { visibility: hidden }
+.way {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  min-width: 84px;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--ivory);
+  font-size: clamp(15px, 1.15vw, 20px);
+  font-weight: 600;
+  letter-spacing: .08em;
+  white-space: nowrap;
+  text-shadow: 0 1px 4px #040913;
+  filter: drop-shadow(0 2px 6px #060d18aa);
+}
+.way svg {
+  display: block;
+  width: 42px;
+  height: 42px;
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 1.2;
+  overflow: visible;
+  transition: transform var(--t-base) var(--ease-out);
+}
+.way-outer { fill: #071120c9 }
+.way-inner { stroke-width: .8; stroke-opacity: .65 }
+.way-point {
+  fill: var(--gold);
+  stroke-width: .5;
+  transform-origin: center;
+  transition: transform var(--t-base) var(--ease-out);
+}
+.way span {
+  padding: 2px 18px 5px;
+  background: linear-gradient(90deg, transparent, #050d1ed9 18%, #050d1ed9 82%, transparent);
+}
+.way[data-edge=left] .way-point { transform: rotate(-90deg) }
+.way[data-edge=right] .way-point { transform: rotate(90deg) }
+.way:focus-visible svg { transform: translateY(-3px); stroke: #fff }
+@media (hover:hover) {
+  .way:hover svg { transform: translateY(-3px) scale(1.08) }
+  .way:hover .way-outer { fill: #40290fe6; stroke: #fff5cd }
+}
+.way:active svg { transform: scale(.94) }
+#story[data-busy] .way-outer { stroke: white; fill: #413521 }
+#story[data-walking]:not([data-observing]) #reading {
+  padding-bottom: calc(var(--bottom) + 58px);
+}
+#story[data-walking]:not([data-observing]) #lines {
+  margin-bottom: 0;
+}
+#story[data-walking]:not([data-observing]) #page h2[hidden] + #lines {
+  margin-top: 0;
+}
+#mode { order: 1; margin-left: 26px }
+#hide { order: 2; margin-left: auto }
+#story[data-walking] #mode { order: -1; margin: 0 }
+#backtrack { gap: .55em; margin-left: 28px }
+#story[data-walking]:not([data-observing]) #backtrack {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-left: 0;
+  color: var(--gold);
+}
+@media (max-width: 900px) {
+  #mode { margin-left: 14px }
+  .way { min-width: 70px; font-size: 14px; letter-spacing: .04em }
+  .way span { padding-inline: 12px }
+  .way svg { width: 36px; height: 36px }
+}
+@media (min-width: 701px) and (max-width: 960px) {
+  #story:not([data-walking]) #reading,
+  #story[data-observing] #reading { padding-bottom: calc(var(--bottom) + 47px) }
+}
+@media (max-height: 510px) {
+  .way { font-size: 13px; gap: 0 }
+  .way svg { width: 28px; height: 28px }
+  .way span { padding: 1px 10px 3px }
+  #story[data-walking]:not([data-observing]) #reading { padding-bottom: calc(var(--bottom) + 40px) }
+  #story[data-walking]:not([data-observing]) #page h2 { display: none }
+  #mode { margin-left: 6px }
+  #story:not([data-walking]) #mode { min-width: 32px }
+  #story:not([data-walking]) #mode .icon { display: initial; width: 18px }
+  #story:not([data-walking]) #mode span { display: none }
+}
+
+/* The aperture is fixed to the viewport. The sky can move behind it. */
+#lens {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  left: 50%;
+  translate: -50% -50%;
+  aspect-ratio: 1;
+  border: 3px solid #9b7439;
+  outline: 1px solid #59492e;
+  outline-offset: 5px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 24px #010206, 0 0 0 150vmax #050a12;
+}
+#lens::before {
+  content: "";
+  position: absolute;
+  inset: -15px;
+  border-radius: 50%;
+  border: 1px dashed #ccb98475;
+}
+#story[data-scope] #stage { cursor: grab }
+#story[data-scope] #stage:active { cursor: grabbing }
+#story[data-scope] #motes, #story[data-scope] .shade { display: none }
+#story[data-scope] #reading::before { content: none }
+#story[data-scope] #lines { margin-block: 5px }
+#story[data-scope] #page h2 { font-size: 19px }
+#finder {
+  pointer-events: auto;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: center;
+  color: var(--gold);
+  font-size: 15px;
+  letter-spacing: .12em;
+  margin-bottom: 12px;
+}
+#focal {
+  accent-color: var(--gold);
+  cursor: ew-resize;
+  min-height: 44px;
+  width: min(240px, 56vw);
+  margin: 0;
+}
+#story[data-pear] .sight:first-child { touch-action: none; cursor: grab }
+#story[data-pear] .sight:first-child:active { cursor: grabbing }
+#story[data-pear] .sight:first-child:active .icon { color: #fff; transform: rotate(16deg) }
+@media (max-height: 540px) {
+  #story[data-scope] #page h2 { display: none }
+  #story[data-scope] #finder { margin: 0 }
+  #story[data-scope] #lines { margin-block: 1px }
+  #story[data-scope] #reading { padding-bottom: var(--bottom) }
+}

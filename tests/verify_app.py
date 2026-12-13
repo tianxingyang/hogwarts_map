@@ -31,6 +31,26 @@ ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 REQUIRED_ASSETS = [
     "/",
+    "/atlas.html",
+    "/story.css",
+    "/walk.css",
+    "/language.css",
+    "/js/i18n.js",
+    "/js/atlas-data.js",
+    "/js/story.js",
+    "/js/walk.js",
+    "/js/scenery.js",
+    "/js/ambience.js",
+    "/data/story.js",
+    "/data/walk.js",
+    "/data/locales/en-app.js",
+    "/data/locales/en-atlas.js",
+    "/data/locales/en-places-a.js",
+    "/data/locales/en-places-b.js",
+    "/data/locales/en-story.js",
+    "/data/locales/en-svg.js",
+    "/data/locales/en-ui.js",
+    "/data/locales/traditional.js",
     "/styles.css",
     "/data/hogwarts_data.js",
     "/data/castle_spatial.js",
@@ -295,7 +315,7 @@ def _collect_frontend_files(*, include_hogwarts_data: bool = True) -> list[str]:
     index_path = os.path.join(ROOT_DIR, "index.html")
     css_path = os.path.join(ROOT_DIR, "styles.css")
     js_files = sorted(glob.glob(os.path.join(ROOT_DIR, "js", "*.js")))
-    data_files = sorted(glob.glob(os.path.join(ROOT_DIR, "data", "*.js")))
+    data_files = sorted(glob.glob(os.path.join(ROOT_DIR, "data", "**", "*.js"), recursive=True))
     if not include_hogwarts_data:
         data_files = [p for p in data_files if os.path.basename(p) != "hogwarts_data.js"]
 
@@ -303,7 +323,9 @@ def _collect_frontend_files(*, include_hogwarts_data: bool = True) -> list[str]:
     assert os.path.isfile(css_path), f"Missing {css_path}"
     assert js_files, "No js/*.js files found"
     assert data_files or not include_hogwarts_data, "No data/*.js files found"
-    return [index_path, css_path, *data_files, *js_files]
+    return [index_path, css_path, os.path.join(ROOT_DIR, "atlas.html"),
+            os.path.join(ROOT_DIR, "story.css"), os.path.join(ROOT_DIR, "walk.css"),
+            os.path.join(ROOT_DIR, "language.css"), *data_files, *js_files]
 
 
 def check_static_offline_integrity() -> None:
@@ -356,6 +378,12 @@ def check_static_design_lint() -> None:
                 if "taste-skill-ignore" in line:
                     continue
                 for rule_id, regex, msg in lint_rules:
+                    # The atlas keeps its original style constraints. The novel
+                    # layers reading scrims over full-bleed illustrations.
+                    if rule_id == "gradient-ban" and rel in {"story.css", "walk.css"}:
+                        continue
+                    if rule_id == "dialogue-ban" and rel in {"index.html", "story.css", "data/story.js", "js/story.js"}:
+                        continue
                     if rule_id == "emoji-ban" and comment_line_re.match(line):
                         continue
                     match = regex.search(line)
@@ -366,7 +394,7 @@ def check_static_design_lint() -> None:
         raise AssertionError(
             "Static design-taste / scope lint violations found:\n  " + "\n  ".join(violations)
         )
-    print(f"  OK: {len(files_to_scan)} UI/data files clean (0 banned hexes, gradients, lorem ipsum, UI emojis, or dialogue markers).")
+    print(f"  OK: {len(files_to_scan)} UI/data files clean for atlas and story.")
 
 
 def check_data_module() -> None:
@@ -382,6 +410,7 @@ def check_data_module() -> None:
         raise AssertionError(f"hogwarts_data.js validation failed:\n{res.stdout}\n{res.stderr}")
     summary = json.loads(res.stdout.strip())
     print(f"  OK: {summary}")
+    subprocess.run(["node", "tests/i18n.mjs"], cwd=ROOT_DIR, check=True)
 
 
 def wait_for_server(base_url: str, proc: subprocess.Popen, timeout: float = 10.0) -> None:
@@ -423,6 +452,20 @@ def check_http_assets(base_url: str) -> None:
         except UnicodeDecodeError as exc:
             raise AssertionError(f"GET {url} body is not valid UTF-8: {exc}") from exc
         print(f"  OK 200 {path} ({len(body)} bytes, {ctype})")
+
+    illustrations = (
+        "lake lake-tall approach reflection cove ivy doors entrance entrance-tall "
+        "hall hall-tall candles goblet stairs library pear handle kitchen tower owlery sent "
+        "passage turn unveiled room eyepiece"
+    ).split()
+    for name in illustrations:
+        with urllib.request.urlopen(f"{base_url}/assets/story/{name}.webp", timeout=5) as resp:
+            image = resp.read()
+            if resp.status != 200 or resp.headers.get_content_type() != "image/webp":
+                raise AssertionError(f"Unexpected WebP response for {name}: {resp.status}, {resp.headers.get('Content-Type')}")
+            if image[:4] != b"RIFF" or image[8:12] != b"WEBP":
+                raise AssertionError(f"Invalid WebP signature for {name}.webp")
+    print(f"  OK 200 {len(illustrations)} story illustrations (WebP)")
 
     for path in REQUIRED_BINARY_ASSETS:
         url = base_url + path
@@ -533,7 +576,8 @@ def main() -> int:
         [sys.executable, server_script, "--host", "127.0.0.1", "--port", str(port)],
         cwd=ROOT_DIR,
         stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        # The server logs every image request. Don't block on a full log pipe.
+        stderr=None,
         text=True,
     )
     try:

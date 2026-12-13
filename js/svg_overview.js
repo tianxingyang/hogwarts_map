@@ -3,6 +3,7 @@
  * viewBox="0 0 1400 900"
  */
 
+import { t } from './i18n.js';
 import {
   esc,
   approxPillWidth,
@@ -18,10 +19,10 @@ function renderOverviewCompass() {
     <g id="overview-compass" pointer-events="none">
       <circle cx="1318" cy="82" r="36" fill="#faf8f4" fill-opacity="0.72" stroke="#8a692b" stroke-width="1" stroke-dasharray="2.5 2.5" />
       <image href="assets/compass-rose.png" x="1281" y="45" width="74" height="74" style="mix-blend-mode:multiply" />
-      <text x="1318" y="38" text-anchor="middle" font-size="11.5" font-weight="700" fill="#6b2724">N 北</text>
-      <text x="1318" y="133" text-anchor="middle" font-size="11" font-weight="700" fill="#57534d">S 南</text>
-      <text x="1370" y="86" text-anchor="middle" font-size="11" font-weight="700" fill="#57534d">E 东</text>
-      <text x="1266" y="86" text-anchor="middle" font-size="11" font-weight="700" fill="#57534d">W 西</text>
+      <text x="1318" y="38" text-anchor="middle" font-size="11.5" font-weight="700" fill="#6b2724">${esc(t('N 北'))}</text>
+      <text x="1318" y="133" text-anchor="middle" font-size="11" font-weight="700" fill="#57534d">${esc(t('S 南'))}</text>
+      <text x="1370" y="86" text-anchor="middle" font-size="11" font-weight="700" fill="#57534d">${esc(t('E 东'))}</text>
+      <text x="1266" y="86" text-anchor="middle" font-size="11" font-weight="700" fill="#57534d">${esc(t('W 西'))}</text>
     </g>
   `;
 }
@@ -91,10 +92,10 @@ export function renderOverviewSvg(state = {}, { locations = [], routes = [] } = 
       cy: 215,
       color: "#1f4e5f",
       img: "assets/portal-castle-vignette.png",
-      title: "霍格沃茨城堡与塔楼",
-      subtitle: `${castleCount} 处空间 · 十层与五大塔楼`,
-      tag: "立体剖面与平面",
-      aria: `进入霍格沃茨城堡与塔楼（${castleCount} 处空间）`,
+      title: t('霍格沃茨城堡与塔楼'),
+      subtitle: t('{0} 处空间 · 十层与五大塔楼', castleCount),
+      tag: t('立体剖面与平面'),
+      aria: t('进入霍格沃茨城堡与塔楼（{0} 处空间）', castleCount),
     },
     {
       id: "grounds",
@@ -102,10 +103,10 @@ export function renderOverviewSvg(state = {}, { locations = [], routes = [] } = 
       cy: 450,
       color: "#265336",
       img: "assets/portal-grounds-vignette.png",
-      title: "校园高地与黑湖禁林",
-      subtitle: `${groundsCount} 处场地 · 渡口、球场与温室`,
-      tag: "全境场地考据",
-      aria: `进入校园高地与黑湖禁林（${groundsCount} 处场地）`,
+      title: t('校园高地与黑湖禁林'),
+      subtitle: t('{0} 处场地 · 渡口、球场与温室', groundsCount),
+      tag: t('全境场地考据'),
+      aria: t('进入校园高地与黑湖禁林（{0} 处场地）', groundsCount),
     },
     {
       id: "hogsmeade",
@@ -113,10 +114,10 @@ export function renderOverviewSvg(state = {}, { locations = [], routes = [] } = 
       cy: 590,
       color: "#8c4a27",
       img: "assets/portal-hogsmeade-vignette.png",
-      title: "霍格莫德村与列车驿站",
-      subtitle: `${hogsmeadeCount} 处村落 · 大街店铺与尖叫棚屋`,
-      tag: "全巫师村落",
-      aria: `进入霍格莫德村与列车驿站（${hogsmeadeCount} 处村落）`,
+      title: t('霍格莫德村与列车驿站'),
+      subtitle: t('{0} 处村落 · 大街店铺与尖叫棚屋', hogsmeadeCount),
+      tag: t('全巫师村落'),
+      aria: t('进入霍格莫德村与列车驿站（{0} 处村落）', hogsmeadeCount),
     },
     {
       id: "routes",
@@ -124,10 +125,10 @@ export function renderOverviewSvg(state = {}, { locations = [], routes = [] } = 
       cy: 745,
       color: "#7a2c38",
       img: "assets/portal-routes-vignette.png",
-      title: "隐秘通道与地下脉络",
-      subtitle: `${routesCount} 条路线 · 活板门、密室与密道`,
-      tag: "十二条交通网",
-      aria: `进入隐秘通道与地下脉络（${routesCount} 条路线）`,
+      title: t('隐秘通道与地下脉络'),
+      subtitle: t('{0} 条路线 · 活板门、密室与密道', routesCount),
+      tag: t('十二条交通网'),
+      aria: t('进入隐秘通道与地下脉络（{0} 条路线）', routesCount),
     },
   ];
 
@@ -181,7 +182,7 @@ export function renderOverviewSvg(state = {}, { locations = [], routes = [] } = 
   const titleInner = scrollCartouchePath(192, 56, titleW - 10, 48, 6);
 
   return `
-    <svg viewBox="0 0 1400 900" role="img" aria-label="霍格沃茨全境立体总览图卷">
+    <svg viewBox="0 0 1400 900" role="img" aria-label="${esc(t('霍格沃茨全境立体总览图卷'))}">
       ${sharedInkDefs("overview")}
       <defs>
         ${clipDefs}
@@ -199,8 +200,8 @@ export function renderOverviewSvg(state = {}, { locations = [], routes = [] } = 
       <g id="overview-title-cartouche" pointer-events="none">
         <path d="${titleOuter}" fill="#faf8f4" fill-opacity="0.94" stroke="#8a692b" stroke-width="1.5" />
         <path d="${titleInner}" fill="none" stroke="#b4ab9d" stroke-width="0.9" stroke-dasharray="4 3" />
-        <text x="192" y="48" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1a1917">霍格沃茨全境立体图卷</text>
-        <text x="192" y="72" text-anchor="middle" font-size="10.5" fill="#57534d">选择任一区域展开精细地图 · ${locations.length} 处空间与 ${routesCount} 条脉络</text>
+        <text x="192" y="48" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1a1917">${esc(t('霍格沃茨全境立体图卷'))}</text>
+        <text x="192" y="72" text-anchor="middle" font-size="10.5" fill="#57534d">${esc(t('选择任一区域展开精细地图 · {0} 处空间与 {1} 条脉络', locations.length, routesCount))}</text>
       </g>
 
       <g id="overview-portals">${portalsSvg}</g>

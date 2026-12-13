@@ -1,0 +1,138 @@
+/* Native select stays keyboard and touch accessible; its face matches the
+   existing controls in each view. Language names stay in their own scripts. */
+#language {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 7px;
+  min-height: 44px;
+  min-width: 56px;
+  pointer-events: auto;
+  color: var(--gold, var(--accent));
+  font: 600 15px/1.2 var(--serif, var(--font-serif));
+}
+#language svg {
+  width: 21px;
+  height: 21px;
+  stroke: currentColor;
+  stroke-width: 1.45;
+  fill: none;
+}
+#language span { display: inline; letter-spacing: .04em }
+#language-select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  opacity: 0;
+  font-size: 16px;
+}
+#language:focus-within { outline: 2px solid currentColor; outline-offset: 2px }
+#app-header #language { min-height: 34px; color: var(--accent) }
+#app-header #language svg { width: 18px; height: 18px }
+#story #language { filter: drop-shadow(0 1px 3px #000) }
+
+html[lang="en"] #story, html[lang="en"] #panel { --serif: Georgia, 'Liberation Serif', 'Times New Roman', serif; font-family: var(--serif) }
+html[lang="en"] #english { display: none }
+html[lang="en"] #place { letter-spacing: .015em; line-height: 1.08; text-wrap: balance }
+html[lang="en"] #story :is(h2,button),
+html[lang="en"] #panel :is(h2,h3,button) { letter-spacing: .035em }
+html[lang="en"] #lines {
+  font-size: clamp(19px, 1.5vw, 28px);
+  letter-spacing: .014em;
+  line-height: 1.52;
+  max-width: min(80ch, 84vw);
+}
+html[lang="en"] #story .letter #lines { max-width: 100%; font-size: clamp(16px, 1.22vw, 21px); line-height: 1.52 }
+html[lang="en"] #contents p { text-align: left }
+html[lang="en"] .chapters button .icon { flex: none }
+html[lang="en"] #story .way { font-family: var(--serif); font-size: 17px }
+html[lang="en"] #story .sight span { max-width: 164px; white-space: normal; width: max-content }
+html[lang="en"] #story #choices button { padding-inline: 30px; min-width: 206px }
+html[lang="en"] .search-item-title, html[lang="en"] .portal-title { overflow-wrap: anywhere }
+html[lang="zh-TW"] {
+  --serif: 'Noto Serif CJK TC', 'Songti TC', 'PMingLiU', serif;
+  --font-serif: var(--serif);
+  --font-sans: 'Noto Sans CJK TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+}
+@media (max-width: 1100px) {
+  html[lang="en"] nav { gap: 0 }
+  html[lang="en"] nav button:has(span) { padding-inline: 7px }
+  html[lang="en"] #story #choices button:not(:only-child) { min-width: 180px; padding-inline: 26px }
+  html[lang="en"] #story #choices button:not(:only-child) .next { display: none }
+}
+@media (max-width: 860px) {
+  #app-header #language { min-height: 44px }
+  html[lang="en"] #app-header .header-btn { padding-inline: 8px; font-size: 13px }
+  html[lang="en"] nav button span, html[lang="en"] .separator { display: none }
+  html[lang="en"] #story .way { font-size: 15px }
+  html[lang="en"] #page h2 { font-size: 20px }
+  html[lang="en"] #lines { line-height: 1.42; font-size: 18px }
+}
+@media (max-width: 700px) {
+  #language { min-width: 44px; gap: 4px }
+  #language svg { width: 18px; height: 18px }
+  #story #language span { display: none }
+  #story #language svg { width: 20px; height: 20px }
+  #story .location { min-width: 0; gap: 7px }
+  #story .location > div { min-width: 0 }
+  #story .location .dial { flex: 0 0 40px }
+  #story #english { text-wrap: balance; font-size: 10px; letter-spacing: .07em; overflow-wrap: anywhere }
+  html[lang="en"] #place { font-size: clamp(17px, 4.3vw, 22px) }
+  html[lang="en"] #page h2 { gap: 9px; font-size: 20px }
+  html[lang="en"] #page h2 svg { width: 11vw }
+  html[lang="en"] #lines { max-width: 100%; line-height: 1.35; margin-block: 9px 14px; font-size: 17px }
+  html[lang="en"] #story #choices button:not(:only-child) {
+    min-width: 0;
+    padding-inline: 22px;
+    white-space: normal;
+    line-height: 1.1;
+    text-wrap: balance;
+    font-size: 15px;
+  }
+  html[lang="en"] #story footer button { gap: 5px }
+  html[lang="en"] #story .way span { max-width: 122px; line-height: 1.1; white-space: normal; text-wrap: balance }
+}
+@media (max-width: 440px) {
+  #story .location .dial { flex-basis: 34px; width: 34px }
+  #story .location { white-space: normal }
+  #story #place { font-size: 18px }
+  #story #english { font-size: 9px; overflow-wrap: anywhere }
+  html[lang="en"] #place { font-size: 17px }
+  html[lang="en"] #story .location .dial { display: none }
+  html[lang="en"] #story footer .icon { display: none }
+  html[lang="en"] #contents .visit { gap: 6px }
+  html[lang="en"] #app-header .header-controls { gap: 5px }
+  html[lang="en"] #app-header .header-btn { padding-inline: 6px }
+}
+@media (max-width: 380px) {
+  #story .location .dial { display: none }
+  #story nav button, #story #language { min-width: 38px }
+  #story #place { font-size: 16px; letter-spacing: 0 }
+  html[lang="en"] #story footer button { font-size: 12px; letter-spacing: 0 }
+  html[lang="en"] #app-title { font-size: 14px }
+  html[lang="en"] #app-header .header-brand { gap: 7px }
+}
+@media (max-height: 530px) {
+  html[lang="en"] #story #lines { font-size: 15px; line-height: 1.2; margin-block: 5px }
+  html[lang="en"] #story #page h2 { font-size: 17px }
+  html[lang="en"] #story #choices button:not(:only-child) { min-width: 0; max-width: 190px; padding-inline: 23px; font-size: 14px }
+  html[lang="en"] #story:not([data-walking]) #mode .icon { display: block }
+  html[lang="en"] #story[data-scope] #page h2 { display: none }
+}
+html[lang="en"] .vn-archive-toggle::after { content: "Expand" }
+html[lang="en"] .vn-archive[open] > .vn-archive-toggle::after { content: "Collapse" }
+html[lang="zh-TW"] .vn-archive-toggle::after { content: "展開" }
+@media (max-width: 640px) {
+  #app-header .header-controls { display: grid; grid-template-columns: auto auto auto 48px; justify-content: stretch }
+  #app-header .search-box { grid-column: 1 / -1 }
+  #app-header .header-btn { padding-inline: 5px }
+  html[lang="en"] #app-header .header-btn { padding-inline: 3px }
+}
+@media (max-width: 360px) {
+  html[lang="en"] #app-header .header-btn { font-size: 12px }
+  html[lang="en"] #language { gap: 3px; font-size: 13px }
+}

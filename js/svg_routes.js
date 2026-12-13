@@ -3,6 +3,7 @@
  * viewBox="0 0 1200 760"
  */
 
+import { t, locale } from './i18n.js';
 import {
   esc,
   approxPillWidth,
@@ -13,21 +14,62 @@ import {
 } from "./svg_ink.js";
 
 const STRATA = [
-  { id: "8f", labelTop: "八楼·塔楼", labelSub: "7th F", y: 58, h: 114, fill: "#f2efe9", archCount: 6 },
-  { id: "5-7f", labelTop: "五至七楼", labelSub: "4th-6th F", y: 180, h: 126, fill: "#faf8f4", archCount: 6 },
-  { id: "3-4f", labelTop: "三至四楼", labelSub: "2nd-3rd F", y: 314, h: 96, fill: "#f2efe9", archCount: 6 },
-  { id: "1-2f", labelTop: "一至二楼", labelSub: "GF-1st F", y: 418, h: 96, fill: "#ede7dc", archCount: 6 },
-  { id: "dungeon", labelTop: "地下·黑湖", labelSub: "Dungeon/Lake", y: 522, h: 112, fill: "#e7e2d8", archCount: 5 },
-  { id: "deep", labelTop: "深处·车站", labelSub: "Deep/Station", y: 642, h: 92, fill: "#dcd6ca", archCount: 5 },
+  { id: "8f", labelTop: () => t('八楼·塔楼'), labelSub: "7th F", y: 58, h: 114, fill: "#f2efe9", archCount: 6 },
+  { id: "5-7f", labelTop: () => t('五至七楼'), labelSub: "4th-6th F", y: 180, h: 126, fill: "#faf8f4", archCount: 6 },
+  { id: "3-4f", labelTop: () => t('三至四楼'), labelSub: "2nd-3rd F", y: 314, h: 96, fill: "#f2efe9", archCount: 6 },
+  { id: "1-2f", labelTop: () => t('一至二楼'), labelSub: "GF-1st F", y: 418, h: 96, fill: "#ede7dc", archCount: 6 },
+  { id: "dungeon", labelTop: () => t('地下·黑湖'), labelSub: "Dungeon/Lake", y: 522, h: 112, fill: "#e7e2d8", archCount: 5 },
+  { id: "deep", labelTop: () => t('深处·车站'), labelSub: "Deep/Station", y: 642, h: 92, fill: "#dcd6ca", archCount: 5 },
 ];
 
 const KIND_STYLE = {
-  arrival: { color: "#1f4e5f", label: "入校路线" },
-  internal_stair: { color: "#8a692b", label: "校内梯道" },
-  shortcut: { color: "#2c5e54", label: "快捷近路" },
-  secret_passage: { color: "#7a2c38", label: "校外密道" },
-  danger: { color: "#6b2724", label: "禁区/深层" },
+  arrival: { color: "#1f4e5f" },
+  internal_stair: { color: "#8a692b" },
+  shortcut: { color: "#2c5e54" },
+  secret_passage: { color: "#7a2c38" },
+  danger: { color: "#6b2724" },
 };
+
+// Compact captions keep the two columns of R5 and the exit pins legible.
+// Each pin retains the full step label as its accessible name.
+const SHORT_STEPS = {
+  'ivy-curtain-boathouse': () => t('藤帘与暗港'),
+  'great-lawn': () => t('大草坪'),
+  'oak-front-doors': () => t('城堡橡木大门'),
+  'hagrids-hut': () => t('海格的小屋'),
+  'entrance-hall': () => t('门厅阶梯'),
+  'potions-classroom': () => t('魔药教室与办公室'),
+  'slytherin-common-room': () => t('斯莱特林休息室'),
+  'kitchens': () => t('礼堂下的厨房'),
+  'hufflepuff-common-room': () => t('赫奇帕奇休息室'),
+  'headmaster-entrance': () => t('石头怪兽梯口'),
+  'headmaster-office': () => t('校长办公室'),
+  'dada-classroom': () => t('黑魔法防御术教室'),
+  'dada-office': () => t('黑魔法防御术办公室'),
+  'transfiguration-classroom': () => t('变形术教室'),
+  'mcgonagall-office': () => t('麦格教授办公室'),
+  'prefects-bathroom': () => t('级长盥洗室'),
+  'tapestry-shortcut-5f': () => t('挂毯入口'),
+  'petrified-corridor': () => t('石化走廊'),
+  'gryffindor-shortcut-4f': () => t('四楼格兰芬多捷径'),
+  'gryffindor-shortcut-5f': () => t('五楼格兰芬多捷径'),
+  'gryffindor-common-room': () => t('格兰芬多休息室'),
+  'one-eyed-witch': () => t('独眼女巫雕像'),
+  'honeydukes': () => t('蜂蜜公爵地窖'),
+  'collapsed-hogsmeade-passage': () => t('镜后入口'),
+  'hogsmeade-village': () => t('霍格莫德村'),
+  'whomping-willow': () => t('打人柳的节疤'),
+  'shrieking-shack': () => t('尖叫棚屋'),
+  'trophy-room': () => t('奖品陈列室'),
+  'forbidden-corridor-4f': () => t('禁区走廊'),
+  'philosophers-stone-chambers': () => t('魔法石密室'),
+  'moaning-myrtle-bathroom': () => t('桃金娘盥洗室'),
+};
+
+function stepCaption(step) {
+  if (locale === 'en') return SHORT_STEPS[step.locationId]?.() ?? step.label;
+  return step.label.length > 15 ? step.label.slice(0, 14) + "…" : step.label;
+}
 
 const ROUTE_STEP_OFFSETS = {
   r1: [
@@ -344,14 +386,16 @@ function buildStrataBand(s) {
   const tagCx = 47;
   const tagCy = y0 + s.h / 2;
   const tagPath = scrollCartouchePath(tagCx, tagCy, 66, Math.min(s.h - 4, 82), 5);
+  // These two plaques already name the lake and the station on the first line.
+  const sub = locale === 'en' ? s.labelSub.split('/')[0] : s.labelSub;
 
   return `
     <g class="stratum-band">
       <path d="${silhouettePath}" fill="${s.fill}" fill-opacity="0.52" stroke="#b4ab9d" stroke-width="1.2" />
       ${architecturalDetail}
       <path d="${tagPath}" fill="#3a3733" stroke="#8a692b" stroke-width="1.2" />
-      <text x="${tagCx}" y="${tagCy - 8}" text-anchor="middle" font-size="11" font-weight="700" fill="#faf8f4">${esc(s.labelTop)}</text>
-      <text x="${tagCx}" y="${tagCy + 16}" text-anchor="middle" font-size="9" fill="#dcd6ca">${esc(s.labelSub)}</text>
+      <text x="${tagCx}" y="${tagCy - 8}" text-anchor="middle" font-size="11" font-weight="700" fill="#faf8f4">${esc(s.labelTop())}</text>
+      <text x="${tagCx}" y="${tagCy + 16}" text-anchor="middle" font-size="9" fill="#dcd6ca">${esc(sub)}</text>
     </g>
   `;
 }
@@ -389,7 +433,7 @@ function buildHogsmeadeColumn() {
       <path d="M 1030 165 L 1030 179 M 1094 160 L 1094 179 M 1146 162 L 1146 179"
         stroke="#8c4a27" stroke-width="0.9" opacity="0.45" />
       <rect x="1057" y="158" width="8" height="8" fill="#8c4a27" opacity="0.55" />
-      <text x="1091" y="202" text-anchor="middle" font-size="12" font-weight="700" fill="#8c4a27">霍格莫德村出口</text>
+      <text x="1091" y="202" text-anchor="middle" font-size="12" font-weight="700" fill="#8c4a27">${esc(t('霍格莫德村出口'))}</text>
       <path d="M 1028 211 Q 1091 215 1154 211" fill="none" stroke="#8c4a27" stroke-width="1" opacity="0.45" />
     </g>
   `;
@@ -398,7 +442,7 @@ function buildHogsmeadeColumn() {
 export function renderRoutesSvg(state = {}, { routes = [] } = {}) {
   const activeRoute = routes.find((r) => r.id === state.selectedRouteId) || routes[0];
   if (!activeRoute) {
-    return `<svg viewBox="0 0 1200 760" role="img" aria-label="霍格沃茨 12 条路线与密道图谱"></svg>`;
+    return `<svg viewBox="0 0 1200 760" role="img" aria-label="${esc(t('霍格沃茨 12 条路线与密道图谱'))}"></svg>`;
   }
 
   const activeStyle = KIND_STYLE[activeRoute.kind] || KIND_STYLE.arrival;
@@ -422,7 +466,7 @@ export function renderRoutesSvg(state = {}, { routes = [] } = {}) {
       if (!pt) return "";
       const [x, y] = pt;
       const off = getLabelOffset(activeRoute.id, idx, pt);
-      const shortLabel = step.label.length > 15 ? step.label.slice(0, 14) + "…" : step.label;
+      const shortLabel = stepCaption(step);
       const text = `${idx + 1}. ${shortLabel}`;
       const pw = approxPillWidth(text, 11);
       const ph = 24;
@@ -453,10 +497,14 @@ export function renderRoutesSvg(state = {}, { routes = [] } = {}) {
     })
     .join("");
 
-  const bannerText = `${activeRoute.code} · ${activeRoute.name}${activeRoute.triggerOrPassword ? `（机关/口令：${activeRoute.triggerOrPassword}）` : ""}`;
+  const name = `${activeRoute.code} · ${activeRoute.name}`;
+  const hint = activeRoute.triggerOrPassword ? t('（机关/口令：{0}）', activeRoute.triggerOrPassword) : '';
+  const banner = locale === 'en' && approxPillWidth(name + hint, 14) > 1140
+    ? `<tspan x="600" y="26">${esc(name)}</tspan><tspan x="600" y="43" font-size="11.5">${esc(hint.trim())}</tspan>`
+    : esc(name + hint);
 
   return `
-    <svg viewBox="0 0 1200 760" role="img" aria-label="霍格沃茨 12 条路线与密道图谱">
+    <svg viewBox="0 0 1200 760" role="img" aria-label="${esc(t('霍格沃茨 12 条路线与密道图谱'))}">
       ${sharedInkDefs("routes")}
       <rect x="0" y="0" width="1200" height="760" fill="url(#routes-parchment)" />
       <rect x="0" y="0" width="1200" height="760" fill="url(#routes-vignette)" pointer-events="none" />
@@ -469,7 +517,7 @@ export function renderRoutesSvg(state = {}, { routes = [] } = {}) {
       <rect x="11" y="11" width="1178" height="738" rx="5" fill="none" stroke="#b4ab9d" stroke-width="0.8" opacity="0.7" pointer-events="none" />
 
       <text x="600" y="34" text-anchor="middle" font-size="14" font-weight="700" fill="#1a1917">
-        ${esc(bannerText)}
+        ${banner}
       </text>
 
       ${strataSvg}

@@ -2616,6 +2616,358 @@ async function runMobilePass(cdp) {
   );
 }
 
+async function checkLanguage(cdp, expected, { query = false } = {}) {
+  await evalFn(cdp, async (lang, checkQuery) => {
+    const end = performance.now() + 4000;
+    let actual;
+    do {
+      const select = document.querySelector('#language select#language-select');
+      actual = {
+        lang: document.documentElement.lang,
+        value: select?.value,
+        stored: localStorage.getItem('hogwarts.lang'),
+        options: Array.from(select?.options ?? [], o => o.value),
+        query: new URL(location.href).searchParams.get('lang'),
+      };
+      if (actual.lang === lang && actual.value === lang && actual.stored === lang &&
+          (!checkQuery || actual.query === lang) && !document.querySelector('#story[data-boot]') &&
+          ['zh-CN', 'zh-TW', 'en'].every(code => actual.options.includes(code))) return;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    } while (performance.now() < end);
+    throw Error('Expected language ' + lang + ', got ' + JSON.stringify(actual));
+  }, expected, query);
+}
+
+async function selectLanguage(cdp, lang, { atlas = false } = {}) {
+  const loaded = atlas && new Promise(resolve => cdp.on('Page.loadEventFired', resolve));
+  const previous = await evalFn(cdp, (target, reload) => {
+    const select = document.querySelector('#language select#language-select');
+    if (!select || select.disabled || select.value === target) throw Error('Cannot switch to ' + target);
+    const change = () => {
+      select.value = target;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    // Let Runtime.evaluate return before the atlas tears down its document.
+    if (reload) setTimeout(change, 0);
+    else change();
+    return performance.timeOrigin;
+  }, lang, atlas);
+  if (atlas) await Promise.race([loaded, sleep(6000)]);
+  await checkLanguage(cdp, lang, { query: !atlas });
+  const current = await evalJs(cdp, () => performance.timeOrigin);
+  if ((current !== previous) !== atlas) throw Error('Unexpected reload behaviour switching to ' + lang);
+}
+
+async function expectText(cdp, selector, fragment) {
+  const value = await evalFn(cdp, sel => document.querySelector(sel)?.textContent, selector);
+  if (!value?.includes(fragment)) throw Error(`${selector} should contain "${fragment}", got "${value}"`);
+}
+
+async function runStoryPass(cdp) {
+  const pageLoaded = new Promise(resolve => cdp.on('Page.loadEventFired', resolve));
+  await setViewport(cdp, 1440, 900);
+  await cdp.send('Page.navigate', { url: baseUrl + '/?lang=zh-CN' });
+  await Promise.race([pageLoaded, sleep(5000)]);
+  await checkLanguage(cdp, 'zh-CN', { query: true });
+  const click = selector => evalFn(cdp, sel => document.querySelector(sel).click(), selector);
+  const expect = async (selector, present = true) => {
+    const ok = await evalFn(cdp, (sel, match) => Boolean(document.querySelector(sel)) === match, selector, present);
+    if (!ok) throw new Error('Story UI assertion failed: ' + selector);
+  };
+  async function check(key, picture = null, walking = false) {
+    await evalFn(cdp, async (expected, art, walk) => {
+      const story = document.getElementById('story');
+      const end = performance.now() + 3500;
+      // An observation swaps pictures without changing the current page.
+      // currentSrc also checks the portrait <source> selected by the browser.
+      let image;
+      while (true) {
+        image = document.querySelector('#stage picture:last-child img');
+        if (story.hasAttribute('data-walking') === walk && !story.hasAttribute('data-boot') &&
+            story.dataset.page === expected && story.getAttribute('aria-busy') !== 'true' &&
+            image?.naturalWidth && (!art || image.currentSrc.endsWith('/' + art + '.webp'))) break;
+        if (performance.now() >= end) {
+          const mode = story.hasAttribute('data-walking') ? 'walk' : 'story';
+          throw Error(`Expected ${walk ? 'walk' : 'story'}/${expected} (${art || 'decoded art'}), got ${mode}/${story.dataset.page} (${image?.currentSrc})`);
+        }
+        await new Promise(resolve => setTimeout(resolve, 35));
+      }
+      await image.decode();
+      await new Promise(requestAnimationFrame);
+      function reachable(control) {
+        const r = control.getBoundingClientRect();
+        return r.width && r.height && r.x >= 0 && r.y >= 0 && r.right <= innerWidth && r.bottom <= innerHeight &&
+          control.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      }
+      for (const control of document.querySelectorAll('header button, footer button, #choices button')) {
+        if (control.closest('[hidden]')) continue;
+        if (!reachable(control)) throw Error('Unreachable action ' + control.outerHTML + ' at ' + expected);
+      }
+      if (innerWidth <= 430 && ['cove', 'entrance', 'stairs', 'library'].includes(expected) &&
+          art !== 'ivy' && !Array.from(document.querySelectorAll('#sights .sight:not(.offscreen):not([hidden])')).some(reachable)) {
+        throw Error('No visible, reachable in-scene observation on mobile at ' + expected);
+      }
+    }, key, picture, walking);
+  }
+  async function observeFromJournal(key, detail, original) {
+    await click('#journal');
+    await click('dialog[open] [data-observe="0"]');
+    await expect('dialog[open]', false);
+    await check(key, detail);
+    await expect('#choices button:only-child');
+    await click('#choices button');
+    await check(key, original);
+  }
+  const pathThrough = async sequence => {
+    for (const step of sequence.split(' ')) {
+      const second = step.startsWith('+');
+      await click(second ? '#choices button:nth-child(2)' : '#choices button');
+      const page = second ? step.slice(1) : step;
+      await check(page, { water: 'reflection', sky: 'goblet', sent: 'sent' }[page]);
+    }
+  };
+  // A fresh visitor can wander immediately. The door appears only after
+  // three passes, and both modes keep their own position.
+  await check('lake', 'lake', true);
+  await expect('#story[data-walking][data-scene="lake"]');
+  await capturePng(cdp, path.join(screenshotDir, 'walk.png'));
+  for (const target of ['cove', 'doors', 'entrance', 'stairs', 'passage', 'turn', 'again', 'unveiled', 'room']) {
+    const selector = `#ways [data-to="${target}"]`;
+    await evalFn(cdp, async sel => {
+      const end = performance.now() + 2500;
+      while (performance.now() < end) {
+        const button = document.querySelector(sel);
+        if (button && !button.disabled && !button.closest('[hidden]')) {
+          const r = button.getBoundingClientRect();
+          if (button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) {
+            button.click();
+            return;
+          }
+        }
+        await new Promise(resolve => setTimeout(resolve, 35));
+      }
+      throw Error('Unreachable walking destination ' + sel);
+    }, selector);
+    await check(target, target === 'again' ? 'passage' : target, true);
+    if (['passage', 'turn', 'again'].includes(target)) {
+      await expect('#ways [data-to="room"]:not([hidden])', false);
+      if (target !== 'again') await expect('#ways [data-to="unveiled"]:not([hidden])', false);
+    }
+  }
+  // Changing language in the room must not reset the three-pass puzzle.
+  for (const [lang, name, line, source] of [
+    ['en', 'Room of Requirement', 'Bookshelves', 'Order of the Phoenix'],
+    ['zh-TW', '有求必應屋', '書架', '鳳凰社'],
+    ['zh-CN', '有求必应屋', '书架', '凤凰社'],
+  ]) {
+    await selectLanguage(cdp, lang);
+    await check('room', 'room', true);
+    await expectText(cdp, '#place', name);
+    await expectText(cdp, '#lines', line);
+    await click('#journal');
+    await expectText(cdp, 'dialog[open] #panel-title', name);
+    await expectText(cdp, '#contents h3', source);
+    await click('#close');
+  }
+  await click('#backtrack');
+  await check('unveiled', 'unveiled', true);
+  await click('#mode');
+  await check('lake', 'lake');
+  await click('#mode');
+  await check('unveiled', 'unveiled', true);
+  await setViewport(cdp, 390, 844);
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  const touch = async (type, x, y) => cdp.send('Input.dispatchTouchEvent', {
+    type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }],
+  });
+  const swipe = async (selector, reverse) => {
+    const [x, y] = await evalFn(cdp, sel => {
+      const r = document.querySelector(sel).getBoundingClientRect();
+      return [r.x + r.width / 2, r.y + r.height / 2];
+    }, selector);
+    await touch('touchStart', x, y);
+    await touch('touchMove', x + 38, y);
+    await sleep(70);
+    if (reverse) await touch('touchMove', x, y);
+    await touch('touchEnd');
+  };
+  await click('#map');
+  await expect('[data-go="kitchen"]', false);
+  await click('[data-go="entrance"]');
+  await check('entrance', 'entrance-tall', true);
+  const follow = async key => {
+    await click('#ways [data-to="' + key + '"]');
+    await check(key, null, true);
+  };
+  await follow('pear');
+  await swipe('.sight:first-child', true);
+  await check('handle', 'handle', true);
+  for (const key of ['kitchen', 'entrance', 'stairs', 'passage']) await follow(key);
+  await expect('.sight:first-child:not(.offscreen):not([hidden])');
+  await sleep(600);
+  await capturePng(cdp, path.join(screenshotDir, 'walk-passage-mobile.png'));
+  await click('#backtrack');
+  await check('stairs', null, true);
+  await follow('library');
+  await follow('tower');
+  await click('.sight:first-child');
+  await check('tower', 'eyepiece', true);
+  await expect('#focal[aria-valuetext="尚未对焦"]');
+  await evalJs(cdp, () => document.querySelector('#focal').focus());
+  await sendKey(cdp, 'Home', 'Home', 36);
+  for (let n = 0; n < 5; n++) await sendKey(cdp, 'PageUp', 'PageUp', 33);
+  await expect('#focal[aria-valuetext="星光清晰"]');
+  const aim = () => evalJs(cdp, () => document.querySelector('#stage picture:last-child').style.transform);
+  const beforeAim = await aim();
+  await swipe('#lens', false);
+  if (beforeAim === await aim()) throw Error('The telescope did not move after swiping');
+  await sendKey(cdp, 'Escape', 'Escape', 27);
+  await check('tower', 'tower', true);
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await setViewport(cdp, 1440, 900);
+  await click('#mode');
+  await check('lake', 'lake');
+  console.log('  OK: free walk, hidden doorway, backtracking, tickling the pear, telescope and independent mode progress');
+  await capturePng(cdp, path.join(screenshotDir, 'story.png'));
+  await click('.sight:not([hidden])');
+  await check('lake');
+  await expect('#choices button:only-child');
+  await click('#choices button');
+  await check('lake', 'lake');
+  await click('#journal');
+  await expect('dialog[open] .visit.seen');
+  await sendKey(cdp, 'Escape', 'Escape', 27);
+  await expect('dialog[open]', false);
+  await click('#hide');
+  await expect('#story.quiet');
+  await sendKey(cdp, 'Escape', 'Escape', 27);
+  await expect('#story.quiet', false);
+  await click('#map');
+  await expect('dialog[open] a[href="atlas.html"]');
+  await evalJs(cdp, () => Promise.all(Array.from(document.querySelectorAll('#panel img'), img => img.decode())).then(() => true));
+  await click('#close');
+  await pathThrough('approach water cove doors entrance wait hall friend crossroads stairs library ink tower lakeAbove owlery letter');
+  await expect('#story[data-scene=owlery]');
+  const lakeLetter = await evalJs(cdp, () => document.querySelector('#lines').textContent);
+  if (!['船头', '楼梯', '塔顶'].every(memory => lakeLetter.includes(memory))) throw Error('Missing lake memory');
+  await sleep(800);
+  await capturePng(cdp, path.join(screenshotDir, 'story-letter.png'));
+  await click('#choices button:nth-child(2)');
+  await expect('dialog[open] textarea#postscript');
+  const note = '山风一吹，纸上的墨就干了。';
+  await evalJs(cdp, () => document.querySelector('#postscript').focus());
+  await cdp.send('Input.insertText', { text: note });
+  await click('#write-note');
+  await expect('dialog[open]', false);
+  await check('letter');
+  const savedLetter = await evalJs(cdp, () => document.querySelector('#lines').textContent);
+  if (!savedLetter.includes(note)) throw Error('Saved letter is missing the handwritten postscript');
+  for (const [lang, heading] of [['en', 'A Letter Home'], ['zh-TW', '寫給'], ['zh-CN', '写给']]) {
+    await selectLanguage(cdp, lang);
+    await check('letter', 'owlery');
+    await expectText(cdp, '#caption', heading);
+    await expectText(cdp, '#lines', note);
+    await click('#choices button:nth-child(2)');
+    const value = await evalJs(cdp, () => document.querySelector('#postscript').value);
+    if (value !== note) throw Error('User postscript changed in ' + lang);
+    await click('#close');
+  }
+  const restored = await evalJs(cdp, () => document.querySelector('#lines').textContent);
+  if (restored !== savedLetter) throw Error('Changing languages altered the selected memories');
+  await pathThrough('sent explore +perch keepsake');
+  const rereadLetter = await evalJs(cdp, () => document.querySelector('#lines').textContent);
+  if (rereadLetter !== savedLetter) throw Error('Revisiting the owlery changed the posted letter');
+  await pathThrough('perch');
+  await click('#log');
+  await click('[data-rewind="0"]');
+  await check('lake');
+  await setViewport(cdp, 390, 844);
+  await check('lake');
+  await sleep(750);
+  await evalJs(cdp, () => document.querySelector('#stage picture:last-child img').decode());
+  await capturePng(cdp, path.join(screenshotDir, 'story-mobile.png'));
+  await pathThrough('approach +light cove');
+  await observeFromJournal('cove', 'ivy', 'cove');
+  await pathThrough('doors entrance');
+  await check('entrance', 'entrance-tall');
+  await pathThrough('wait hall');
+  await check('hall', 'hall-tall');
+  await observeFromJournal('hall', 'candles', 'hall-tall');
+  await pathThrough('+sky crossroads');
+  await click('#map');
+  await click('dialog[open] [aria-current="location"]');
+  await expect('dialog[open]', false);
+  await check('crossroads', 'entrance-tall');
+  await pathThrough('stairs library +stairs +pear frame handle kitchen tower +owlery letter');
+  const lightsLetter = await evalJs(cdp, () => document.querySelector('#lines').textContent);
+  if (!lightsLetter.includes('灯') || !lightsLetter.includes('梨') || lightsLetter.includes('船头') ||
+      lightsLetter.includes(note)) throw Error('Letter did not reflect branch');
+  await sleep(800);
+  await capturePng(cdp, path.join(screenshotDir, 'story-mobile-letter.png'));
+  await pathThrough('sent');
+  await sleep(850);
+  await capturePng(cdp, path.join(screenshotDir, 'story-mobile-ending.png'));
+  await selectLanguage(cdp, 'en');
+  await check('sent', 'sent');
+  await expectText(cdp, '#caption', 'Epilogue');
+  console.log('  OK: story paths, detail art, mobile observations, journal, replay, map, hidden UI, both letters and postscript');
+}
+
+async function runAtlasLanguages(cdp) {
+  // Arrival from the English story uses a plain URL. No language query
+  // should be needed to recover the saved preference on a different page.
+  await checkLanguage(cdp, 'en');
+  await waitForSettle(cdp, 'atlas/en');
+  await expectText(cdp, '#app-title', 'Hogwarts');
+  await expectText(cdp, '#btn-tour', 'Guided tour');
+  await expectText(cdp, '#overview-portals [data-region="hogsmeade"]', 'Hogsmeade');
+  await auditGeometry(cdp, 'atlas/en/overview');
+
+  const room = '#castle-spatial-stage[data-active-floor="8f"] [data-location-id="room-of-requirement"] .portal-title';
+  async function searchRoom(query, expected) {
+    await evalFn(cdp, value => {
+      const input = document.querySelector('#search-input');
+      input.focus();
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }, query);
+    await waitForSettle(cdp, 'atlas/search/' + query);
+    const result = '#search-results:not(.hidden) [data-search-loc="room-of-requirement"]';
+    await expectText(cdp, result + ' .search-item-title', expected);
+    await evalFn(cdp, sel => document.querySelector(sel).click(), result);
+    await waitForSettle(cdp, 'atlas/open/' + query, { expectInspectorOpen: true });
+    await expectText(cdp, '#inspector .insp-title', expected);
+    await expectText(cdp, room, expected);
+    await evalJs(cdp, () => {
+      const input = document.querySelector('#search-input');
+      input.value = '';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await waitForSettle(cdp, 'atlas/clear/' + query);
+    // Let the inspector and its artwork finish loading before the reload.
+    await evalJs(cdp, async () => {
+      await Promise.all(Array.from(document.images, img => img.decode()));
+      return true;
+    });
+  }
+
+  await searchRoom('有求必應屋', 'Room of Requirement');
+  await expectText(cdp, '#inspector .vn-meta-line', 'Seventh Floor');
+  await selectLanguage(cdp, 'zh-TW', { atlas: true });
+  await waitForSettle(cdp, 'atlas/zh-TW');
+  await expectText(cdp, '#app-title', '圖譜');
+  await expectText(cdp, '#btn-tour', '導覽');
+  await expectText(cdp, room, '有求必應屋');
+  await searchRoom('Room of Requirement', '有求必應屋');
+  await selectLanguage(cdp, 'zh-CN', { atlas: true });
+  await waitForSettle(cdp, 'atlas/zh-CN');
+  await expectText(cdp, '#app-title', '图谱');
+  await expectText(cdp, room, '有求必应屋');
+  await closeInspectorIfOpen(cdp, 'atlas/zh-CN');
+  await switchRegionView(cdp, 'overview', 'atlas/zh-CN');
+  console.log('  OK: language persistence, translated atlas search and floor restoration');
+}
+
 async function main() {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hogwarts_cdp_'));
   let chromeProc = null;
@@ -2675,14 +3027,16 @@ async function main() {
       }
     });
 
+    await runStoryPass(cdp);
     const loadDone = new Promise((resolve) => {
       cdp.on('Page.loadEventFired', () => resolve());
     });
     await setViewport(cdp, 1440, 900);
-    await cdp.send('Page.navigate', { url: `${baseUrl}/` });
+    await cdp.send('Page.navigate', { url: `${baseUrl}/atlas.html` });
     await Promise.race([loadDone, sleep(5000)]);
     await sleep(360);
 
+    await runAtlasLanguages(cdp);
     await runViewportPass(cdp, 1440, 900, true);
     await runViewportPass(cdp, 1024, 768, false);
     await runMobilePass(cdp);

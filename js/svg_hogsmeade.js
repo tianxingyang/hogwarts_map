@@ -4,6 +4,7 @@
  * Uses dedicated HOGSMEADE_LAYOUT coordinates aligned to assets/hogsmeade-street-map.png.
  */
 
+import { t, locale } from './i18n.js';
 import {
   esc,
   approxPillWidth,
@@ -14,23 +15,26 @@ import {
   chamberSilhouettePath,
   groundLandmarkSvg,
   getDisplayCategoryColor,
+  matchesLocation,
 } from "./svg_ink.js";
 
-const SHORT_VILLAGE_LABELS = {
-  "hogsmeade-village": "霍格莫德大街中心",
-  "shrieking-shack": "尖叫棚屋",
-  "sirius-cavern": "小天狼星藏身山洞",
-  "honeydukes": "蜂蜜公爵糖果店",
-  "zonkos": "佐科笑料店",
-  "madam-puddifoots": "帕笛芙夫人茶馆",
-  "three-broomsticks": "三把扫帚酒吧",
-  "scrivenshafts": "文人居羽毛笔店",
-  "gladrags": "风雅牌巫师服装店",
-  "hogsmeade-post-office": "霍格莫德邮局",
-  "hogs-head": "猪头酒吧",
-  "dervish-banges": "德维斯-班斯用品店",
-  "stile-end-road": "道路消失处（见教父）",
-};
+function villageLabels() {
+  return {
+    "hogsmeade-village": t('霍格莫德大街中心'),
+    "shrieking-shack": t('尖叫棚屋'),
+    "sirius-cavern": t('小天狼星藏身山洞'),
+    "honeydukes": t('蜂蜜公爵糖果店'),
+    "zonkos": t('佐科笑料店'),
+    "madam-puddifoots": t('帕笛芙夫人茶馆'),
+    "three-broomsticks": t('三把扫帚酒吧'),
+    "scrivenshafts": t('文人居羽毛笔店'),
+    "gladrags": t('风雅牌巫师服装店'),
+    "hogsmeade-post-office": t('霍格莫德邮局'),
+    "hogs-head": t('猪头酒吧'),
+    "dervish-banges": t('德维斯-班斯用品店'),
+    "stile-end-road": t('道路消失处（见教父）'),
+  };
+}
 
 // Dedicated coordinate table inside viewBox 1200x780 (never reads Grounds inset coords)
 export const HOGSMEADE_LAYOUT = {
@@ -49,26 +53,15 @@ export const HOGSMEADE_LAYOUT = {
   "dervish-banges": { x: 845, y: 655, dx: 0, dy: 27 },
 };
 
-function isMatched(loc, state) {
-  if (state.activeCategory && loc.category !== state.activeCategory) return false;
-  if (state.onlyBookVsFilm && !loc.bookVsFilm) return false;
-  if (state.searchQuery) {
-    const q = state.searchQuery.toLowerCase();
-    const hay = `${loc.name} ${loc.enName} ${loc.summary} ${loc.floorLabel}`.toLowerCase();
-    if (!hay.includes(q)) return false;
-  }
-  return true;
-}
-
 function renderHogsmeadeCompass() {
   return `
     <g id="hogsmeade-compass" pointer-events="none">
       <circle cx="1118" cy="82" r="35" fill="#faf8f4" fill-opacity="0.72" stroke="#8a692b" stroke-width="1" stroke-dasharray="2.5 2.5" />
       <image href="assets/compass-rose.png" x="1081" y="45" width="74" height="74" style="mix-blend-mode:multiply" />
-      <text x="1118" y="38" text-anchor="middle" font-size="11.5" font-weight="700" fill="#6b2724">N 北</text>
-      <text x="1118" y="132" text-anchor="middle" font-size="11" font-weight="700" fill="#57534d">S 南</text>
-      <text x="1170" y="86" text-anchor="middle" font-size="11" font-weight="700" fill="#57534d">E 东</text>
-      <text x="1066" y="86" text-anchor="middle" font-size="11" font-weight="700" fill="#57534d">W 西</text>
+      <text x="1118" y="38" text-anchor="middle" font-size="11.5" font-weight="700" fill="#6b2724">${esc(t('N 北'))}</text>
+      <text x="1118" y="132" text-anchor="middle" font-size="11" font-weight="700" fill="#57534d">${esc(t('S 南'))}</text>
+      <text x="1170" y="86" text-anchor="middle" font-size="11" font-weight="700" fill="#57534d">${esc(t('E 东'))}</text>
+      <text x="1066" y="86" text-anchor="middle" font-size="11" font-weight="700" fill="#57534d">${esc(t('W 西'))}</text>
     </g>
   `;
 }
@@ -124,20 +117,20 @@ function renderPortals() {
       w: 196,
       h: 52,
       color: "#7a2c38",
-      title: "女巫密道 · 通往四楼 (R8)",
-      sub: "蜂蜜公爵地窖活板门",
-      aria: "查看 R8 独眼女巫至蜂蜜公爵密道",
+      title: t('女巫密道 · 通往四楼 (R8)'),
+      sub: t('蜂蜜公爵地窖活板门'),
+      aria: t('查看 R8 独眼女巫至蜂蜜公爵密道'),
     },
     {
       attr: 'data-jump-route="r10"',
       cx: 132,
       cy: 315,
-      w: 196,
+      w: locale === 'en' ? 220 : 196,
       h: 52,
       color: "#7a2c38",
-      title: "打人柳隧道 · 通往场地 (R10)",
-      sub: "尖叫棚屋地底入口",
-      aria: "查看 R10 打人柳至尖叫棚屋密道",
+      title: t('打人柳隧道 · 通往场地 (R10)'),
+      sub: t('尖叫棚屋地底入口'),
+      aria: t('查看 R10 打人柳至尖叫棚屋密道'),
     },
     {
       attr: 'data-enter-region="grounds"',
@@ -146,9 +139,9 @@ function renderPortals() {
       w: 196,
       h: 52,
       color: "#265336",
-      title: "← 返回霍格沃茨校园场地",
-      sub: "切回校园与周边全景",
-      aria: "返回霍格沃茨校园场地视图",
+      title: t('← 返回霍格沃茨校园场地'),
+      sub: t('切回校园与周边全景'),
+      aria: t('返回霍格沃茨校园场地视图'),
     },
     {
       attr: 'data-jump-location="hogsmeade-station"',
@@ -157,9 +150,9 @@ function renderPortals() {
       w: 196,
       h: 52,
       color: "#1f4e5f",
-      title: "→ 霍格莫德车站（铁路）",
-      sub: "霍格沃茨特快终点站",
-      aria: "跳转查看霍格莫德车站",
+      title: t('→ 霍格莫德车站（铁路）'),
+      sub: t('霍格沃茨特快终点站'),
+      aria: t('跳转查看霍格莫德车站'),
     },
   ];
 
@@ -170,13 +163,14 @@ function renderPortals() {
         <g class="svg-node region-portal" ${p.attr} tabindex="0" role="button" aria-label="${esc(p.aria)}">
           <path class="node-shape" d="${d}" fill="#faf8f4" fill-opacity="0.96" stroke="${p.color}" stroke-width="1.8" />
           <text x="${p.cx}" y="${p.cy - 6}" text-anchor="middle" font-size="11.5" font-weight="700" fill="${p.color}">${esc(p.title)}</text>
-          <text x="${p.cx}" y="${p.cy + 18}" text-anchor="middle" font-size="10" font-weight="600" fill="#57534d">${esc(p.sub)}</text>
+          <text x="${p.cx}" y="${p.cy + 18}" text-anchor="middle" font-size="${locale === 'en' && p.sub.length > 30 ? 9 : 10}" font-weight="600" fill="#57534d">${esc(p.sub)}</text>
         </g>`;
     })
     .join("");
 }
 
 export function renderHogsmeadeSvg(state = {}, { categoriesById = new Map(), locations = [] } = {}) {
+  const labels = villageLabels();
   const selectedLocId = state.selectedLocationId;
   const villageLocs = locations.filter((l) => l.floorId === "hogsmeade");
 
@@ -186,9 +180,9 @@ export function renderHogsmeadeSvg(state = {}, { categoriesById = new Map(), loc
       if (!pos) return "";
       const cat = categoriesById.get(loc.category) || { color: "#8c4a27" };
       const color = getDisplayCategoryColor(loc.category, cat.color);
-      const matched = isMatched(loc, state);
+      const matched = matchesLocation(loc, state);
       const isSelected = loc.id === selectedLocId;
-      const label = SHORT_VILLAGE_LABELS[loc.id] || loc.name;
+      const label = labels[loc.id] || loc.name;
       const pw = approxPillWidth(label, 11);
       const lx = pos.x + pos.dx;
       const ly = pos.y + pos.dy;
@@ -214,7 +208,7 @@ export function renderHogsmeadeSvg(state = {}, { categoriesById = new Map(), loc
   const titleInner = scrollCartouchePath(195, 54, 306, 50, 6);
 
   return `
-    <svg viewBox="0 0 1200 780" role="img" aria-label="霍格莫德村与尖叫棚屋专项地图">
+    <svg viewBox="0 0 1200 780" role="img" aria-label="${esc(t('霍格莫德村与尖叫棚屋专项地图'))}">
       ${sharedInkDefs("hogsmeade")}
       <rect x="0" y="0" width="1200" height="780" fill="url(#hogsmeade-parchment)" />
       <image href="assets/hogsmeade-street-map.png" x="0" y="0" width="1200" height="780"
@@ -232,8 +226,8 @@ export function renderHogsmeadeSvg(state = {}, { categoriesById = new Map(), loc
       <g id="hogsmeade-title-cartouche" pointer-events="none">
         <path d="${titleOuter}" fill="#faf8f4" fill-opacity="0.95" stroke="#8a692b" stroke-width="1.5" />
         <path d="${titleInner}" fill="none" stroke="#b4ab9d" stroke-width="0.9" stroke-dasharray="4 3" />
-        <text x="195" y="46" text-anchor="middle" font-size="13" font-weight="700" fill="#1a1917">霍格莫德村与周边山路详图</text>
-        <text x="195" y="70" text-anchor="middle" font-size="10.5" fill="#57534d">英国唯一全巫师村落 · 尖叫棚屋、大街商铺与密道出口</text>
+        <text x="195" y="46" text-anchor="middle" font-size="13" font-weight="700" fill="#1a1917">${esc(t('霍格莫德村与周边山路详图'))}</text>
+        <text x="195" y="70" text-anchor="middle" font-size="10.5" fill="#57534d">${esc(t('英国唯一全巫师村落 · 尖叫棚屋、大街商铺与密道出口'))}</text>
       </g>
 
       <g id="hogsmeade-portals">${renderPortals()}</g>

@@ -1,0 +1,60 @@
+// Guard source-string dictionaries against edits to the book and atlas.
+import assert from 'node:assert/strict';
+import { resolveLocale } from '../js/i18n.js';
+import * as narrative from '../data/story.js';
+import * as walk from '../data/walk.js';
+import * as sourceData from '../data/hogwarts_data.js';
+import * as spatial from '../data/castle_spatial.js';
+import { story } from '../data/locales/en-story.js';
+import { ui } from '../data/locales/en-ui.js';
+import { atlas } from '../data/locales/en-atlas.js';
+import { app } from '../data/locales/en-app.js';
+import { svg } from '../data/locales/en-svg.js';
+import { locations as first } from '../data/locales/en-places-a.js';
+import { locations as second } from '../data/locales/en-places-b.js';
+import { traditional } from '../data/locales/traditional.js';
+
+const { LOCATIONS, ...catalogue } = sourceData;
+const chinese = /[\u3400-\u9fff]/u;
+const placeholders = s => (s.match(/\{\d+\}/g) ?? []).sort();
+
+function check(source, english) {
+  assert.equal(typeof english, 'string', 'Missing English: ' + source);
+  assert.ok(english.trim() && !chinese.test(english), 'Invalid translation: ' + english);
+  assert.deepEqual(placeholders(english), placeholders(source), source);
+  assert.deepEqual(placeholders(traditional(source)), placeholders(source), source);
+}
+
+function visit(value, dictionary) {
+  if (typeof value === 'string' && chinese.test(value)) check(value, dictionary[value]);
+  if (value && typeof value === 'object') Object.values(value).forEach(item => visit(item, dictionary));
+}
+function compare(source, translated, path) {
+  if (typeof source === 'string' && chinese.test(source)) return check(source, translated);
+  if (!source || typeof source !== 'object') return;
+  if (Array.isArray(source) && translated) assert.equal(translated.length, source.length, path);
+  for (const [key, field] of Object.entries(source)) compare(field, translated?.[key], path + '.' + key);
+}
+
+for (const tables of [[app, atlas, svg], [story, ui]]) {
+  const translations = new Map();
+  for (const table of tables) {
+    for (const [source, english] of Object.entries(table)) {
+      check(source, english);
+      if (translations.has(source)) assert.equal(translations.get(source), english, source);
+      translations.set(source, english);
+    }
+  }
+}
+visit({ narrative, walk }, story);
+visit({ catalogue, spatial }, atlas);
+const records = { ...first, ...second };
+assert.equal(Object.keys(records).length, LOCATIONS.length);
+for (const place of LOCATIONS) compare(place, records[place.id], place.id);
+
+for (const [tag, expected] of Object.entries({
+  'zh-Hans': 'zh-CN', 'zh-Hant-TW': 'zh-TW', 'zh-HK': 'zh-TW', 'en-GB': 'en', fr: undefined,
+})) assert.equal(resolveLocale(tag), expected);
+assert.equal(traditional('头发里有一只猫头鹰'), '頭髮裡有一隻貓頭鷹');
+assert.equal(traditional('有求必应屋'), '有求必應屋');
+console.log('  OK: language resolution, source coverage, place records and text placeholders');

@@ -20,6 +20,18 @@ export function getDisplayCategoryColor(categoryId, fallback = "#57534d") {
   return DISPLAY_CATEGORY_COLORS[categoryId] || fallback;
 }
 
+function searchText(value) {
+  return value.trim().toLowerCase().replace(/[’‘]/g, "'");
+}
+
+export function matchesLocation(loc, state) {
+  if (state.activeCategory && loc.category !== state.activeCategory) return false;
+  if (state.onlyBookVsFilm && !loc.bookVsFilm) return false;
+  if (!state.searchQuery) return true;
+  const fields = [loc.name, loc.enName, loc.summary, loc.floorLabel, ...(loc.searchAliases || [])];
+  return searchText(fields.join(' ')).includes(searchText(state.searchQuery));
+}
+
 const CJK_RE = /[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef（）《》·、：；，。？！“”‘’]/;
 
 function fmt(n) {

@@ -1,128 +1,126 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>霍格沃茨全境立体图卷 · 空间考据与建筑图谱</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070e1c">
+  <title>霍格沃茨漫游记 · 黑湖之上</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="story.css">
+  <link rel="stylesheet" href="walk.css">
+  <link rel="stylesheet" href="language.css">
 </head>
 <body>
-  <div id="app-shell">
-    <!-- Single-Tier Top Header -->
-    <header id="app-header">
-      <div class="header-brand">
-        <div class="crest-seal" aria-hidden="true">
-          <img class="crest-seal-img" src="assets/crest-seal.png" alt="">
-        </div>
-        <h1 id="app-title">霍格沃茨全境立体图卷</h1>
+  <svg class="symbols" aria-hidden="true">
+    <defs>
+      <symbol id="i-map" viewBox="0 0 28 28">
+        <path d="M2 6l8-3 8 3 8-3v19l-8 3-8-3-8 3zM10 3v19m8-16v19"/>
+        <path d="M5 17q2-6 6-4t8 0l3-3" stroke-dasharray="1 3"/>
+      </symbol>
+      <symbol id="i-book" viewBox="0 0 28 28">
+        <path d="M14 7Q10 3 2 4.5v18Q9 21 14 24q5-3 12-1.5v-18Q18 3 14 7v17M5 8q4-.6 6 1m6 0q2-1.6 6-1M5 11q4-.6 6 1m6 0q2-1.6 6-1"/>
+      </symbol>
+      <symbol id="i-mute" viewBox="0 0 28 28">
+        <path d="M3 10h5l6-6v20l-6-6H3ZM19 11l6 6m0-6-6 6"/>
+      </symbol>
+      <symbol id="i-sound" viewBox="0 0 28 28">
+        <path d="M3 10h5l6-6v20l-6-6H3ZM18 9q4 5 0 10m4-14q8 9 0 18"/>
+      </symbol>
+      <symbol id="i-full" viewBox="0 0 28 28">
+        <path d="M4 10V4h6m8 0h6v6m0 8v6h-6m-8 0H4v-6"/>
+      </symbol>
+      <symbol id="i-shrink" viewBox="0 0 28 28">
+        <path d="M4 10h6V4m8 0v6h6m0 8h-6v6m-8 0v-6H4"/>
+      </symbol>
+      <symbol id="i-compass" viewBox="0 0 28 28"><circle cx="14" cy="14" r="11"/><path d="m19 8-3 8-8 4 4-8zM12 12l4 4M14 1v4m0 18v4M1 14h4m18 0h4"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 28 28">
+        <path d="M1 14Q14-3 27 14 14 31 1 14Z"/><circle cx="14" cy="14" r="4"/>
+      </symbol>
+      <symbol id="i-log" viewBox="0 0 28 28">
+        <path d="M4 12a10 10 0 1 1 1 7M4 6v6h6M14 8v7l4 2"/>
+      </symbol>
+      <symbol id="i-close" viewBox="0 0 28 28"><path d="M6 6l16 16M22 6 6 22"/></symbol>
+      <symbol id="i-back" viewBox="0 0 28 28"><path d="M25 14H3m9-8-9 8 9 8"/></symbol>
+      <symbol id="i-next" viewBox="0 0 40 18">
+        <path d="M1 9h36M27 3l10 6-10 6M8 6l5 3-5 3"/>
+      </symbol>
+      <symbol id="i-star" viewBox="0 0 44 44">
+        <circle cx="22" cy="22" r="17" stroke-width=".9" stroke-dasharray="21 5.7" transform="rotate(10 22 22)"/>
+        <path d="m22 5 3 14 10 3-10 3-3 14-3-14-10-3 10-3z" fill="currentColor" stroke="none"/>
+      </symbol>
+      <symbol id="flourish" viewBox="0 0 180 24">
+        <path d="m0 12 135-.8 13 .8-13 .8Z" fill="currentColor"/>
+        <path d="M98 12q30-1 38-6 9-5 15 6-6 11-15 6-8-5-38-6m47 0 12-5 11 5-11 5z" fill="none" stroke="currentColor" stroke-width=".85"/>
+        <path fill="currentColor" d="m157 8 3 4-3 4-3-4zm17-3q.5 6 6 7-5.5 1-6 7-.5-6-6-7 5.5-1 6-7"/>
+      </symbol>
+    </defs>
+  </svg>
+  <main id="story" data-scene="lake" data-boot>
+    <div id="stage">
+      <picture class="painting">
+        <source media="(max-aspect-ratio: 3/4)" srcset="assets/story/lake-tall.webp">
+        <img src="assets/story/lake.webp" alt="黑湖上，船灯映着水面，远处的城堡立在高崖上。" fetchpriority="high">
+      </picture>
+    </div>
+    <canvas id="motes" aria-hidden="true"></canvas>
+    <div id="lens" hidden aria-hidden="true"></div>
+    <div class="shade" aria-hidden="true"></div>
+    <header>
+      <div class="location">
+        <svg class="dial" viewBox="0 0 72 72" aria-hidden="true">
+          <g fill="none" stroke="currentColor" stroke-width=".85">
+            <circle cx="36" cy="36" r="28" stroke-dasharray="36 8" transform="rotate(8 36 36)"/>
+            <circle cx="36" cy="36" r="25"/>
+            <circle cx="36" cy="36" r="31" stroke-dasharray=".8 3.26"/>
+            <path d="M36 1l3 9-3 5-3-5zM36 71l3-9-3-5-3 5zM1 36l9-3 5 3-5 3zM71 36l-9-3-5 3 5 3z"/>
+          </g>
+          <g fill="currentColor">
+            <path id="moon" d="M38 19a17 17 0 1 0 14 24A15 15 0 0 1 38 19"/>
+            <path id="sun" d="M36 18 39 28 49 23 44 33 54 36 44 39 49 49 39 44 36 54 33 44 23 49 28 39 18 36 28 33 23 23 33 28Z"/>
+            <path id="stars" d="M44 22q1 7 6 8-5 1-6 8-1-7-6-8 5-1 6-8M35 32q.4 3 3 4-2.6 1-3 4-.4-3-3-4 2.6-1 3-4"/>
+          </g>
+        </svg>
+        <div><h1 id="place">黑湖</h1><span id="english" lang="en">The Black Lake</span></div>
       </div>
-
-      <div class="header-controls">
-        <div class="search-box">
-          <input
-            id="search-input"
-            type="search"
-            placeholder="搜索地点、楼层或密道…"
-            autocomplete="off"
-            aria-label="搜索霍格沃茨地点或路线"
-          >
-          <div id="search-results" class="search-dropdown hidden" role="listbox"></div>
-        </div>
-
-        <button id="btn-legend" class="header-btn" type="button" aria-expanded="false">方位与图例</button>
-        <button id="btn-bvf" class="header-btn" type="button">书影对照</button>
-        <button id="btn-tour" class="header-btn accent-btn" type="button" aria-pressed="false">导览模式</button>
-      </div>
+      <nav aria-label="漫游工具">
+        <button id="map" aria-label="地图" aria-haspopup="dialog"><svg class="icon"><use href="#i-map"/></svg><span data-i18n>地图</span></button>
+        <button id="journal" aria-label="手记" aria-haspopup="dialog"><svg class="icon"><use href="#i-book"/></svg><span data-i18n>手记</span></button>
+        <div id="language"></div>
+        <span class="separator"></span>
+        <button id="sound" title="开启环境声" aria-label="开启环境声" aria-pressed="false"><svg class="icon"><use href="#i-mute"/></svg></button>
+        <button id="full" title="全屏" aria-label="全屏"><svg class="icon"><use href="#i-full"/></svg></button>
+      </nav>
     </header>
-
-    <!-- Main Workspace -->
-    <main id="workspace">
-      <!-- Interactive Map Stage -->
-      <section id="map-stage" aria-label="交互式地图画布">
-        <!-- Contextual Region Sub-bar (hidden on overview) -->
-        <div id="stage-subbar" class="hidden"></div>
-
-        <!-- Sibling Category & Book-vs-Film Filter Strip (outside stage-subbar) -->
-        <div id="filter-strip" class="filter-strip hidden" aria-label="类别与书影筛选"></div>
-
-        <!-- Castle Vertical Floor Elevation Spine (left sibling of #svg-viewport in castle view) -->
-        <aside id="castle-floor-spine" class="castle-floor-spine hidden" aria-label="城堡楼层立体标尺"></aside>
-
-        <!-- SVG Canvas Viewport + Pan/Zoom Controls -->
-        <div id="svg-viewport">
-          <img class="scroll-corner scroll-corner-tr" src="assets/scroll-corner.png" alt="" aria-hidden="true">
-          <img class="scroll-corner scroll-corner-bl" src="assets/scroll-corner.png" alt="" aria-hidden="true">
-          <div id="svg-pan-layer"></div>
-
-          <!-- Empty Filter Notice -->
-          <div id="empty-filter-banner" class="empty-filter-banner hidden" role="status" aria-live="polite">
-            <span id="empty-filter-text">当前视图下没有匹配筛选条件的地点</span>
-            <button type="button" class="empty-clear-btn" data-clear-filters>清除筛选</button>
-          </div>
-
-          <!-- Legend & Orientation Chronicle Popover -->
-          <aside id="legend-panel" class="legend-panel hidden" aria-label="方位考据与图例说明">
-            <div class="legend-head">
-              <strong>方位考据与图谱图例</strong>
-              <button id="btn-close-legend" class="icon-close" type="button" aria-label="关闭方位与图例">×</button>
-            </div>
-            <div id="legend-body" class="legend-body"></div>
-          </aside>
-
-          <!-- Pan/Zoom Bar -->
-          <div class="zoom-bar" aria-label="画布缩放控制">
-            <button id="zoom-in" type="button" title="放大">+</button>
-            <button id="zoom-out" type="button" title="缩小">-</button>
-            <button id="zoom-reset" type="button" title="重置视图">重置</button>
-            <span id="zoom-readout" class="zoom-readout">100%</span>
-          </div>
-        </div>
-
-        <!-- Castle Visual-Novel Floor Chronicle HUD (in-flow below #svg-viewport, hidden outside castle or during tour) -->
-        <div id="castle-floor-hud" class="castle-floor-hud hidden" aria-live="polite"></div>
-
-        <!-- Overview Visual-Novel Chronicle Bar (in-flow below #svg-viewport, mutually exclusive with #tour-bar) -->
-        <div id="overview-chronicle-bar" class="overview-chronicle-bar" aria-live="polite"></div>
-
-        <!-- Guided Tour Bar (in-flow below #svg-viewport, mutually exclusive with #overview-chronicle-bar) -->
-        <div id="tour-bar" class="tour-bar hidden" aria-live="polite">
-          <div class="tour-info">
-            <span id="tour-step-badge" class="tour-step-badge">1 / 9</span>
-            <div class="tour-copy">
-              <strong id="tour-title"></strong>
-              <span id="tour-caption"></span>
-            </div>
-          </div>
-          <div class="tour-actions">
-            <button id="tour-prev" type="button">上一步</button>
-            <button id="tour-next" type="button">下一步</button>
-            <button id="tour-exit" type="button" class="tour-exit-btn">退出导览</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- Contextual Visual-Novel Detail Inspector -->
-      <aside id="inspector" class="hidden" data-open="false" aria-hidden="true" aria-label="地点与路线考据手记">
-        <img class="inspector-watermark" src="assets/castle-watermark.png" alt="" aria-hidden="true">
-        <div id="inspector-content" class="inspector-content"></div>
-      </aside>
-    </main>
-
-    <!-- Book-vs-Film Comparison Drawer -->
-    <div id="bvf-backdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
-    <section id="bvf-drawer" class="bvf-drawer hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="bvf-drawer-title">
-      <div class="drawer-head">
-        <div>
-          <h2 id="bvf-drawer-title">书影对照 · 原著空间考据 vs 电影建筑演进</h2>
-          <p class="drawer-sub">综合人文社楼层校订、斯图尔特·克雷格微缩模型与阿方索·卡隆空间串联</p>
-        </div>
-        <button id="btn-close-bvf" class="icon-close" type="button" data-close-drawer aria-label="关闭书影对照">×</button>
+    <div id="ways" role="group" aria-label="沿路探索"></div>
+    <div id="sights" role="group" aria-label="观察场景"></div>
+    <section id="reading" aria-label="故事">
+      <div id="page" aria-live="polite" aria-atomic="true">
+        <h2>
+          <svg aria-hidden="true"><use href="#flourish"/></svg>
+          <span id="caption">序章 · 初抵霍格沃茨</span>
+          <svg aria-hidden="true"><use href="#flourish"/></svg>
+        </h2>
+        <p id="lines">没有人划桨，小船却自己离了岸。<br>你抬起头。黑湖对岸，高高的峭壁上，千百扇窗户亮着金光。</p>
       </div>
-      <div id="bvf-body" class="drawer-body"></div>
+      <label id="finder" hidden><span data-i18n>调焦</span><input type="range" id="focal" min="0" max="100" step="1" value="10" aria-label="调节望远镜焦距"></label>
+      <div id="choices"></div>
     </section>
-  </div>
-
-  <script type="module" src="js/app.js"></script>
+    <footer>
+      <button id="backtrack" hidden><svg class="icon"><use href="#i-back"/></svg><span data-i18n>原路返回</span></button>
+      <button id="mode" hidden></button>
+      <button id="log" aria-haspopup="dialog"><svg class="icon"><use href="#i-log"/></svg><span data-i18n>回顾</span></button>
+      <button id="hide" title="隐藏界面 (H)"><svg class="icon"><use href="#i-eye"/></svg><span data-i18n>隐藏界面</span></button>
+    </footer>
+    <button id="restore" hidden aria-label="显示界面"></button>
+    <div id="notice" role="status"><noscript>请开启 JavaScript 继续漫游，或查阅<a href="docs/scene-sources.md">书影依据</a>。</noscript></div>
+  </main>
+  <dialog id="panel" aria-labelledby="panel-title">
+    <div class="panel-head">
+      <h2 id="panel-title"></h2>
+      <button id="close" aria-label="关闭" autofocus><svg class="icon"><use href="#i-close"/></svg></button>
+    </div>
+    <div id="contents"></div>
+  </dialog>
+  <script type="module" src="js/story.js"></script>
 </body>
 </html>

@@ -3,6 +3,7 @@
  * viewBox="0 0 1400 960" (North-up synthesized cartography)
  */
 
+import { t, locale } from './i18n.js';
 import {
   esc,
   approxPillWidth,
@@ -13,40 +14,43 @@ import {
   chamberSilhouettePath,
   groundLandmarkSvg,
   getDisplayCategoryColor,
+  matchesLocation,
 } from "./svg_ink.js";
 
-const SHORT_GROUND_LABELS = {
-  "hogsmeade-station": "霍格莫德车站",
-  "black-lake-landing": "黑湖渡口",
-  "black-lake": "黑湖（巨乌贼/人鱼）",
-  "ivy-curtain-boathouse": "常春藤帐幔 / 船库",
-  "carriage-road": "四轮马车路",
-  "main-gates": "正门（带翅膀野猪）",
-  "great-lawn": "大草坪",
-  "flying-lawn": "场地草坪（飞行课）",
-  "greenhouses": "温室（草药课）",
-  "vegetable-pumpkin-patch": "菜地与南瓜地",
-  "hagrids-hut": "海格的小屋",
-  "quidditch-pitch": "魁地奇球场",
-  "forbidden-forest": "禁林",
-  "whomping-willow": "打人柳",
-  "oak-front-doors": "城堡橡木大门",
-  "dragon-pavilion": "龙馆（第一项目）",
-  "stables-paddock": "有翼兽围场",
-  "gatehouse-img02": "门房（西侧大门）",
-  "beauxbatons-carriage": "布斯巴顿马车",
-  "durmstrang-ship": "德姆斯特朗之船",
-  "event-snape-quirrell": "斯内普&奇洛会面处",
-  "event-crouch-discovered": "老克劳奇发现处",
-  "event-harry-patronus": "哈利发射守护神处",
-  "event-dementors-kiss": "摄魂怪之吻处",
-  "event-lupin-transforms": "卢平变形处",
-  "movie-entrance-courtyard": "入口庭院(#2)",
-  "movie-viaduct": "高架桥(#6)",
-  "movie-stone-bridge": "石桥(#7)",
-  "movie-covered-bridge": "棚桥/廊桥(#11)",
-  "movie-stone-circle": "环状石堆(#12)",
-};
+function groundLabels() {
+  return {
+    "hogsmeade-station": t('霍格莫德车站'),
+    "black-lake-landing": t('黑湖渡口'),
+    "black-lake": t('黑湖（巨乌贼/人鱼）'),
+    "ivy-curtain-boathouse": t('常春藤帐幔 / 船库'),
+    "carriage-road": t('四轮马车路'),
+    "main-gates": t('正门（带翅膀野猪）'),
+    "great-lawn": t('大草坪'),
+    "flying-lawn": t('场地草坪（飞行课）'),
+    "greenhouses": t('温室（草药课）'),
+    "vegetable-pumpkin-patch": t('菜地与南瓜地'),
+    "hagrids-hut": t('海格的小屋'),
+    "quidditch-pitch": t('魁地奇球场'),
+    "forbidden-forest": t('禁林'),
+    "whomping-willow": t('打人柳'),
+    "oak-front-doors": t('城堡橡木大门'),
+    "dragon-pavilion": t('龙馆（第一项目）'),
+    "stables-paddock": t('有翼兽围场'),
+    "gatehouse-img02": t('门房（西侧大门）'),
+    "beauxbatons-carriage": t('布斯巴顿马车'),
+    "durmstrang-ship": t('德姆斯特朗之船'),
+    "event-snape-quirrell": t('斯内普&奇洛会面处'),
+    "event-crouch-discovered": t('老克劳奇发现处'),
+    "event-harry-patronus": t('哈利发射守护神处'),
+    "event-dementors-kiss": t('摄魂怪之吻处'),
+    "event-lupin-transforms": t('卢平变形处'),
+    "movie-entrance-courtyard": t('入口庭院(#2)'),
+    "movie-viaduct": t('高架桥(#6)'),
+    "movie-stone-bridge": t('石桥(#7)'),
+    "movie-covered-bridge": t('棚桥/廊桥(#11)'),
+    "movie-stone-circle": t('环状石堆(#12)'),
+  };
+}
 
 // Carefully tuned label cartouche offsets so zero <text> boxes ever overlap
 const LABEL_OFFSET = {
@@ -83,10 +87,10 @@ const LABEL_OFFSET = {
 };
 
 const ROUTE_OVERLAY_META = {
-  r1: { color: "#1f4e5f", dash: "9 5", badge: [452, 748], short: "R1 水路" },
-  r2: { color: "#8a692b", dash: "11 5", badge: [86, 468], short: "R2 马车路" },
-  r8: { color: "#6b2724", dash: "7 5", badge: [842, 592], short: "R8 女巫密道" },
-  r10: { color: "#7a2c38", dash: "6 4", badge: [892, 530], short: "R10 打人柳地道" },
+  r1: { color: "#1f4e5f", dash: "9 5", badge: [452, 748], short: () => t('R1 水路') },
+  r2: { color: "#8a692b", dash: "11 5", badge: [86, 468], short: () => t('R2 马车路') },
+  r8: { color: "#6b2724", dash: "7 5", badge: [842, 592], short: () => t('R8 女巫密道') },
+  r10: { color: "#7a2c38", dash: "6 4", badge: [892, 530], short: () => t('R10 打人柳地道') },
 };
 
 const WAYGATE_POS = { x: 1120, y: 680 };
@@ -101,10 +105,10 @@ function renderCompassRose() {
     <g id="grounds-compass" pointer-events="none">
       <circle cx="1322" cy="84" r="35" fill="#faf8f4" fill-opacity="0.72" stroke="#8a692b" stroke-width="0.9" stroke-dasharray="2.5 2.5" />
       <image href="assets/compass-rose.png" x="1285" y="47" width="74" height="74" style="mix-blend-mode:multiply" />
-      <text x="1322" y="41" text-anchor="middle" font-size="11.5" font-weight="700" fill="#6b2724">N 北</text>
-      <text x="1322" y="133" text-anchor="middle" font-size="11" font-weight="700" fill="#57534d">S 南</text>
-      <text x="1373" y="88" text-anchor="middle" font-size="11" font-weight="700" fill="#57534d">E 东</text>
-      <text x="1271" y="88" text-anchor="middle" font-size="11" font-weight="700" fill="#57534d">W 西</text>
+      <text x="1322" y="41" text-anchor="middle" font-size="11.5" font-weight="700" fill="#6b2724">${esc(t('N 北'))}</text>
+      <text x="1322" y="133" text-anchor="middle" font-size="11" font-weight="700" fill="#57534d">${esc(t('S 南'))}</text>
+      <text x="1373" y="88" text-anchor="middle" font-size="11" font-weight="700" fill="#57534d">${esc(t('E 东'))}</text>
+      <text x="1271" y="88" text-anchor="middle" font-size="11" font-weight="700" fill="#57534d">${esc(t('W 西'))}</text>
     </g>
   `;
 }
@@ -218,7 +222,7 @@ function renderHogsmeadeWaygatePortal(villageCount) {
     <g id="hogsmeade-waygate-wrapper">
       <path d="${roadArc}" fill="none" stroke="#8c4a27" stroke-width="2" stroke-dasharray="6 5" opacity="0.52" pointer-events="none" />
       <g class="svg-node region-portal" data-enter-region="hogsmeade"
-         tabindex="0" role="button" aria-label="进入霍格莫德村专项地图（${villageCount} 处村落）">
+         tabindex="0" role="button" aria-label="${esc(t('进入霍格莫德村专项地图（{0} 处村落）', villageCount))}">
         <circle cx="${x}" cy="${y}" r="${r + 4}" fill="#faf8f4" fill-opacity="0.94" stroke="#8c4a27" stroke-width="1.8" />
         <circle cx="${x}" cy="${y}" r="${r}" fill="#ede7dc" />
         <image href="assets/map-hogsmeade-village.png" x="${x - r}" y="${y - r}" width="${r * 2}" height="${r * 2}"
@@ -226,31 +230,21 @@ function renderHogsmeadeWaygatePortal(villageCount) {
         <circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#8a692b" stroke-width="1.1" stroke-dasharray="3 2.5" opacity="0.75" />
 
         <path class="node-shape" d="${topTagPath}" fill="#8c4a27" stroke="#faf8f4" stroke-width="1.2" />
-        <text x="${x}" y="${y - 50.5}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#faf8f4">全巫师村落驿门</text>
+        <text x="${x}" y="${y - 50.5}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#faf8f4">${esc(t('全巫师村落驿门'))}</text>
 
         <path class="node-shape node-pill" d="${plaquePath}" fill="#faf8f4" fill-opacity="0.96" stroke="#8c4a27" stroke-width="1.8" />
-        <text x="${x}" y="${y + 68}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1a1917">进入霍格莫德村详图 →</text>
-        <text x="${x}" y="${y + 92}" text-anchor="middle" font-size="10.5" font-weight="600" fill="#57534d">${villageCount} 处大街商铺、山洞与尖叫棚屋</text>
+        <text x="${x}" y="${y + 68}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1a1917">${esc(t('进入霍格莫德村详图 →'))}</text>
+        <text x="${x}" y="${y + 92}" text-anchor="middle" font-size="10.5" font-weight="600" fill="#57534d">${esc(t('{0} 处大街商铺、山洞与尖叫棚屋', villageCount))}</text>
       </g>
     </g>
   `;
 }
 
 export function renderGroundsSvg(state, { categoriesById, locations, routes }) {
+  const labels = groundLabels();
   const showSupplement = Boolean(state.overlays.supplement);
   const selectedLocId = state.selectedLocationId;
   const selectedRouteId = state.selectedRouteId;
-
-  const isMatched = (loc) => {
-    if (state.activeCategory && loc.category !== state.activeCategory) return false;
-    if (state.onlyBookVsFilm && !loc.bookVsFilm) return false;
-    if (state.searchQuery) {
-      const q = state.searchQuery.toLowerCase();
-      const hay = `${loc.name} ${loc.enName} ${loc.summary} ${loc.floorLabel}`.toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    return true;
-  };
 
   const groundsLocs = locations.filter((l) => {
     if (!l.groundsPos) return false;
@@ -274,7 +268,8 @@ export function renderGroundsSvg(state, { categoriesById, locations, routes }) {
       const d = catmullRomToBezierPath(pts, 0.42);
       const isSelected = selectedRouteId === rid;
       const [bx, by] = meta.badge;
-      const bw = approxPillWidth(meta.short, 11);
+      const label = meta.short();
+      const bw = approxPillWidth(label, 11);
       const badgePath = scrollCartouchePath(bx, by, bw, 22, 5);
       return `
         <g class="grounds-route-layer" data-route-id="${rid}">
@@ -286,7 +281,7 @@ export function renderGroundsSvg(state, { categoriesById, locations, routes }) {
             stroke-dasharray="${meta.dash}" stroke-linecap="round" stroke-linejoin="round"
             opacity="${isSelected ? 0.96 : 0.84}" class="route-flow-anim" />
           <path d="${badgePath}" fill="#faf8f4" stroke="${meta.color}" stroke-width="1.6" />
-          <text x="${bx}" y="${by + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="${meta.color}">${esc(meta.short)}</text>
+          <text x="${bx}" y="${by + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="${meta.color}">${esc(label)}</text>
         </g>`;
     })
     .join("");
@@ -334,8 +329,8 @@ export function renderGroundsSvg(state, { categoriesById, locations, routes }) {
     <g id="grounds-title-cartouche" pointer-events="none">
       <path d="${titleCartouche}" fill="#faf8f4" fill-opacity="0.95" stroke="#8a692b" stroke-width="1.6" />
       <path d="${titleInnerCartouche}" fill="none" stroke="#b4ab9d" stroke-width="0.9" stroke-dasharray="4 3" />
-      <text x="164" y="38" text-anchor="middle" font-size="13" font-weight="700" fill="#1a1917">霍格沃茨校园与周边全景图</text>
-      <text x="164" y="62" text-anchor="middle" font-size="10.5" fill="#57534d">统一上北下南 · 综合原文、罗琳草图与场地考据</text>
+      <text x="164" y="38" text-anchor="middle" font-size="13" font-weight="700" fill="#1a1917">${esc(t('霍格沃茨校园与周边全景图'))}</text>
+      <text x="164" y="62" text-anchor="middle" font-size="10.5" fill="#57534d">${esc(t('统一上北下南 · 综合原文、罗琳草图与场地考据'))}</text>
     </g>
   `;
 
@@ -343,13 +338,14 @@ export function renderGroundsSvg(state, { categoriesById, locations, routes }) {
     .map((loc) => {
       const cat = categoriesById.get(loc.category) || { color: "#57534d" };
       const color = getDisplayCategoryColor(loc.category, cat.color);
-      const matched = isMatched(loc);
+      const matched = matchesLocation(loc, state);
       const isSelected = loc.id === selectedLocId;
       const { x, y } = loc.groundsPos;
       const off = LABEL_OFFSET[loc.id] || { dx: 0, dy: 26 };
-      const label = SHORT_GROUND_LABELS[loc.id] || loc.name;
+      const label = labels[loc.id] || loc.name;
       const pw = approxPillWidth(label, 11);
-      const lx = x + off.dx;
+      // Leave space for the adjoining Hagrid’s hut plaque in English.
+      const lx = x + off.dx - (locale === 'en' && loc.id === 'event-crouch-discovered' ? 20 : 0);
       const ly = y + off.dy;
       const leaderEndY = ly > y ? ly - 11 : ly + 11;
       const leaderPath = curvedArcPath([x, y], [lx, leaderEndY], 0.12);
@@ -370,7 +366,7 @@ export function renderGroundsSvg(state, { categoriesById, locations, routes }) {
     .join("");
 
   return `
-    <svg viewBox="0 0 1400 960" role="img" aria-label="霍格沃茨校园与周边全景地图">
+    <svg viewBox="0 0 1400 960" role="img" aria-label="${esc(t('霍格沃茨校园与周边全景地图'))}">
       ${terrainSvg}
       ${routeOverlaysSvg}
       ${renderHogsmeadeWaygatePortal(villageCount)}

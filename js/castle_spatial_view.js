@@ -4,6 +4,8 @@
  * plus the Vertical Elevation Spine (#castle-floor-spine) and VN Floor Chronicle HUD (#castle-floor-hud).
  */
 
+import { t, locale } from './i18n.js';
+import { FLOORS } from './atlas-data.js';
 import {
   CASTLE_FLOOR_ORDER,
   CASTLE_FLOOR_META,
@@ -11,7 +13,7 @@ import {
   getCastleRoomsForFloor,
   getStaircasesForFloor,
   getAdjacentFloors,
-} from "../data/castle_spatial.js";
+} from "./atlas-data.js";
 import { getLocationArtwork, getFloorBackdrop } from "./art_catalog.js";
 import {
   esc,
@@ -19,19 +21,17 @@ import {
   chamberSilhouettePath,
 } from "./svg_ink.js";
 
-const FLOOR_FALLBACK_META = {
-  deep: { badge: "深处", name: "地下深处", ukName: "Deep Underground", shortLabel: "地下深处", sideNote: "由二楼桃金娘盥洗室或四楼禁区活板门通达" },
-  dungeon: { badge: "地下", name: "地下 · 地牢与厨房", ukName: "Dungeons & Basement", shortLabel: "地下层", sideNote: "门厅左梯下地牢（魔药/斯莱特林），右梯下厨房与赫奇帕奇" },
-  "1f": { badge: "1F", name: "一楼 · 门厅与大礼堂", ukName: "Ground Floor", shortLabel: "一楼 (GF)", sideNote: "英制 Ground Floor = 中译一楼" },
-  "2f": { badge: "2F", name: "二楼 · 教室核心层", ukName: "First Floor", shortLabel: "二楼 (1F)", sideNote: "英制 First Floor = 中译二楼" },
-  "3f": { badge: "3F", name: "三楼 · 校长梯口与办公室", ukName: "Second Floor", shortLabel: "三楼 (2F)", sideNote: "英制 Second Floor = 中译三楼" },
-  "4f": { badge: "4F", name: "四楼 · 禁区、魔咒与密道", ukName: "Third Floor", shortLabel: "四楼 (3F)", sideNote: "英制 Third Floor = 中译四楼" },
-  "5f": { badge: "5F", name: "五楼 · 图书馆与魔镜教室", ukName: "Fourth Floor", shortLabel: "五楼 (4F)", sideNote: "英制 Fourth Floor = 中译五楼" },
-  "6f": { badge: "6F", name: "六楼 · 级长盥洗室与东走廊", ukName: "Fifth Floor", shortLabel: "六楼 (5F)", sideNote: "英制 Fifth Floor = 中译六楼" },
-  "7f": { badge: "7F", name: "七楼 · 斯拉格霍恩办公室", ukName: "Sixth Floor", shortLabel: "七楼 (6F)", sideNote: "英制 Sixth Floor = 中译七楼" },
-  "8f": { badge: "8F", name: "八楼 · 格兰芬多与校长室", ukName: "Seventh Floor", shortLabel: "八楼 (7F)", sideNote: "英制 Seventh Floor = 中译八楼" },
-  towers: { badge: "塔楼", name: "五大塔楼", ukName: "The Five Towers", shortLabel: "五大塔楼", sideNote: "格兰芬多塔、拉文克劳塔、天文塔、西塔楼、北塔楼" },
-};
+// The data layer owns the translated floor names. Badges are deliberately
+// short enough to fit inside the landing arch, including during a turn.
+function floorBadge(id) {
+  if (id === 'deep') return t('深处');
+  if (id === 'dungeon') return t('地下');
+  if (id === 'towers') return t('塔楼');
+  if (locale === 'en' && /^[1-8]f$/.test(id)) {
+    return id === '1f' ? 'GF' : (Number(id[0]) - 1) + 'F';
+  }
+  return String(id || '').toUpperCase();
+}
 
 const DEPTH_SCALES = [1.0, 0.94, 0.88, 0.82];
 
@@ -56,12 +56,8 @@ function formatAngle(angleDeg) {
 
 function getFloorDisplay(floorId, floorsById) {
   const fObj = floorsById.get(floorId);
-  const fb = FLOOR_FALLBACK_META[floorId] || {
-    badge: String(floorId || "").toUpperCase(),
-    name: floorId,
-    ukName: "",
-    shortLabel: floorId,
-    sideNote: "",
+  const fb = FLOORS.find(floor => floor.id === floorId) ?? {
+    name: floorId, ukName: "", shortLabel: floorId, sideNote: "",
   };
   const spatial = CASTLE_FLOOR_META[floorId] || {
     corridorTheme: "",
@@ -71,7 +67,7 @@ function getFloorDisplay(floorId, floorsById) {
   };
   return {
     id: floorId,
-    badge: fb.badge,
+    badge: floorBadge(floorId),
     name: fObj?.name || fb.name,
     ukName: fObj?.ukName || fb.ukName,
     shortLabel: fObj?.shortLabel || fb.shortLabel,
@@ -93,7 +89,7 @@ function resolveActiveStaircase(state, floorId, floorsById) {
   const landings = [...primary, ...secondary];
   const fallback = landings[0] || {
     staircaseId: "grand-stair-main",
-    label: "大理石主移动楼梯",
+    label: t('大理石主移动楼梯'),
     fromFloor: floorId,
     toFloor: getAdjacentFloors(floorId).above || getAdjacentFloors(floorId).below || "1f",
     angleDeg: -16,
@@ -185,7 +181,7 @@ function renderRoomPortalHtml(entry, ctx) {
 
   const crossRefHtml =
     !compact && crossRefFloor
-      ? `<button type="button" class="portal-crossref-link crossref-node" data-crossref-floor="${esc(crossRefFloor)}" data-location-id="${esc(loc.id)}" aria-label="跨层前往 ${esc(crossFloorDisplay.shortLabel)} · ${esc(loc.name)}">↗ 通往${esc(crossFloorDisplay.badge)}</button>`
+      ? `<button type="button" class="portal-crossref-link crossref-node" data-crossref-floor="${esc(crossRefFloor)}" data-location-id="${esc(loc.id)}" aria-label="${esc(t('跨层前往 {0} · {1}', crossFloorDisplay.shortLabel, loc.name))}">${esc(t('↗ 通往{0}', crossFloorDisplay.badge))}</button>`
       : "";
 
   if (compact) {
@@ -198,7 +194,7 @@ function renderRoomPortalHtml(entry, ctx) {
           data-wing="${esc(layout.wing)}"
           data-depth-tier="${esc(depthTier)}"
           data-z-layer="${esc(layout.zLayer)}"
-          aria-label="${esc(loc.name)}（${esc(cat.label)}）">
+          aria-label="${esc(t('{0}（{1}）', loc.name, cat.label))}">
           <span class="portal-cat-seal" style="background:${esc(color)}" aria-hidden="true"></span>
           <span class="portal-compact-copy">
             <span class="portal-title">${esc(loc.name)}</span>
@@ -218,7 +214,9 @@ function renderRoomPortalHtml(entry, ctx) {
         data-wing="${esc(layout.wing)}"
         data-depth-tier="${esc(depthTier)}"
         data-z-layer="${esc(layout.zLayer)}"
-        aria-label="${esc(loc.name)}（${esc(cat.label)} · ${esc(loc.enName || "")}）">
+        aria-label="${esc(locale === 'en'
+          ? t('{0}（{1}）', loc.name, cat.label)
+          : t('{0}（{1} · {2}）', loc.name, cat.label, loc.enName || ''))}">
         ${renderArchCrownSvg(archStyle, color, isSelected)}
         <div class="portal-inner">
           <div class="portal-vignette-frame" aria-hidden="true">
@@ -230,7 +228,7 @@ function renderRoomPortalHtml(entry, ctx) {
               <span class="portal-cat-label">${esc(cat.label)}</span>
             </div>
             <strong class="portal-title">${esc(loc.name)}</strong>
-            <span class="portal-subtitle">${esc(loc.enName || art.caption || "")}</span>
+            ${locale === "en" ? "" : `<span class="portal-subtitle">${esc(loc.enName || art.caption || "")}</span>`}
           </div>
         </div>
       </button>
@@ -278,7 +276,7 @@ function renderMovingStaircaseSvg(angleDeg, toFloorBadge) {
 function renderMovingStaircaseSystem(stair, floorsById, compact = false) {
   const toDisplay = getFloorDisplay(stair.toFloor, floorsById);
   const angleText = formatAngle(stair.angleDeg);
-  const stateLabel = stair.isSwinging ? "转向中" : "已连通";
+  const stateLabel = stair.isSwinging ? t('转向中') : t('已连通');
   const stairState = stair.isSwinging ? "swinging" : "connected";
 
   return `
@@ -302,14 +300,14 @@ function renderMovingStaircaseSystem(stair, floorsById, compact = false) {
         data-action="traverse-staircase"
         data-target-floor="${esc(stair.toFloor)}"
         style="--stair-angle:${esc(stair.angleDeg)}deg;transform:rotate(${esc(stair.angleDeg)}deg)"
-        aria-label="沿${esc(stair.label)}登梯前往${esc(stair.toFloorLabel)}（倾角 ${esc(angleText)}）">
+        aria-label="${esc(t('沿{0}登梯前往{1}（倾角 {2}）', stair.label, stair.toFloorLabel, angleText))}">
         ${renderMovingStaircaseSvg(stair.angleDeg, toDisplay.badge)}
       </button>
 
       <div class="staircase-controls">
-        <button type="button" class="staircase-ctrl-btn" data-action="shift-staircase">摆动楼梯</button>
+        <button type="button" class="staircase-ctrl-btn" data-action="shift-staircase">${esc(t('摆动楼梯'))}</button>
         <button type="button" class="staircase-ctrl-btn primary" data-action="traverse-staircase" data-target-floor="${esc(stair.toFloor)}">
-          登梯前往 ${esc(toDisplay.shortLabel)}
+          ${esc(t('登梯前往 {0}', toDisplay.shortLabel))}
         </button>
       </div>
     </div>
@@ -420,8 +418,8 @@ function renderCorridorModeStage(state, ctx) {
   const aboveLayerHtml = aboveDisplay
     ? `
       <div class="castle-strata-band is-above" data-floor-layer="above" data-floor="${esc(aboveDisplay.id)}">
-        <button type="button" class="strata-band-btn" data-floor="${esc(aboveDisplay.id)}" data-action="step-floor-up" aria-label="上楼前往 ${esc(aboveDisplay.name)}">
-          <span class="strata-dir-tag">↑ 上一层</span>
+        <button type="button" class="strata-band-btn" data-floor="${esc(aboveDisplay.id)}" data-action="step-floor-up" aria-label="${esc(t('上楼前往 {0}', aboveDisplay.name))}">
+          <span class="strata-dir-tag">${esc(t('↑ 上一层'))}</span>
           <span class="strata-floor-badge">${esc(aboveDisplay.badge)}</span>
           <strong class="strata-floor-name">${esc(aboveDisplay.shortLabel)}</strong>
           <span class="strata-floor-theme">${esc(aboveDisplay.corridorTheme)}</span>
@@ -432,8 +430,8 @@ function renderCorridorModeStage(state, ctx) {
   const belowLayerHtml = belowDisplay
     ? `
       <div class="castle-strata-band is-below" data-floor-layer="below" data-floor="${esc(belowDisplay.id)}">
-        <button type="button" class="strata-band-btn" data-floor="${esc(belowDisplay.id)}" data-action="step-floor-down" aria-label="下楼前往 ${esc(belowDisplay.name)}">
-          <span class="strata-dir-tag">↓ 下一层</span>
+        <button type="button" class="strata-band-btn" data-floor="${esc(belowDisplay.id)}" data-action="step-floor-down" aria-label="${esc(t('下楼前往 {0}', belowDisplay.name))}">
+          <span class="strata-dir-tag">${esc(t('↓ 下一层'))}</span>
           <span class="strata-floor-badge">${esc(belowDisplay.badge)}</span>
           <strong class="strata-floor-name">${esc(belowDisplay.shortLabel)}</strong>
           <span class="strata-floor-theme">${esc(belowDisplay.corridorTheme)}</span>
@@ -565,13 +563,13 @@ function renderElevationModeStage(state, ctx) {
           </div>
 
           <div class="elev-staircase-atrium">
-            <button type="button" class="elev-floor-header" data-floor="${esc(fId)}" aria-label="进入${esc(floorDisplay.name)}走廊">
+            <button type="button" class="elev-floor-header" data-floor="${esc(fId)}" aria-label="${esc(t('进入{0}走廊', floorDisplay.name))}">
               <span class="elev-floor-badge">${esc(floorDisplay.badge)}</span>
               <span class="elev-floor-titles">
                 <strong>${esc(floorDisplay.shortLabel)}</strong>
                 <small>${esc(floorDisplay.ukName)}</small>
               </span>
-              <span class="elev-enter-hint">进入走廊 →</span>
+              <span class="elev-enter-hint">${esc(t('进入走廊 →'))}</span>
             </button>
             ${stairAtriumHtml}
             ${centerHtml}
@@ -593,8 +591,8 @@ function renderElevationModeStage(state, ctx) {
       data-floor-transition="none">
       <header class="elevation-banner">
         <div class="elevation-banner-copy">
-          <h2>霍格沃茨全堡立体分层剖面 · 活动楼梯中庭</h2>
-          <p>点击任意楼层踏板进入逐层走廊漫游，或直接点击左右翼房间开启考据手记</p>
+          <h2>${esc(t('霍格沃茨全堡立体分层剖面 · 活动楼梯中庭'))}</h2>
+          <p>${esc(t('点击任意楼层踏板进入逐层走廊漫游，或直接点击左右翼房间开启考据手记'))}</p>
         </div>
       </header>
 
@@ -619,11 +617,11 @@ function renderFloorSpineHtml(activeFloor, floorsById) {
   const belowDisplay = adjacent.below ? getFloorDisplay(adjacent.below, floorsById) : null;
 
   const upBtn = aboveDisplay
-    ? `<button type="button" class="spine-step-btn" data-action="step-floor-up" aria-label="上楼至 ${esc(aboveDisplay.shortLabel)}">↑ 上楼</button>`
+    ? `<button type="button" class="spine-step-btn" data-action="step-floor-up" aria-label="${esc(t('上楼至 {0}', aboveDisplay.shortLabel))}">${esc(t('↑ 上楼'))}</button>`
     : "";
 
   const downBtn = belowDisplay
-    ? `<button type="button" class="spine-step-btn" data-action="step-floor-down" aria-label="下楼至 ${esc(belowDisplay.shortLabel)}">↓ 下楼</button>`
+    ? `<button type="button" class="spine-step-btn" data-action="step-floor-down" aria-label="${esc(t('下楼至 {0}', belowDisplay.shortLabel))}">${esc(t('↓ 下楼'))}</button>`
     : "";
 
   const floorButtons = [...CASTLE_FLOOR_ORDER]
@@ -636,16 +634,16 @@ function renderFloorSpineHtml(activeFloor, floorsById) {
           class="spine-floor-btn ${isActive ? "active" : ""}"
           data-floor="${esc(fid)}"
           ${isActive ? 'aria-current="true"' : ""}
-          aria-label="${esc(disp.name)}（${esc(disp.ukName)}）">
+          aria-label="${esc(locale === 'en' ? disp.name : t('{0}（{1}）', disp.name, disp.ukName))}">
           <span class="spine-badge">${esc(disp.badge)}</span>
-          <span class="spine-name">${esc(disp.shortLabel)}</span>
+          <span class="spine-name">${esc(locale === 'en' ? disp.ukName.replace(/ Floor$/, '') : disp.shortLabel)}</span>
         </button>
       `;
     })
     .join("");
 
   return `
-    <div class="castle-spine-inner" role="navigation" aria-label="城堡楼层立体标尺">
+    <div class="castle-spine-inner" role="navigation" aria-label="${esc(t('城堡楼层立体标尺'))}">
       ${upBtn}
       <div class="castle-spine-list">
         ${floorButtons}
@@ -660,7 +658,7 @@ function renderFloorHudHtml(state, activeFloor, floorsById) {
   const stair = resolveActiveStaircase(state, activeFloor, floorsById);
   const toDisplay = getFloorDisplay(stair.toFloor, floorsById);
   const angleText = formatAngle(stair.angleDeg);
-  const stateLabel = stair.isSwinging ? "转向中" : "已连通";
+  const stateLabel = stair.isSwinging ? t('转向中') : t('已连通');
 
   return `
     <div class="castle-hud-inner">
@@ -674,15 +672,15 @@ function renderFloorHudHtml(state, activeFloor, floorsById) {
 
       <div class="castle-hud-right">
         <div class="castle-hud-stair-readout" aria-live="polite">
-          <span>活动楼梯：<strong data-stair-field="label">${esc(stair.label)}</strong></span>
-          <span>连通 <strong data-stair-field="toFloorLabel">${esc(stair.toFloorLabel)}</strong></span>
-          <span>倾角 <strong data-stair-field="angle">${esc(angleText)}</strong></span>
+          <span>${esc(t('活动楼梯：'))}<strong data-stair-field="label">${esc(stair.label)}</strong></span>
+          <span>${esc(t('连通'))} <strong data-stair-field="toFloorLabel">${esc(stair.toFloorLabel)}</strong></span>
+          <span>${esc(t('倾角'))} <strong data-stair-field="angle">${esc(angleText)}</strong></span>
           <span class="hud-stair-state" data-stair-field="stateText">${stateLabel}</span>
         </div>
         <div class="castle-hud-actions">
-          <button type="button" class="hud-stair-btn" data-action="shift-staircase">摆动楼梯</button>
+          <button type="button" class="hud-stair-btn" data-action="shift-staircase">${esc(t('摆动楼梯'))}</button>
           <button type="button" class="hud-stair-btn primary" data-action="traverse-staircase" data-target-floor="${esc(stair.toFloor)}">
-            登梯前往 ${esc(toDisplay.shortLabel)}
+            ${esc(t('登梯前往 {0}', toDisplay.shortLabel))}
           </button>
         </div>
       </div>
@@ -749,10 +747,10 @@ function updateContainerStairFields(root, { label, toFloorLabel, toFloorBadge, a
       btn.setAttribute("data-target-floor", toFloor);
     }
     if (btn.classList?.contains("staircase-ctrl-btn") || btn.classList?.contains("hud-stair-btn")) {
-      const nextText = `登梯前往 ${toFloorLabel}`;
+      const nextText = t('登梯前往 {0}', toFloorLabel);
       if (btn.textContent !== nextText) btn.textContent = nextText;
     } else if (typeof btn.setAttribute === "function") {
-      btn.setAttribute("aria-label", `沿${label}登梯前往${toFloorLabel}（倾角 ${angleText}）`);
+      btn.setAttribute("aria-label", t('沿{0}登梯前往{1}（倾角 {2}）', label, toFloorLabel, angleText));
     }
   }
 }
@@ -767,11 +765,11 @@ export function updateStaircaseDomState(stageEl, hudEl, staircaseState) {
     ? Number(staircaseState.angleDeg)
     : 0;
   const isSwinging = Boolean(staircaseState.isSwinging);
-  const label = String(staircaseState.label || "活动楼梯");
+  const label = String(staircaseState.label || t('活动楼梯'));
   const toFloorLabel = String(staircaseState.toFloorLabel || toFloor);
-  const toFloorBadge = String(FLOOR_FALLBACK_META[toFloor]?.badge || toFloor);
+  const toFloorBadge = floorBadge(toFloor);
   const angleText = formatAngle(angleDeg);
-  const stateText = isSwinging ? "转向中" : "已连通";
+  const stateText = isSwinging ? t('转向中') : t('已连通');
   const stairState = isSwinging ? "swinging" : "connected";
 
   if (stageEl) {
