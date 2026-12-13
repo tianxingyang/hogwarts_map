@@ -2663,6 +2663,70 @@ async function expectText(cdp, selector, fragment) {
   if (!value?.includes(fragment)) throw Error(`${selector} should contain "${fragment}", got "${value}"`);
 }
 
+async function auditLakeMotion(cdp) {
+  // Compare the actual transparent layer, independently of the painting,
+  // effect colours, particle positions and the browser's frame rate.
+  const sample = (mode) => evalFn(cdp, async phase => {
+    const canvas = document.querySelector('#story[data-scene="lake"] #motes');
+    const ctx = canvas?.getContext('2d');
+    if (!ctx || !canvas.width || !canvas.height) throw Error('Missing lake canvas');
+    const paused = phase === 'reduce' || phase === 'map';
+    const end = performance.now() + 3500;
+    let previous, emptyFrames = 0;
+    do {
+      await new Promise(resolve => setTimeout(resolve, 130));
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const mapOpen = !!document.querySelector('dialog#panel.map[open]');
+      if (reduced !== (phase === 'reduce') || mapOpen !== (phase === 'map')) {
+        throw Error('Unexpected motion preference or map state during ' + phase);
+      }
+      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      const rgba = new Uint32Array(pixels.buffer);
+      let drawn = 0, changed = 0;
+      for (let p = 0; p < rgba.length; p++) {
+        if (pixels[p * 4 + 3]) drawn++;
+        if (previous && previous[p] !== rgba[p]) changed++;
+      }
+      if (paused) {
+        if (!drawn && ++emptyFrames === 3) return 0;
+        if (drawn && emptyFrames) throw Error('Canvas resumed unexpectedly during ' + phase);
+      } else if (drawn) {
+        const style = getComputedStyle(canvas);
+        if (style.pointerEvents !== 'none' || !canvas.clientWidth || !canvas.clientHeight ||
+            style.visibility !== 'visible' || Number(style.opacity) === 0) {
+          throw Error('The effect layer is hidden or blocks input during ' + phase);
+        }
+        if (previous?.length === rgba.length && changed > 0) return changed;
+        previous = rgba;
+      }
+    } while (performance.now() < end);
+    throw Error('Lake canvas failed to ' + (paused ? 'stay clear' : 'animate') + ' during ' + phase);
+  }, mode);
+
+  const first = await sample('arrival');
+  try {
+    await cdp.send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+    });
+    await sample('reduce');
+  } finally {
+    await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+  }
+  const resumed = await sample('normal');
+  const point = await evalJs(cdp, () => {
+    const r = document.querySelector('#map').getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  });
+  for (const type of ['mousePressed', 'mouseReleased']) {
+    await cdp.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
+  }
+  await sample('map');
+  await evalJs(cdp, () => document.querySelector('#panel.map img').decode());
+  await sendKey(cdp, 'Escape', 'Escape', 27);
+  const closed = await sample('map closed');
+  console.log(`  OK: lake motion, reduced motion and map pause (changed pixels: ${first}, ${resumed}, ${closed})`);
+}
+
 async function runStoryPass(cdp) {
   const pageLoaded = new Promise(resolve => cdp.on('Page.loadEventFired', resolve));
   await setViewport(cdp, 1440, 900);
@@ -2694,6 +2758,10 @@ async function runStoryPass(cdp) {
       }
       await image.decode();
       await new Promise(requestAnimationFrame);
+      const grade = getComputedStyle(image.closest('picture')).filter.match(/saturate\(([\d.]+)\)/);
+      if (!grade || !(Number(grade[1]) > 0 && Number(grade[1]) < 1)) {
+        throw Error('Missing or invalid scene colour grade at ' + expected);
+      }
       function reachable(control) {
         const r = control.getBoundingClientRect();
         return r.width && r.height && r.x >= 0 && r.y >= 0 && r.right <= innerWidth && r.bottom <= innerHeight &&
@@ -2730,6 +2798,7 @@ async function runStoryPass(cdp) {
   // three passes, and both modes keep their own position.
   await check('lake', 'lake', true);
   await expect('#story[data-walking][data-scene="lake"]');
+  await auditLakeMotion(cdp);
   await capturePng(cdp, path.join(screenshotDir, 'walk.png'));
   for (const target of ['cove', 'doors', 'entrance', 'stairs', 'passage', 'turn', 'again', 'unveiled', 'room']) {
     const selector = `#ways [data-to="${target}"]`;

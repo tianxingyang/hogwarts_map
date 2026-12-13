@@ -1,3 +1,6 @@
+import { atmosphere } from './atmosphere.js';
+import { drawFlight } from './flight.js';
+
 // Light sources in percentage coordinates of the painted negative. Use the
 // same projection as the hotspots so that lights stay on their subjects.
 const flames = {
@@ -34,39 +37,65 @@ const highlights = {
   tower: [[56, 46, 3, 7, '#cfe6ff']],
 };
 
+const openFire = new Set(['doors', 'stairs', 'entrance', 'entrance-tall', 'pear', 'handle',
+  'passage', 'turn', 'unveiled', 'kitchen', 'room']);
+const sky = new Set(['tower', 'lake', 'lake-tall', 'approach', 'candles']);
 const seeds = Array.from({ length: 68 }, () => [Math.random(), Math.random(), Math.random()]);
 const tau = Math.PI * 2;
 
 export function sceneLight(canvas, reduce) {
   const ctx = canvas.getContext('2d');
-  let view, frame, last = 0;
+  let view, frame, last = null, elapsed = 0;
   let paused = false;
+  if (!ctx) return { project() {}, pause() {} };
   const fire = document.createElement('canvas');
   fire.width = fire.height = 128;
   const brush = fire.getContext('2d');
   const core = brush.createRadialGradient(64, 64, 0, 64, 64, 64);
   core.addColorStop(0, '#fffad3');
-  core.addColorStop(.2, '#ffa52698');
-  core.addColorStop(1, '#ff970000');
+  core.addColorStop(.2, '#ffcb8998');
+  core.addColorStop(1, '#ffb87200');
   brush.fillStyle = core;
   brush.fillRect(0, 0, 128, 128);
 
   function light(time) {
     frame = requestAnimationFrame(light);
-    // Subtle environmental effects don't need to run at the display refresh rate.
-    if (time - last < 1000 / 25 - 1) return;
+    // A local clock lets a wingbeat or a drop resume where the reader left it.
+    // Cap the effects at 30 Hz, without forcing layout work on animation frames.
+    if (last !== null) {
+      if (time - last < 1000 / 30 - 1) return;
+      elapsed += Math.min(time - last, 100) / 1000;
+    }
     last = time;
     const { name, x, y, width, height, w, h } = view;
-    const t = time / 1000;
+    const t = elapsed;
     ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
     ctx.clearRect(0, 0, w, h);
     ctx.translate(x, y);
     const unit = Math.min(width, height) / 900;
+    atmosphere(ctx, view, t, fire);
+    drawFlight(ctx, view, t);
     for (const [cx, cy, size] of flames[name] || []) {
       const pulse = Math.sin(5 * t + cx) + .43 * Math.cos(11 * t + cy) + .21 * Math.sin(t * 19 + cx);
       const r = (50 + pulse * 6) * size * unit;
-      ctx.globalAlpha = .42 + pulse * .12;
-      ctx.drawImage(fire, cx * width / 100 - r, cy * height / 100 - r, r * 2, r * 2);
+      const fx = cx * width / 100;
+      const fy = cy * height / 100;
+      if (fx + x < -r || fx + x > w + r) continue;
+      ctx.globalAlpha = .36 + pulse * .105;
+      ctx.drawImage(fire, fx - r, fy - r, r * 2, r * 2);
+      if (!openFire.has(name)) continue;
+      // Sparks rise in the updraught and cool well before reaching the ceiling.
+      for (let i = 0; i < 9; ++i) {
+        const [a, b, c] = seeds[i];
+        const age = (a + t * (.33 + .34 * b) + cx) % 1;
+        const px = fx + r * ((b - .5) * .49 + .23 * age * Math.sin(t * 3 + i));
+        const py = fy - r * (.16 + age * (1.12 + c));
+        ctx.globalAlpha = .86 * Math.sin(Math.PI * age) * (1 - age);
+        ctx.fillStyle = '#ffe3ad';
+        ctx.beginPath();
+        ctx.ellipse(px, py, unit * (.55 + c), unit * (1 + 1.55 * c), .31 * Math.cos(t + i), 0, tau);
+        ctx.fill();
+      }
     }
     for (const [cx, cy, spread, depth, colour] of highlights[name] || []) {
       ctx.fillStyle = colour;
@@ -76,42 +105,33 @@ export function sceneLight(canvas, reduce) {
         if (shine < .3) continue;
         const px = (cx + (a - .5) * spread * (.55 + b) + .24 * Math.cos(phase)) * width / 100;
         const py = (cy + b * depth + .14 * Math.sin(phase)) * height / 100;
-        ctx.globalAlpha = shine * shine * .54;
+        ctx.globalAlpha = shine * shine * .47;
         ctx.beginPath();
         ctx.ellipse(px, py, (1 + b * 6) * unit * shine, .75 * unit, 0, 0, tau);
         ctx.fill();
       }
     }
-    if (name === 'ivy' || name === 'goblet') {
-      const ivy = name === 'ivy';
-      const phase = (t % 3.6) / 3.6;
-      ctx.strokeStyle = ivy ? '#cbf6ff' : '#ffe6ac';
-      for (const d of [phase, phase - .13]) {
-        if (d < 0) continue;
-        const r = width * (.01 + d * .12);
-        ctx.globalAlpha = .42 * (1 - d);
-        ctx.beginPath();
-        ctx.ellipse(width * (ivy ? .505 : .49), height * (ivy ? .685 : .395), r, r * (ivy ? .13 : .31), 0, 0, tau);
-        ctx.stroke();
-      }
-    }
-    const night = ['tower', 'lake', 'lake-tall', 'approach', 'candles'].includes(name);
-    ctx.fillStyle = night ? '#fff6db' : '#ffdc92';
+    const night = sky.has(name);
+    ctx.fillStyle = night ? '#fff6e1' : '#ffe5bd';
     for (const [a, b, c] of seeds) {
-      const fx = width * a + (night ? 0 : 10 * Math.sin(.7 * t + a * 10));
-      const fy = height * (night ? b * .24 : (b + 1 - (t * (.008 + .012 * c)) % 1) % 1);
-      ctx.globalAlpha = (.34 + .3 * Math.sin(1.6 * t + 19 * a + 17 * b)) * Math.sin(Math.PI * b);
+      const fx = width * a + (night ? 0 : 16 * Math.sin(.7 * t + a * 10));
+      const phase = (b + 1 - (t * (.012 + .023 * c)) % 1) % 1;
+      const fy = height * (night ? b * .24 : phase);
+      if (fx + x < 0 || fx + x > w || fy + y < 0 || fy + y > h) continue;
+      const fade = night ? 1 : Math.sin(Math.PI * phase);
+      const light = name === 'library' || name === 'stairs' ? .9 : .63;
+      ctx.globalAlpha = light * (.6 + .4 * Math.sin(1.6 * t + 19 * a + b * 17)) * fade;
       ctx.beginPath();
-      ctx.arc(fx, fy, (.45 + c * 1.15) * unit, 0, tau);
+      ctx.arc(fx, fy, (.45 + c * 1.25) * unit, 0, tau);
       ctx.fill();
     }
   }
 
   function resume() {
-    if (!ctx) return;
     if (!view || reduce.matches || paused || document.hidden) {
+      if (frame == null) return;
       cancelAnimationFrame(frame);
-      frame = null;
+      frame = last = null;
       ctx.resetTransform();
       ctx.clearRect(0, 0, canvas.width, canvas.height);
     } else frame ??= requestAnimationFrame(light);
@@ -120,6 +140,10 @@ export function sceneLight(canvas, reduce) {
   reduce.addEventListener('change', resume);
   return {
     project(next) {
+      if (view?.name !== next.name) {
+        elapsed = 0;
+        last = null;
+      }
       view = next;
       const scale = Math.min(1, 1440 / next.w, 1080 / next.h);
       const width = Math.round(next.w * scale);

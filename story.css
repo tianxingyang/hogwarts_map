@@ -79,7 +79,20 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--gold); outline-
   pointer-events: none;
   object-fit: cover;
 }
-.painting { transform-origin: 0 0 }
+/* Grade each painting separately so the two layers of a dissolve retain
+   their own colour. Text, route markers and parchment keep their contrast. */
+.painting {
+  transform-origin: 0 0;
+  --chroma: .68;
+  filter: saturate(var(--chroma));
+}
+.painting:is([data-art="lake"], [data-art="approach"], [data-art="reflection"],
+             [data-art="tower"], [data-art="cove"], [data-art="ivy"]) { --chroma: .62 }
+.painting:is([data-art="hall"], [data-art="candles"], [data-art="goblet"],
+             [data-art="kitchen"], [data-art="room"], [data-art="unveiled"],
+             [data-art="passage"], [data-art="turn"]) { --chroma: .57 }
+.painting:is([data-art="pear"], [data-art="handle"]) { --chroma: .71 }
+.painting[data-art="eyepiece"] { --chroma: .78 }
 .painting:not([style]) img { object-position: 47% 4% }
 .painting.camera { transition: transform var(--t-look) var(--ease-nav) }
 #story[data-busy] #choices { cursor: progress }

@@ -124,6 +124,7 @@ const hasSights = key => walking ? !walks[key].hideSights : !['sent','perch','ke
 function newPicture(name) {
   const picture = document.createElement('picture');
   picture.className = 'painting';
+  picture.dataset.art = name;
   if (portraits[name]) {
     const portrait = document.createElement('source');
     portrait.media = tall.media;

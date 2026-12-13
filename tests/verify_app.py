@@ -40,6 +40,8 @@ REQUIRED_ASSETS = [
     "/js/story.js",
     "/js/walk.js",
     "/js/scenery.js",
+    "/js/flight.js",
+    "/js/atmosphere.js",
     "/js/ambience.js",
     "/data/story.js",
     "/data/walk.js",
