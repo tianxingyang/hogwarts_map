@@ -6,6 +6,9 @@ import * as walk from '../data/walk.js';
 import * as sourceData from '../data/hogwarts_data.js';
 import * as spatial from '../data/castle_spatial.js';
 import { story } from '../data/locales/en-story.js';
+import { exploration } from '../data/locales/en-exploration.js';
+import { scenes } from '../data/exploration.js';
+import { regions } from '../js/destinations.js';
 import { ui } from '../data/locales/en-ui.js';
 import { atlas } from '../data/locales/en-atlas.js';
 import { app } from '../data/locales/en-app.js';
@@ -36,7 +39,7 @@ function compare(source, translated, path) {
   for (const [key, field] of Object.entries(source)) compare(field, translated?.[key], path + '.' + key);
 }
 
-for (const tables of [[app, atlas, svg], [story, ui]]) {
+for (const tables of [[app, atlas, svg], [story, exploration, ui]]) {
   const translations = new Map();
   for (const table of tables) {
     for (const [source, english] of Object.entries(table)) {
@@ -46,7 +49,8 @@ for (const tables of [[app, atlas, svg], [story, ui]]) {
     }
   }
 }
-visit({ narrative, walk }, story);
+visit({ narrative, walk, scenes }, { ...story, ...exploration });
+visit(regions, ui);
 visit({ catalogue, spatial }, atlas);
 const records = { ...first, ...second };
 assert.equal(Object.keys(records).length, LOCATIONS.length);

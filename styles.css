@@ -3648,3 +3648,38 @@ html.is-page-hidden .route-flow-anim {
   white-space: nowrap;
   text-underline-offset: .25em;
 }
+
+/* Let readers move from the same research entry into the illustrated walk. */
+.explore-stop {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  text-decoration: none;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 15px;
+  border-radius: var(--radius);
+}
+.explore-stop:hover { text-decoration: underline }
+#tour-select {
+  font: 14px var(--font-sans);
+  color: var(--vn-ink);
+  background-color: var(--vn-surface);
+  border: none;
+  border-radius: var(--radius);
+  padding: 6px;
+  width: clamp(115px, 12vw, 182px);
+  min-height: 34px;
+}
+.tour-copy strong { overflow-wrap: anywhere }
+@media (max-width: 1240px) {
+  .tour-actions { flex-wrap: wrap; max-width: 260px }
+  #tour-select { width: 100% }
+}
+@media (max-width: 860px) {
+  .tour-actions { max-width: none }
+  .tour-actions button { flex: 1; padding-inline: 6px }
+  #tour-select { min-height: 44px }
+}

@@ -1,3 +1,6 @@
+import { places } from './story.js';
+import { scenes } from './exploration.js';
+
 // Each path names the next stop, not a claim that the rooms share a door.
 // A pin is anchored to the source painting: [x, y, portraitX?, portraitY?].
 const path = (to, label, pin, sound = 'walk') => ({ to, label, pin, sound });
@@ -31,15 +34,21 @@ export const walks = {
   lake: {
     title: '初抵霍格沃茨',
     text: '没有人划桨，小船却自己离了岸。\n前面那盏船灯一晃，在悬崖下消失了。',
-    paths: [path('cove', '驶向崖下', [55, 55, 66, 42], 'boat')],
+    paths: [
+      path('cove', '驶向崖下', [55, 55, 66, 42], 'boat'),
+      path('black-lake-landing', '黑湖渡口', [18, 53, 12, 56], 'boat'),
+      path('durmstrang-ship', '德姆斯特朗之船', [88, 59, 88, 63], 'boat'),
+    ],
   },
   cove: {
     text: '低头穿过常春藤，四周忽然一片漆黑。\n再见到灯光时，船底已擦上了碎石。有人正沿着岩道往上走。',
-    paths: [path('doors', '沿岩道上行', [86, 35], 'gravel')],
+    paths: [path('doors', '沿岩道上行', [86, 35], 'gravel'),
+      path('movie-entrance-courtyard', '入口庭院', [42, 58], 'gravel')],
   },
   doors: {
     text: '湿漉漉的草叶擦过脚踝。登上最后一级石阶，\n你听见三下敲门声，门里有脚步声越来越近。',
-    paths: [path('entrance', '跨过门槛', [65, 55], 'entrance')],
+    paths: [path('entrance', '跨过门槛', [65, 55], 'entrance'),
+      path('great-lawn', '大草坪', [22, 65], 'gravel')],
   },
   entrance: {
     text: '右手边传来餐具的轻响。楼梯上方，有人在窃窃私语。\n你正犹豫去哪儿，一股热面包的香气从楼下飘了上来。',
@@ -51,7 +60,9 @@ export const walks = {
   },
   hall: {
     text: '金盘碰了一下。隔着长桌，你听见有人小声说，\n“想找厨房？去楼下挠一挠那幅画里的梨。”',
-    paths: [path('pear', '经门厅下楼', [50, 64, 50, 62])],
+    paths: [path('pear', '经门厅下楼', [50, 64, 50, 62]),
+      path('violet-rear-chamber', '礼堂后室', [76, 48]),
+      path('waiting-chamber', '新生等候室', [19, 47])],
   },
   pear: {
     text: '烤面包的香味到了这里，忽然浓得不像话。\n你贴近画布，听见里面有人把锅盖放下了。',
@@ -65,7 +76,9 @@ export const walks = {
   },
   kitchen: {
     text: '一只小精灵把热蛋糕塞到你手里。你咬了一口，\n顺着四张长桌望过去，忽然想起楼上礼堂里的座次。',
-    paths: [path('entrance', '回到门厅', [50, 68])],
+    paths: [path('entrance', '回到门厅', [50, 68]),
+      path('hufflepuff-common-room', '赫奇帕奇休息室', [79, 50]),
+      path('potions-classroom', '魔药课教室', [16, 47])],
   },
   stairs: {
     text: '画里的老先生问你要去哪儿。你还没开口，他先压低了声音。\n“要是找不到练习的地方，去楼上找跳芭蕾的巨怪。”',
@@ -77,15 +90,18 @@ export const walks = {
   },
   library: {
     text: '天色一点一点暗下来。羽毛笔停住了，\n有人合上书，抱着望远镜从你身旁匆匆走过。',
-    paths: [path('tower', '去上天文课', [52, 46]), path('stairs', '回大楼梯', [37, 69])],
+    paths: [path('tower', '去上天文课', [52, 46]), path('stairs', '回大楼梯', [37, 69]),
+      path('mirror-of-erised-room', '厄里斯魔镜', [86, 35])],
   },
   tower: {
     text: '午夜，最后几级螺旋梯通向星空。\n你把星图压在肘下。风是从湖那边来的。',
-    paths: [path('owlery', '清晨去西塔楼', [23, 51]), path('stairs', '沿螺旋梯下楼', [72, 66])],
+    paths: [path('owlery', '清晨去西塔楼', [23, 51]), path('stairs', '沿螺旋梯下楼', [72, 66]),
+      path('ravenclaw-tower', '拉文克劳塔楼', [54, 32])],
   },
   owlery: {
     text: '你刚伸出手，那只褐色的猫头鹰就挪近了几步。\n你告诉它今天没有信。它犹豫了一下，还是留在了你身边。',
-    paths: [path('stairs', '下西塔楼', [39, 66]), path('tower', '午夜去观星', [60, 37])],
+    paths: [path('stairs', '下西塔楼', [39, 66]), path('tower', '午夜去观星', [60, 37]),
+      path('flitwick-office', '弗立维办公室', [82, 52])],
   },
   passage: {
     text: '你想找一间没人打扰的练习室。挂毯对面的墙光秃秃的。\n你把这个念头牢牢记在心里，沿墙走向窗边。',
@@ -111,6 +127,33 @@ export const walks = {
   room: {
     title: '有求必应屋',
     text: '你轻轻带上门。走廊里的声音一下子都消失了。\n书架、丝垫，还有足够宽敞的空地。正是你需要的地方。',
-    paths: [path('stairs', '走回大楼梯', [48, 68])],
+    paths: [path('stairs', '走回大楼梯', [48, 68]),
+      path('gryffindor-common-room', '格兰芬多休息室', [21, 49]),
+      path('headmaster-office', '校长办公室', [82, 41])],
   },
 };
+
+// Keep old save keys and the two interactive approaches. A first visit starts
+// outside the secret entrance. Only a visit to the room itself counts.
+export const atlasKeys = {
+  'black-lake': 'lake',
+  'ivy-curtain-boathouse': 'cove',
+  'oak-front-doors': 'doors',
+  'entrance-hall': 'entrance',
+  'marble-staircase': 'stairs',
+  'great-hall': 'hall',
+  library: 'library',
+  'room-of-requirement': 'room',
+  kitchens: 'kitchen',
+  'astronomy-tower': 'tower',
+  'west-tower-owlery': 'owlery',
+};
+export const approaches = { kitchen: 'pear', room: 'passage' };
+
+const stops = { ...places, ...secretPlaces, ...scenes };
+for (const [id, scene] of Object.entries(scenes)) {
+  walks[id] = {
+    text: scene.text,
+    paths: scene.exits.map(([to, x, y]) => path(to, stops[to].name, [x, y])),
+  };
+}

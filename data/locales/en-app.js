@@ -1,4 +1,8 @@
 export const app = {
+  '在自由探索中前往': 'Visit in free exploration',
+  '精选导览与全部地点': 'Highlights and all places',
+  '精选导览': 'Highlights',
+  '全部地点': 'All places',
   // Atlas shell
   '霍格沃茨全境立体图卷 · 空间考据与建筑图谱': 'Hogwarts Atlas · The Castle and Its Grounds',
   '霍格沃茨图谱': 'Hogwarts Atlas',

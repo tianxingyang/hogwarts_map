@@ -23,6 +23,30 @@ const flames = {
   turn: [[13, 16, 1.2], [55, 42, .7]],
   unveiled: [[86, 15, 1.2], [38, 47, .7]],
   room: [[13, 8, 1.2], [90, 10, 1.2], [27, 32, .8], [67, 36, .8]],
+  'hogsmeade-station': [[51, 21, 1.05], [18.6, 42, .55]],
+  'black-lake-landing': [[73.5, 61, .74], [28, 58, .53]],
+  'carriage-road': [[34.6, 38, .74], [55, 36, .83]],
+  'hagrids-hut': [[47, 60, 1.3]],
+  'gatehouse-img02': [[41, 46, .64], [67, 49, .72]],
+  'event-harry-patronus': [[7.9, 55, .73]],
+  'hogsmeade-village': [[24.5, 47, .6], [79, 46, .6]],
+  'three-broomsticks': [[45, 42, 1.1]],
+  'hogs-head': [[27, 63, .49]],
+  'filchs-office': [[72, 48, .72]],
+  staffroom: [[97, 66, .9]],
+  'waiting-chamber': [[96, 38, .6]],
+  'petrified-corridor': [[74, 25, .86]],
+  'forbidden-corridor-4f': [[80, 22, .98]],
+  'one-eyed-witch': [[27, 23, .7]],
+  'tapestry-shortcut-5f': [[87, 19, .76]],
+  'collapsed-hogsmeade-passage': [[74, 29, .62]],
+  'gryffindor-shortcut-5f': [[72, 30, .63]],
+  'gryffindor-common-room': [[50, 54, 1.15]],
+  'flitwick-office': [[96, 72, .59]],
+  'potions-classroom': [[47, 68, .73]],
+  'slytherin-common-room': [[50, 60, .74]],
+  'hufflepuff-common-room': [[54, 48, .75]],
+  'movie-dark-tower': [[15, 20, .61]],
 };
 
 // Ripple fields below the moon and the windows. Offset, waterline, extent,
@@ -35,10 +59,18 @@ const highlights = {
   reflection: [[10, 10, 8, 49, '#ffedcc'], [55, 14, 33, 30, '#ffbf64']],
   ivy: [[25, 54, 5, 19, '#b1e5ff']],
   tower: [[56, 46, 3, 7, '#cfe6ff']],
+  'black-lake-landing': [[50, 41, 6, 14, '#cfe6ff'], [77, 68, 6, 21, '#ffbd68']],
+  'durmstrang-ship': [[50, 73, 18, 19, '#e5b683'], [87, 71, 12, 26, '#efbe9d']],
+  'event-harry-patronus': [[54, 49, 22, 13, '#b2e5ff']],
+  'petrified-corridor': [[53, 58, 4, 24, '#ffcb86']],
+  'prefects-bathroom': [[55, 56, 27, 16, '#befff7']],
+  'gregory-corridor': [[65, 56, 15, 28, '#e1f5e3']],
+  'chamber-of-secrets': [[38, 74, 26, 24, '#7af3ca']],
 };
 
 const openFire = new Set(['doors', 'stairs', 'entrance', 'entrance-tall', 'pear', 'handle',
-  'passage', 'turn', 'unveiled', 'kitchen', 'room']);
+  'passage', 'turn', 'unveiled', 'kitchen', 'room', 'hagrids-hut', 'forbidden-corridor-4f',
+  'gryffindor-common-room', 'slytherin-common-room', 'hufflepuff-common-room']);
 const sky = new Set(['tower', 'lake', 'lake-tall', 'approach', 'candles']);
 const seeds = Array.from({ length: 68 }, () => [Math.random(), Math.random(), Math.random()]);
 const tau = Math.PI * 2;
@@ -112,10 +144,11 @@ export function sceneLight(canvas, reduce) {
       }
     }
     const night = sky.has(name);
+    const snow = name === 'hogsmeade-village' || name === 'shrieking-shack';
     ctx.fillStyle = night ? '#fff6e1' : '#ffe5bd';
     for (const [a, b, c] of seeds) {
       const fx = width * a + (night ? 0 : 16 * Math.sin(.7 * t + a * 10));
-      const phase = (b + 1 - (t * (.012 + .023 * c)) % 1) % 1;
+      const phase = snow ? (b + t * (.05 + .079 * c)) % 1 : (b + 1 - (t * (.012 + .023 * c)) % 1) % 1;
       const fy = height * (night ? b * .24 : phase);
       if (fx + x < 0 || fx + x > w || fy + y < 0 || fy + y > h) continue;
       const fade = night ? 1 : Math.sin(Math.PI * phase);

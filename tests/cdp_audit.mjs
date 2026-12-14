@@ -2353,6 +2353,22 @@ async function runViewportPass(cdp, width, height, isPrimaryDesktop) {
     if (visitedStops !== 9) {
       throw new Error(`[${vpTag}] Expected 9 Guided Tour stops, visited ${visitedStops}`);
     }
+    await evalJs(cdp, () => {
+      const select = document.querySelector('#tour-select');
+      const options = select.querySelectorAll('option[value^="all-"]');
+      if (options.length !== 103) throw Error('Incomplete atlas itinerary');
+      select.value = 'all-85';
+      select.dispatchEvent(new Event('change'));
+    });
+    await waitForSettle(cdp, `${vpTag}/tour-deep`, { expectInspectorOpen: true });
+    await expectText(cdp, '#tour-step-badge', '86 / 103');
+    await expectText(cdp, '#tour-title', '密室');
+    const fullTour = await evalJs(cdp, () => Boolean(
+      document.querySelector('#castle-spatial-stage[data-active-floor="deep"]') &&
+      document.querySelector('#inspector .explore-stop[href$="place=chamber-of-secrets"]')
+    ));
+    if (!fullTour) throw Error('Complete itinerary lost the walk link or floor');
+    await auditGeometry(cdp, `${vpTag}/tour-deep`);
 
     // Exit tour mode
     await evalJs(cdp, () => {
@@ -2862,6 +2878,8 @@ async function runStoryPass(cdp) {
   };
   await click('#map');
   await expect('[data-go="kitchen"]', false);
+  await expect('[data-place="kitchens"][data-go="pear"]');
+  await expect('[data-place="room-of-requirement"][data-go="room"]');
   await click('[data-go="entrance"]');
   await check('entrance', 'entrance-tall', true);
   const follow = async key => {
@@ -2982,6 +3000,103 @@ async function runStoryPass(cdp) {
   console.log('  OK: story paths, detail art, mobile observations, journal, replay, map, hidden UI, both letters and postscript');
 }
 
+async function runDirectoryPass(cdp) {
+  // The preceding story pass has opened both hidden rooms and written a letter.
+  const click = sel => evalFn(cdp, s => document.querySelector(s).click(), sel);
+  await click('#map');
+  await click('[data-directory]');
+  const count = await evalJs(cdp, () => document.querySelectorAll('#panel[open] [data-place]').length);
+  if (count !== 103) throw Error('Incomplete walk directory: ' + count);
+  await evalJs(cdp, () => {
+    const input = document.querySelector('.directory-tools input');
+    const query = text => {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      return Array.from(document.querySelectorAll('.destination'), el => el.dataset.place);
+    };
+    for (const term of ['圖書館', '图书馆', 'Hogwarts Library']) {
+      if (!query(term).includes('library')) throw Error('Missing map search match for ' + term);
+    }
+    if (query('no-actual-place-9000').length) throw Error('Expected an empty directory');
+    document.querySelector('[data-reset]').click();
+    const region = document.querySelector('.directory-tools select');
+    region.value = 'hogsmeade';
+    region.dispatchEvent(new Event('change'));
+    if (document.querySelectorAll('.destination').length !== 13) throw Error('Wrong village list');
+    if (query('Honeydukes').length !== 1) throw Error('Expected a single village match');
+    input.focus();
+  });
+  await sendKey(cdp, 'Enter', 'Enter', 13);
+  const waitPage = key => evalFn(cdp, async page => {
+    const end = performance.now() + 3000;
+    while (document.querySelector('#story').dataset.page !== page) {
+      if (performance.now() > end) throw Error('Failed to switch to ' + page);
+      await new Promise(requestAnimationFrame);
+    }
+  }, key);
+  await waitPage('honeydukes');
+  await click('#mode');
+  await waitPage('sent');
+  await expectText(cdp, '#caption', 'Epilogue');
+  await click('#mode');
+  await waitPage('honeydukes');
+  await cdp.send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+  });
+  try {
+    // Keep each call well below the CDP timeout, even on slow machines.
+    for (let first = 0; first < count; first += 8) {
+      await evalFn(cdp, async (start, end) => {
+        const story = document.querySelector('#story');
+        for (let i = start; i < end; ++i) {
+          document.querySelector('#map').click();
+          const row = document.querySelectorAll('.destination')[i];
+          const key = row.dataset.go;
+          row.scrollIntoView({ block: 'center' });
+          const thumb = row.querySelector('img');
+          thumb.loading = 'eager';
+          await thumb.decode();
+          row.click();
+          const until = performance.now() + 3500;
+          while (story.dataset.page !== key || story.hasAttribute('aria-busy')) {
+            if (performance.now() > until) throw Error('Could not enter ' + key);
+            await new Promise(requestAnimationFrame);
+          }
+          const img = document.querySelector('#stage picture:last-child img');
+          if (!img.naturalWidth || !img.alt || !document.querySelector('#lines').textContent.trim()) {
+            throw Error('Missing art or narrative for ' + key);
+          }
+          if (!document.querySelector('.sight:not([hidden]):not(.offscreen)')) {
+            throw Error('No visible observation at ' + key);
+          }
+          for (const button of document.querySelectorAll('.way, .sight:not([hidden])')) {
+            const r = button.getBoundingClientRect();
+            if (!button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) {
+              throw Error('Obstructed path from ' + key + ' to ' + button.dataset.to);
+            }
+          }
+          document.querySelector('#journal').click();
+          const entry = document.querySelector('#panel[open] .atlas-stop');
+          if (!entry || !entry.href.endsWith('place=' + row.dataset.place) ||
+              !document.querySelector('#panel [data-observe]') ||
+              /undefined|[\u3400-\u9fff]/u.test(document.querySelector('#contents').innerText)) {
+            throw Error('Incomplete English journal for ' + key);
+          }
+          document.querySelector('#close').click();
+        }
+      }, first, Math.min(first + 8, count));
+    }
+    await expectText(cdp, '#map-total', '103/103');
+    await click('#map');
+    await click('[data-filter="new"]');
+    await expectText(cdp, '.directory-empty', 'visited every place');
+    await click('#close');
+    console.log('  OK: 103 walk scenes, thumbnails, journals, mobile paths, search and previous story position');
+  } finally {
+    await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+  }
+}
+
 async function runAtlasLanguages(cdp) {
   // Arrival from the English story uses a plain URL. No language query
   // should be needed to recover the saved preference on a different page.
@@ -3097,6 +3212,7 @@ async function main() {
     });
 
     await runStoryPass(cdp);
+    await runDirectoryPass(cdp);
     const loadDone = new Promise((resolve) => {
       cdp.on('Page.loadEventFired', () => resolve());
     });

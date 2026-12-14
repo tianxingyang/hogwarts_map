@@ -99,6 +99,7 @@ const state = {
   legendOpen: false,
   bvfOpen: false,
   tourActive: false,
+  tourAll: false,
   tourIndex: 0,
   panZoom: { scale: 1, tx: 0, ty: 0 },
 };
@@ -145,6 +146,7 @@ const dom = {
   tourStepBadge: document.getElementById("tour-step-badge"),
   tourTitle: document.getElementById("tour-title"),
   tourCaption: document.getElementById("tour-caption"),
+  tourSelect: document.getElementById("tour-select"),
   tourPrev: document.getElementById("tour-prev"),
   tourNext: document.getElementById("tour-next"),
   tourExit: document.getElementById("tour-exit"),
@@ -1137,6 +1139,7 @@ function renderInspector() {
         <figcaption class="insp-art-caption">${esc(locArt.caption)}</figcaption>
       </figure>
 
+      <a class="explore-stop" href="./?place=${encodeURIComponent(loc.id)}">${esc(t("在自由探索中前往"))} →</a>
       <p class="vn-narrative">${esc(loc.summary)}</p>
       <img class="marauder-divider" src="${esc(FOOTPRINTS_STRIP_SRC)}" alt="" aria-hidden="true">
 
@@ -1303,6 +1306,14 @@ function renderBvfDrawer() {
   }).join("");
 }
 
+// Keep the nine curated stops (including route views) and offer every
+// atlas entry as a second itinerary in the same player.
+const allStops = LOCATIONS.map(loc => ({
+  locationId: loc.id, title: loc.name, caption: loc.summary,
+  floorId: loc.floorId, view: loc.zone === "underground" ? "castle" : loc.zone,
+}));
+const itinerary = () => state.tourAll ? allStops : TOUR_STOPS;
+
 function renderTourBar() {
   if (!state.tourActive) {
     dom.tourBar.classList.add("hidden");
@@ -1312,15 +1323,17 @@ function renderTourBar() {
     syncCastleHudVisibility();
     return;
   }
-  const stop = TOUR_STOPS[state.tourIndex] || TOUR_STOPS[0];
+  const stops = itinerary();
+  const stop = stops[state.tourIndex];
+  dom.tourSelect.value = `${state.tourAll ? "all" : "short"}-${state.tourIndex}`;
   dom.tourBar.classList.remove("hidden");
   dom.btnTour.classList.add("active");
   dom.btnTour.setAttribute("aria-pressed", "true");
-  dom.tourStepBadge.textContent = `${state.tourIndex + 1} / ${TOUR_STOPS.length}`;
+  dom.tourStepBadge.textContent = `${state.tourIndex + 1} / ${stops.length}`;
   dom.tourTitle.textContent = stop.title;
   dom.tourCaption.textContent = stop.caption;
   dom.tourPrev.disabled = state.tourIndex <= 0;
-  dom.tourNext.disabled = state.tourIndex >= TOUR_STOPS.length - 1;
+  dom.tourNext.disabled = state.tourIndex >= stops.length - 1;
   renderOverviewChronicleBar();
   syncCastleHudVisibility();
 }
@@ -1534,9 +1547,10 @@ function navigateToRoute(routeId, { closeDrawers = true, openInspector = true } 
 }
 
 function applyTourStop(idx) {
-  const clamped = Math.max(0, Math.min(TOUR_STOPS.length - 1, idx));
+  const stops = itinerary();
+  const clamped = Math.max(0, Math.min(stops.length - 1, idx));
   state.tourIndex = clamped;
-  const stop = TOUR_STOPS[clamped];
+  const stop = stops[clamped];
 
   const comingFromOverview = state.activeView === "overview";
   const prevView = state.activeView;
@@ -2324,10 +2338,27 @@ function initEvents() {
     }
   });
 
-  // Guided tour
+  // Each group plays through independently with the same previous/next controls.
+  for (const [mode, title, stops] of [
+    ["short", t("精选导览"), TOUR_STOPS],
+    ["all", t("全部地点"), allStops],
+  ]) {
+    const group = document.createElement("optgroup");
+    group.label = title;
+    stops.forEach((stop, i) => {
+      group.append(new Option(`${title} · ${i + 1}. ${stop.title}`, `${mode}-${i}`));
+    });
+    dom.tourSelect.append(group);
+  }
+  dom.tourSelect.addEventListener("change", () => {
+    const [mode, index] = dom.tourSelect.value.split("-");
+    state.tourAll = mode === "all";
+    applyTourStop(Number(index));
+  });
   dom.btnTour.addEventListener("click", () => {
     state.tourActive = !state.tourActive;
     if (state.tourActive) {
+      state.tourAll = false;
       applyTourStop(0);
     } else {
       renderTourBar();
@@ -2494,7 +2525,15 @@ function init() {
   renderLegend();
   renderBvfDrawer();
   initEvents();
-  fullRender({ resetZoom: !previous });
+  const url = new URL(location.href);
+  const place = url.searchParams.get("place");
+  if (!previous && locationsById.has(place)) {
+    navigateToLocation(place);
+    url.searchParams.delete("place");
+    history.replaceState(history.state, "", url);
+  } else {
+    fullRender({ resetZoom: !previous });
+  }
   if (state.legendOpen) setLegendOpen(true);
   if (state.bvfOpen) setBvfOpen(true);
   if (previous) document.getElementById("language-select").focus({ preventScroll: true });

@@ -1,6 +1,10 @@
 import { t, localize, register, installLanguages } from './i18n.js';
 import { story as englishStory } from '../data/locales/en-story.js';
 import { ui } from '../data/locales/en-ui.js';
+import { exploration } from '../data/locales/en-exploration.js';
+import { scenes } from '../data/exploration.js';
+import { arrival, byId, byKey, countVisited, destinations } from './destinations.js';
+import { openDirectory } from './directory.js';
 import { walks, secretPlaces } from '../data/walk.js';
 import { arrange, artOf, locationOf, readWalk, renderWays, routeAt, storyLine } from './walk.js';
 import { sceneLight } from './scenery.js';
@@ -8,12 +12,12 @@ import { entries, pages as sourcePages, places as storyPlaces } from '../data/st
 import { createAmbience } from './ambience.js';
 
 const $ = id => document.getElementById(id);
-register(englishStory, ui);
-const sourcePlaces = { ...storyPlaces, ...secretPlaces };
+register(englishStory, exploration, ui);
+const sourcePlaces = { ...storyPlaces, ...secretPlaces, ...scenes };
 let places = localize(sourcePlaces);
 let pages = localize(sourcePages);
 let walking = true;
-let walk = readWalk();
+let walk;
 let view;
 const story = $('story');
 const stage = $('stage');
@@ -23,8 +27,9 @@ const ambience = createAmbience();
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 const tall = matchMedia('(max-aspect-ratio: 3/4)');
 const saveKey = 'hogwarts.walk.1';
+const requestedStop = byId.get(new URL(location.href).searchParams.get('place'));
 const icon = id => `<svg class="icon" aria-hidden="true"><use href="#i-${id}"/></svg>`;
-const source = id => `assets/story/${id}.webp`;
+const source = id => `assets/${Object.hasOwn(scenes, id) ? 'walk' : 'story'}/${id}.webp`;
 let trail = ['lake'];
 let future = [];
 let notes = {};
@@ -43,7 +48,7 @@ try {
   if (Array.isArray(saved?.trail) && saved.trail.length &&
       saved.trail.every(validPage)) {
     trail = saved.trail;
-    walk = readWalk(saved.walk);
+    if (saved.walk) walk = readWalk(saved.walk);
     walking = saved.walking !== false;
     if (Array.isArray(saved.future) && saved.future.every(validPage)) future = saved.future;
     for (const [index, value] of Object.entries(saved.notes ?? {})) {
@@ -52,6 +57,10 @@ try {
     if (Array.isArray(saved.seen)) saved.seen.forEach(key => seen.add(key));
   }
 } catch { /* Reading remains available if the browser blocks storage. */ }
+
+// Entering from the atlas for the first time shouldn't create a visit to
+// the lake, nor a back button pointing at a scene the reader never saw.
+walk ??= readWalk(requestedStop ? { path: [arrival(requestedStop.key, new Set())] } : null);
 
 const current = () => walking ? walk.path.at(-1) : trail.at(-1);
 const scene = () => walking ? locationOf(current()) : pages[current()][0];
@@ -187,11 +196,11 @@ function showPicture(picture, animate, step) {
   } else last.remove();
 }
 
-function restoreError() {
+function restoreError(key, free) {
   const box = $('notice');
   const retry = document.createElement('button');
   retry.textContent = t('重新载入');
-  retry.onclick = () => go(current(), { initial: true, retry: true });
+  retry.onclick = () => go(key, { initial: true, retry: true, free });
   box.replaceChildren(t('插画载入失败，已保留进度。'), retry);
   retry.focus();
 }
@@ -235,7 +244,7 @@ async function go(key, { rewind, initial = false, detail = null, resume = false,
     } catch {
       if (token !== pending) return;
       cancelPending();
-      if (initial) return restoreError();
+      if (initial) return restoreError(key, free);
       notify(t('插画未能载入，请再试一次'));
       return;
     }
@@ -281,11 +290,17 @@ async function go(key, { rewind, initial = false, detail = null, resume = false,
   story.dataset.page = key;
   story.toggleAttribute('data-observing', detail !== null);
   setLocationText();
-  ambience.setScene(id);
+  ambience.setScene(places[id].ambience ?? id);
   if (!initial) ambience.cue(detail !== null ? 'observe' : returning || rewind !== undefined || switching ? '' : step?.sound ?? key);
   save();
+  if (initial && requestedStop) {
+    const url = new URL(location.href);
+    url.searchParams.delete('place');
+    history.replaceState(history.state, '', url);
+  }
   read(!initial, keyboard && origin === document.activeElement, !changed && (returning || detail !== null));
   if (detail === null) preload(key);
+  if (initial) openSharedMap();
 }
 
 // Resolve labels only after the illustration is ready: the reader may have
@@ -293,6 +308,9 @@ async function go(key, { rewind, initial = false, detail = null, resume = false,
 function setLocationText() {
   const place = places[scene()];
   $('place').textContent = place.name;
+  const count = countVisited(walk.visited);
+  $('map-total').textContent = `${count}/${destinations.length}`;
+  $('map').setAttribute('aria-label', walking ? t('地图，已到访 {0} / {1}', count, destinations.length) : t('地图'));
   $('english').textContent = place.en;
   story.classList.toggle('day', Boolean(place.day));
   document.title = t('霍格沃茨漫游记 · {0}', place.name);
@@ -470,13 +488,17 @@ function position(animate = false) {
   scenery.project({ name: variant(art), w, h, x, y,
     width: width * scale, height: height * scale });
   view = { x, y, width, height, w, h, top, bottom, tall: tall.matches };
-  const placePin = walking && !atDetail ? arrange($('ways'), current(), view) : null;
-  let previous;
-  for (const [index, button] of Array.from($('sights').children).entries()) {
+  const pins = Array.from($('sights').children, (button, index) => {
     const [cx, cy] = coordinates(index);
     const px = x + width * cx / 100;
     const py = y + height * cy / 100;
     const atEdge = px < 25 || px > w - 25;
+    return { button, index, x: px, y: py, atEdge };
+  });
+  const anchor = pins.find(pin => !pin.atEdge);
+  const placePin = walking && !atDetail ? arrange($('ways'), current(), view, anchor) : null;
+  let previous;
+  for (const { index, button, x: px, y: py, atEdge } of pins) {
     button.classList.toggle('offscreen', atEdge);
     button.classList.toggle('right', px > w / 2);
     let left = clamp(px, 25, w - 25);
@@ -485,7 +507,7 @@ function position(animate = false) {
       pyVisible = previous.y + 54 < bottom - 22 ? previous.y + 54 : previous.y - 54;
     }
     if (placePin) {
-      const point = placePin(left, pyVisible);
+      const point = placePin(left, pyVisible, index);
       button.hidden = !point;
       if (!point) continue;
       left = point.cx;
@@ -641,20 +663,14 @@ panel.onclose = () => {
   delete story.dataset.paused;
   scenery.pause(art === 'eyepiece');
 };
+function showDirectory() {
+  openDirectory({
+    openPanel, contents, icon, places, visited: walk.visited, here: scene(), fromStory: !walking,
+  });
+}
+
 $('map').onclick = () => {
-  if (walking) {
-    const stops = [...walk.visited].map(id => {
-      const label = places[id].name;
-      const currentPlace = scene() === id ? 'aria-current="location"' : '';
-      return `<button data-go="${id}" ${currentPlace}>${label}${icon(currentPlace ? 'star' : 'log')}</button>`;
-    }).join('');
-    openPanel('map', t('我的足迹'), `<div class="map-spread">
-      <a class="atlas" href="atlas.html"><img src="assets/overview-world-atlas.png" alt="">
-        <span>${icon('map')}${t('展开全境图谱')}</span></a>
-      <div><h3>${t('走过的地方')}</h3><div class="chapters">${stops}</div>
-      <small>${t('点地名重访。画面上的菱形路标通往下一处，星光下藏着可以细看的东西。')}</small></div></div>`);
-    return;
-  }
+  if (walking) return showDirectory();
   const locations = Object.entries(entries).map(([id, key]) => {
     const here = scene() === id;
     if (id === 'owlery' && sentAlready()) key = 'perch';
@@ -670,18 +686,21 @@ $('map').onclick = () => {
     <div class="chapters">${locations}
       <button data-go="lake">${t('重读序章')}${icon('back')}</button>
     </div></div>
+    <button class="map-all" data-directory>${icon('compass')}${t('自由探索 · 全部地点')}${icon('next')}</button>
     <small>${t('选择地点可直接跳读。全境图谱另收录楼层、路线与书影对照，部分方位为读者推测。')}</small>`);
 };
 
 $('journal').onclick = () => {
   const place = places[scene()];
+  const atlas = byKey.get(scene());
   const list = place.sights.map(([title], index) =>
     `<button class="visit ${seen.has(scene() + index) ? 'seen' : ''}" data-observe="${index}">
       ${icon('star')}<span>${title}</span>${seen.has(scene() + index) ? t('重温') : t('观察')}
     </button>`).join('');
   openPanel('journal', t('漫游手记 · {0}', place.name), `
-    <h3>${place.chapter}</h3><p>${place.book}</p>
-    <h3>${t('画面与原著')}</h3><p>${place.note}</p>
+    <h3>${place.chapter ?? atlas.floor}</h3><p>${place.book ?? atlas.summary}</p>
+    <h3>${t(place.note ? '画面与原著' : '地点手记')}</h3><p>${place.note ?? atlas.note}</p>
+    ${atlas ? `<a class="atlas-stop" href="atlas.html?place=${atlas.id}">${icon('map')}${t('在图谱中查看')}${icon('next')}</a>` : ''}
     ${!hasSights(current()) ? '' : `<h3>${t('此处的细节')}</h3>` + list}
     <small>${t('沿途的对白、家书与见闻为原创。点击画面中的星光可细看。画面超出屏幕时，可以左右拖动。')}</small>
     <small>${walking ? t('沿着菱形路标走，也可按数字键选路，← 沿原路返回。路标会略过途中的楼层与时间，不表示两地直接相邻。') : t('空格或 → 翻到下一页，← 返回上页，H 隐藏界面。遇到岔路时，按 1 或 2 选择。')}</small>`);
@@ -705,12 +724,13 @@ $('log').onclick = () => {
 contents.onclick = event => {
   const btn = event.target.closest('button');
   if (!btn || btn.form) return;
+  if (btn.hasAttribute('data-directory')) return showDirectory();
   const { go: key, observe: index, rewind } = btn.dataset;
   panel.close();
   if (btn.hasAttribute('aria-current')) return;
   if (btn.hasAttribute('data-resume')) go(future.at(-1), { resume: true });
   else if (index !== undefined) observe(Number(index));
-  else if (key) go(key);
+  else if (key) go(key, { free: walking || panel.classList.contains('directory') });
   else if (rewind !== undefined) go(trail[rewind], { rewind: Number(rewind) });
 };
 $('close').onclick = () => panel.close();
@@ -829,4 +849,12 @@ installLanguages(() => {
   document.onfullscreenchange();
   read(false, false, false, true);
 });
-go(current(), { initial: true });
+function openSharedMap() {
+  if (!art || location.hash !== '#map') return;
+  history.replaceState(history.state, '', location.pathname + location.search);
+  if (story.classList.contains('quiet')) toggleUI();
+  showDirectory();
+}
+window.addEventListener('hashchange', openSharedMap);
+if (requestedStop) go(arrival(requestedStop.key, walk.visited), { initial: true, free: true });
+else go(current(), { initial: true });

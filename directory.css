@@ -1,0 +1,149 @@
+/* The moonlit map uses the walk's colours and type. The parchment stays
+   inside the atlas link, leaving a single level surface for the thumbnails. */
+#map-total {
+  font: 14px/1.2 Georgia, serif;
+  letter-spacing: .03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+}
+#story:not([data-walking]) #map-total { display: none }
+#story header .location { min-width: 0 }
+#story header nav, .location .dial { flex-shrink: 0 }
+.way span { white-space: normal; max-width: min(15em, 42vw); text-wrap: balance; line-height: 1.35 }
+#story .way { width: max-content; text-align: center }
+#story .way span { overflow-wrap: anywhere }
+#panel.directory {
+  --rule: #ffffff24;
+  --faint: #c0bdba;
+  --gold: #f6d698;
+  --lit: #ffffff0e;
+  --indent: 28px;
+  color-scheme: dark;
+  color: var(--ivory);
+  background: #10151b;
+  outline: 0;
+  border: 1px solid #e2c68b47;
+  box-shadow: 0 20px 90px #0007;
+  width: min(960px, 94vw);
+  height: min(814px, 92dvh);
+  max-height: 94dvh;
+}
+.directory :focus-visible { outline: 2px solid var(--gold); outline-offset: -3px }
+.directory .panel-head { border-color: var(--rule); padding-block: 9px }
+.directory .panel-head h2 { font-weight: 500; letter-spacing: .08em }
+#panel.directory #contents { padding: 0; overflow: hidden; flex: 1; min-height: 0; line-height: 1.4 }
+/* 960px = 224px for regions + 736px for the list, with 28px inner gutters. */
+.directory-body { display: grid; grid-template-columns: 224px minmax(0, 1fr); height: 100% }
+.region-list {
+  border-right: 1px solid var(--rule);
+  overflow-y: auto;
+  padding: 18px 12px 18px 16px;
+}
+.map-link { display: block; margin: 0 12px 12px; text-decoration: none }
+.map-link img { display: block; width: 100%; aspect-ratio: 1.85; object-fit: cover }
+.map-link span { display: flex; gap: 9px; align-items: center; min-height: 36px; font-size: 14px }
+.map-link .icon { width: 28px }
+.directory #contents .region-list button {
+  width: 100%; padding: 0 12px; min-height: 34px;
+  font-size: 15px; color: var(--faint); justify-content: space-between;
+}
+.region-list button span, .result-total, .travel-total { font-size: 14px; font-variant-numeric: tabular-nums }
+#panel.directory .region-list button[aria-pressed="true"] { color: var(--ivory); background: var(--lit); font-weight: 600 }
+.directory-main { min-width: 0; min-height: 0; display: flex; flex-direction: column }
+.directory-tabs, .directory-tools {
+  margin-inline: var(--indent); display: flex; align-items: center; flex: none; gap: 22px;
+}
+.directory-tabs { border-bottom: 1px solid var(--rule); padding-top: 7px }
+.directory-tabs button { min-width: 0; font-size: 16px; min-height: 48px; color: var(--faint) }
+.directory-tabs button[aria-pressed="true"] { color: var(--ivory); box-shadow: inset 0 -2px var(--ivory) }
+.travel-total { color: var(--gold); margin-left: auto }
+.directory-tools { padding: 16px 0 10px }
+.directory-tools :is(input,select) {
+  font: 15px/1.3 var(--serif);
+  color: var(--ivory); background-color: var(--lit); border: 1px solid var(--rule);
+  padding: 7px 12px; height: 38px; min-width: 0; border-radius: 3px;
+}
+.directory-tools input { width: min(320px, 65%) }
+.directory-tools input::placeholder { color: var(--faint) }
+.directory-tools select, .atlas-mobile { display: none }
+.directory-tools option { background: #10151b }
+.result-total { color: var(--faint); margin-left: auto }
+.mode-hint { padding: 6px var(--indent); color: var(--faint); font-size: 14px }
+.directory-results { flex: 1; padding: 0 var(--indent) 12px; overflow: auto; overscroll-behavior: contain }
+.directory-results, .region-list { scrollbar-width: thin; scrollbar-color: #ffffff47 transparent }
+#panel.directory .destination {
+  width: 100%; min-height: 88px; padding: 12px 0; gap: 18px; font-size: 17px;
+  border-bottom: 1px solid var(--rule); line-height: 1.45;
+}
+.dest-info { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.dest-info strong { font-weight: 500 }
+.dest-info span { display: block; font-size: 14px; color: var(--faint); margin-top: 3px }
+.destination img { background: var(--lit); object-fit: cover; flex: none; border-radius: 2px }
+.dest-state { flex: none; display: flex; align-items: center; font-size: 13px; color: var(--faint); gap: 6px }
+.dest-state .icon { width: 17px; height: 17px; stroke-width: 1.7 }
+.destination[aria-current] :is(strong, .dest-state) { color: var(--gold) }
+.directory-empty { padding: 44px 6px; display: grid; justify-items: center; gap: 10px; color: var(--faint) }
+.directory-empty button { padding-inline: 20px; background: var(--ivory); color: var(--ink); border-radius: 24px }
+.approach-list { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; padding-block: 12px; font-size: 15px }
+.approach-list .icon { width: 23px }
+#panel.directory :is(a, button):hover { color: var(--ivory) }
+#panel.directory .directory-empty button:hover { color: var(--ink) }
+#panel.directory :is(.destination, [data-region]):hover { background: var(--lit) }
+#contents .map-all, #contents .atlas-stop { display: flex; gap: 10px; align-items: center; color: var(--gold); min-height: 44px; margin-top: 10px }
+@media (max-height: 800px) {
+  .map-link img { aspect-ratio: 2.8 }
+  .directory .region-list { padding-top: 10px }
+  .directory .map-link { margin-bottom: 6px }
+}
+@media (max-width: 860px) {
+  #panel.directory { --indent: 18px }
+  .directory-body { grid-template-columns: 1fr }
+  .region-list { display: none }
+  .directory-tools { gap: 12px }
+  .directory-tools input { flex: 1; font-size: 16px }
+  .directory-tools select { display: inline; max-width: 33%; padding-inline: 5px }
+  .directory-tools .atlas-mobile { display: flex; align-items: center; gap: 5px; min-height: 44px; text-decoration: none }
+  .atlas-mobile .icon { width: 18px }
+  .result-total { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  #story[data-walking] #map { flex-direction: column; gap: 1px }
+  #story[data-walking] #map-total { display: block; font-size: 11px }
+}
+@media (max-width: 700px) {
+  #panel.directory { width: 96vw; height: 95dvh; max-height: 95dvh; --indent: 14px }
+  .directory .panel-head { padding-block: 4px }
+  .directory-tabs { gap: 16px; padding-top: 0 }
+  .directory-tabs button { font-size: 15px; min-height: 44px }
+  .travel-total { font-size: 13px }
+  .directory-tools { padding: 7px 0 3px; gap: 8px }
+  .directory-tools :is(select,input) { height: 42px; padding-inline: 6px }
+  .atlas-mobile { font-size: 14px }
+  #panel.directory .destination { font-size: 15px; min-height: 78px; gap: 10px }
+  .destination img { width: 72px; height: 52px }
+  .dest-info span { font-size: 13px }
+  .dest-state { flex-direction: column; font-size: 12px; gap: 3px; max-width: 4.8em; text-align: center }
+  .directory-body { grid-template-columns: minmax(0, 1fr) }
+  .directory-tabs { flex-wrap: wrap; row-gap: 0 }
+  .way span { max-width: 128px }
+}
+@media (max-width: 450px) {
+  #panel.directory .travel-total { position: absolute; top: 17px; right: 58px }
+  #panel.directory .directory-tabs { gap: 24px }
+  .directory-tools .atlas-mobile { flex-direction: column; gap: 1px; font-size: 12px }
+  #story #english { max-width: 100%; line-height: 1.12; letter-spacing: .04em }
+  #story #place { text-wrap: balance; line-height: 1.2; overflow-wrap: anywhere }
+}
+@media (max-width: 370px) {
+  #panel.directory { --indent: 10px }
+  #panel.directory .directory-tabs { gap: 13px }
+  .destination img { width: 58px; height: 47px }
+  #panel.directory .travel-total { font-size: 12px; right: 50px }
+  #story[data-walking] #english { display: none }
+  #story[data-walking] .location .dial { display: none }
+}
+@media (max-height: 510px) {
+  .directory .panel-head { padding-block: 0 }
+  .directory-tabs { padding-top: 0 }
+  .directory-tools { padding-block: 3px }
+  #story[data-walking] #map { flex-direction: row; gap: 5px }
+  #story[data-walking] #map-total { display: block; font-size: 12px }
+}

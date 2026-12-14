@@ -1,6 +1,6 @@
 # 霍格沃茨漫游记
 
-**[进入霍格沃茨](https://tianxingyang.github.io/hogwarts_map/)** · [全境图谱](https://tianxingyang.github.io/hogwarts_map/atlas.html)
+**[进入霍格沃茨](https://tianxingyang.github.io/hogwarts_map/)** · [漫游地图](https://tianxingyang.github.io/hogwarts_map/#map) · [全境图谱](https://tianxingyang.github.io/hogwarts_map/atlas.html)
 
 黑湖对岸的城堡亮着灯。前面那条船驶入峭壁下方，忽然消失了。
 
@@ -22,11 +22,16 @@ Use the globe in the top right to change language. Your place in the story, disc
 
 ### 自由探索
 
+- 打开右上角的[漫游地图](https://tianxingyang.github.io/hogwarts_map/#map)，就能看到图谱的 **103 处地点**。按区域、楼层或「未到访」筛选，也可以用简体中文、繁體中文或英文搜索。只有一项结果时，按回车即可前往。
 - 点击画面里的菱形路标前进，点星光细看。拖动画面环顾四周，方向箭头提示视野外的物件。数字键可以选路，左方向键沿原路返回。H 隐藏或恢复界面。
-- 地图上的「我的足迹」会留下曾经到访的地点。岔路通往不同楼层，路线省略了中间路程和等待时间，不能据此推定房间直接相邻。完整的[全境图谱](atlas.html)仍可查阅。
+- 「我的足迹」可以重访走过的地方。首次选择厨房或有求必应屋时，先去走廊解开机关。地下走廊和八楼走廊单独保留，不计入 103 处地点。手记可以打开[全境图谱](atlas.html)中对应的条目。路线会略过中间路程，有时也会跨越不同学年。
 - 地下走廊的静物画可以用手指或鼠标来回轻挠，也可点星光选择动作。天文塔的望远镜可以拖动和调焦。在楼梯上多听听肖像说的话，或许能找到一间原本不存在的屋子。
 
-[手机开场](docs/screenshots/walk-lake-mobile.webp) · [八楼走廊](docs/screenshots/walk-passage-mobile.webp) · [望远镜](docs/screenshots/walk-telescope.webp)
+![沿着霍格莫德大街走向蜂蜜公爵、三把扫帚或尖叫棚屋](docs/screenshots/walk-high-street.webp)
+
+[全部地点](docs/screenshots/walk-directory.webp) · [手机地图](docs/screenshots/walk-directory-mobile.webp) · [草药课温室](docs/screenshots/walk-greenhouses-mobile.webp) · [拉文克劳塔楼](docs/screenshots/walk-ravenclaw.webp) · [密室](docs/screenshots/walk-chamber.webp) · [八楼走廊](docs/screenshots/walk-passage-mobile.webp) · [望远镜](docs/screenshots/walk-telescope.webp)
+
+也可以直达[温室](https://tianxingyang.github.io/hogwarts_map/?place=greenhouses)，或查看[温室的图谱手记](https://tianxingyang.github.io/hogwarts_map/atlas.html?place=greenhouses)。链接的 `place` 参数使用图谱 ID。全境漫游共 118 个观察点，插画和缩略图都随站点提供。插画说明见[原有 26 幅](docs/illustrations.md)和[新增 92 幅](docs/walk-illustrations.md)。
 
 ### 家书故事
 
@@ -34,7 +39,7 @@ Use the globe in the top right to change language. Your place in the story, disc
 
 - 故事有 27 个叙事节点。按空格或右方向键推进单选页面，数字键 1、2 选择分支。「回顾」可以重读过去的段落。做出不同选择前，还可以一键回到原进度。
 - 在西塔楼点「再添几笔」给信添一段自己的话。文字保存在本地，寄信仅是剧情演出。寄出后重返塔楼，可以重读原信。
-- 两个模式合计覆盖 13 处地点、26 处可观察的细节。读者是未具名的新生，家书、对白与漫游经历是原创。手记区分小说依据、电影改编与绘画取舍。详见[书影依据](docs/scene-sources.md)和[26 幅插画的提示词](docs/illustrations.md)。
+- 家书保留独立剧情。想在途中去其他地方，打开地图选择「自由探索 · 全部地点」，再点左下角「家书故事」就能接着读。读者是未具名的新生，家书、对白与漫游经历是原创。详见[原有场景的书影依据](docs/scene-sources.md)。
 
 [家书开场](docs/screenshots/story.webp) · [黑湖倒影](docs/screenshots/story-water.webp) · [藤帘特写](docs/screenshots/story-leaf.webp) · [竖屏大礼堂](docs/screenshots/story-hall-mobile.webp) · [家书](docs/screenshots/story-letter.webp) · [手机结尾](docs/screenshots/story-mobile-ending.webp)
 
@@ -64,7 +69,7 @@ Use the globe in the top right to change language. Your place in the story, disc
 - **📚 完整结构化考据知识库**：内置 **103 处地点**、**11 个楼层与塔楼层级**、**12 条路线/密道**、**8 处跨层传送门（`crossRefs`）**，每处地点均标注空间方位、原著细节、考据图源与关联通道。
 - **🧭 统一英中楼层换算规范**：全站同步标注人文社校订后的中制楼层（一楼–八楼）与英制楼层（Ground–Seventh Floor），彻底消除翻译错层歧义。
 - **🎬 书影建筑演进对照**：内置 **7 组专题书影对照卡片**与「仅看书影差异」一键过滤，串联原著文字、罗琳手绘草图与斯图尔特·克雷格 / 阿方索·卡隆的电影空间演进。
-- **✨ 9 站沉浸式导览模式**：从霍格莫德车站出发，按主题串联黑湖水路、一楼门厅、地下分流、校长室螺旋梯与五大塔楼，适合直播讲解或向朋友系统介绍霍格沃茨布局。
+- **图谱导览**保留 9 站精选路线。打开导览栏的下拉菜单，在「全部地点」中选择任意一站，即可逐站浏览 103 处地点。地点手记中的「在自由探索中前往」可以切换到对应的漫游画面。
 - **⚡ 纯离线、零构建、零外部依赖**：前端无任何外部 CDN 请求，本地仅需 Python 3 标准库即可启动，亦可直接作为纯静态站点部署至 GitHub Pages。
 
 ---
@@ -192,9 +197,12 @@ CHROME_BIN=/path/to/chrome python3 tests/verify_app.py
 hogwarts_map/
 ├── index.html              # 视觉小说入口
 ├── walk.css                # 路标与观星操作界面
+├── directory.css           # 漫游地图和移动端地点列表
 ├── language.css            # 语言选择器和多语言排版
 ├── story.css               # 漫游界面与横竖屏适配
 ├── assets/story/           # 本地 WebP 插画
+├── assets/walk/            # 以图谱 ID 命名的新增地点插画
+├── assets/thumbnails/      # 地点列表按需载入的预览图
 ├── atlas.html              # 原有地图入口
 ├── styles.css              # 活点地图 / 羊皮纸建筑图谱视觉样式（含移动端响应式）
 ├── server.py               # Python 3 标准库多线程静态服务器（UTF-8 MIME 支持）
@@ -202,6 +210,7 @@ hogwarts_map/
 ├── data/
 │   ├── locales/            # 英式英文文案和离线繁体字转换
 │   ├── walk.js             # 探索路线、观察线索和隐藏房间
+│   ├── exploration.js      # 新场景的见闻、观察点和路标坐标
 │   ├── story.js            # 漫游地点、书影手记、观察点与剧情选项
 │   ├── castle_spatial.js   # 楼层空间数据
 │   └── hogwarts_data.js    # 完整知识库（11 层 / 103 地点 / 12 路线 / 7 书影对照 / 9 站导览）
@@ -210,6 +219,8 @@ hogwarts_map/
 │   ├── atlas-data.js       # 图谱本地化及多语言检索别名
 │   ├── story.js            # 阅读、存档、地图与场景交互
 │   ├── walk.js             # 路标定位、命中判断与足迹
+│   ├── destinations.js     # 图谱条目、存档标识和隐藏入口的对应关系
+│   ├── directory.js        # 漫游地图的检索、分区和到访筛选
 │   ├── scenery.js          # 场景动画时钟、灯火与水光
 │   ├── atmosphere.js       # 湖雾、水滴、烛火与流星
 │   ├── flight.js           # 猫头鹰飞行与飘落的绒羽
@@ -222,6 +233,7 @@ hogwarts_map/
 │   └── screenshots/        # README 预览截图
 └── tests/
     ├── i18n.mjs            # 文案覆盖与占位符校验
+    ├── walk.mjs            # 全地点可达性、回程、旧存档和插画检查
     ├── verify_app.py       # 静态完整性、Schema、HTTP 与 CDP 审核总入口
     └── cdp_audit.mjs       # 零依赖无头 Chromium CDP 交互与防重叠检查（Node 内置 WebSocket）
 ```

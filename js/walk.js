@@ -51,9 +51,9 @@ export function renderWays(container, key, travel) {
   }
 }
 
-// Compact placements take priority over off-crop hints. Sights are also in
-// the journal, so a very short viewport never needs overlapping hit targets.
-export function arrange(container, key, view) {
+// Reserve a visible object before placing directions around it. A clipped
+// hint must never push the only inspectable object out of a small viewport.
+export function arrange(container, key, view, anchor) {
   const { w, top, bottom } = view;
   const placed = [];
   function place(x, y, width, height, required) {
@@ -62,11 +62,19 @@ export function arrange(container, key, view) {
     const left = clamp(x, width / 2 + 6, w - width / 2 - 6);
     let best;
     let score = Infinity;
-    const offsets = [0, -1, 1, -2, 2, -3, 3];
-    for (const dx of offsets) {
-      for (const dy of offsets) {
-        const cx = clamp(left + dx * (width + 8), width / 2 + 6, w - width / 2 - 6);
-        const cy = clamp(y + dy * (height + 10), minY, maxY);
+    // The nearest free spot can be flush with any previously placed edge.
+    // This also works when neighbouring labels have different line counts.
+    const xs = [left], ys = [y];
+    for (const p of placed) {
+      const dx = (width + p.width) / 2 + 6;
+      const dy = (height + p.height) / 2 + 6;
+      xs.push(p.cx - dx, p.cx + dx);
+      ys.push(p.cy - dy, p.cy + dy);
+    }
+    for (const px of xs) {
+      for (const py of ys) {
+        const cx = clamp(px, width / 2 + 6, w - width / 2 - 6);
+        const cy = clamp(py, minY, maxY);
         const distance = Math.hypot(cx - left, cy - clamp(y, minY, maxY));
         if (distance >= score || (!required && distance > 65)) continue;
         if (placed.some(p => Math.abs(p.cx - cx) < (p.width + width) / 2 + 3 &&
@@ -78,18 +86,21 @@ export function arrange(container, key, view) {
     if (best) placed.push(best);
     return best;
   }
-  walks[key].paths.forEach((route, index) => {
+  const reserved = anchor && place(anchor.x, anchor.y, 50, 50, true);
+  for (const [index, route] of walks[key].paths.entries()) {
     const button = container.children[index];
     const { x, y } = projectedPin(route.pin, view);
     const edge = x < 20 ? 'left' : x > w - 20 ? 'right' : '';
     button.dataset.edge = edge;
     const point = place(x, y, button.offsetWidth, button.offsetHeight, true);
+    // If a very shallow window cannot fit both, keep all paths available.
+    if (!point && reserved) return arrange(container, key, view);
     if (point) {
       button.style.left = point.cx + 'px';
       button.style.top = point.cy + 'px';
     }
-  });
-  return (x, y) => place(x, y, 48, 48, false);
+  }
+  return (x, y, index) => index === anchor?.index ? reserved : place(x, y, 50, 50, false);
 }
 
 // Also accept a tap on the object itself, beyond the visible marker. Never

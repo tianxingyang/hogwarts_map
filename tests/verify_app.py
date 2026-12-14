@@ -34,6 +34,11 @@ REQUIRED_ASSETS = [
     "/atlas.html",
     "/story.css",
     "/walk.css",
+    "/directory.css",
+    "/js/directory.js",
+    "/js/destinations.js",
+    "/data/exploration.js",
+    "/data/locales/en-exploration.js",
     "/language.css",
     "/js/i18n.js",
     "/js/atlas-data.js",
@@ -327,7 +332,7 @@ def _collect_frontend_files(*, include_hogwarts_data: bool = True) -> list[str]:
     assert data_files or not include_hogwarts_data, "No data/*.js files found"
     return [index_path, css_path, os.path.join(ROOT_DIR, "atlas.html"),
             os.path.join(ROOT_DIR, "story.css"), os.path.join(ROOT_DIR, "walk.css"),
-            os.path.join(ROOT_DIR, "language.css"), *data_files, *js_files]
+            os.path.join(ROOT_DIR, "language.css"), os.path.join(ROOT_DIR, "directory.css"), *data_files, *js_files]
 
 
 def check_static_offline_integrity() -> None:
@@ -413,6 +418,7 @@ def check_data_module() -> None:
     summary = json.loads(res.stdout.strip())
     print(f"  OK: {summary}")
     subprocess.run(["node", "tests/i18n.mjs"], cwd=ROOT_DIR, check=True)
+    subprocess.run(["node", "tests/walk.mjs"], cwd=ROOT_DIR, check=True)
 
 
 def wait_for_server(base_url: str, proc: subprocess.Popen, timeout: float = 10.0) -> None:
@@ -460,14 +466,18 @@ def check_http_assets(base_url: str) -> None:
         "hall hall-tall candles goblet stairs library pear handle kitchen tower owlery sent "
         "passage turn unveiled room eyepiece"
     ).split()
-    for name in illustrations:
-        with urllib.request.urlopen(f"{base_url}/assets/story/{name}.webp", timeout=5) as resp:
+    images = [f"story/{name}.webp" for name in illustrations]
+    for folder in ("walk", "thumbnails"):
+        images.extend(f"{folder}/{name}" for name in os.listdir(os.path.join(ROOT_DIR, "assets", folder))
+                      if name.endswith(".webp"))
+    for name in images:
+        with urllib.request.urlopen(f"{base_url}/assets/{name}", timeout=5) as resp:
             image = resp.read()
             if resp.status != 200 or resp.headers.get_content_type() != "image/webp":
                 raise AssertionError(f"Unexpected WebP response for {name}: {resp.status}, {resp.headers.get('Content-Type')}")
             if image[:4] != b"RIFF" or image[8:12] != b"WEBP":
-                raise AssertionError(f"Invalid WebP signature for {name}.webp")
-    print(f"  OK 200 {len(illustrations)} story illustrations (WebP)")
+                raise AssertionError(f"Invalid WebP signature for {name}")
+    print(f"  OK 200 {len(images)} illustrations and thumbnails (WebP)")
 
     for path in REQUIRED_BINARY_ASSETS:
         url = base_url + path
