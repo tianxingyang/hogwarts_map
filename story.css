@@ -86,9 +86,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--gold); outline-
   --chroma: .68;
   filter: saturate(var(--chroma));
 }
-.painting:is([data-art="lake"], [data-art="approach"], [data-art="reflection"],
+.painting:is([data-art="lake"],
              [data-art="tower"], [data-art="cove"], [data-art="ivy"]) { --chroma: .62 }
-.painting:is([data-art="hall"], [data-art="candles"], [data-art="goblet"],
+.painting:is([data-art="hall"], [data-art="candles"],
              [data-art="kitchen"], [data-art="room"], [data-art="unveiled"],
              [data-art="passage"], [data-art="turn"]) { --chroma: .57 }
 .painting:is([data-art="pear"], [data-art="handle"]) { --chroma: .71 }
@@ -102,10 +102,6 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--gold); outline-
 #story[data-aiming] #motes { opacity: 0 }
 #motes { transition: opacity var(--t-fast) }
 #story[data-paused] .sight .icon { animation-play-state: paused }
-#story[data-boot] :is(header, footer, #reading, #sights, #stage, #motes) { visibility: hidden }
-#story[data-boot] { background: var(--ink) }
-#story[data-boot] #notice { top: 45%; width: max-content; max-width: 90vw; white-space: normal; pointer-events: auto }
-#story[data-boot] #notice button { text-decoration: underline; color: var(--gold); margin-left: 1em }
 #motes { pointer-events: none; z-index: -3 }
 .shade {
   z-index: -2;
@@ -179,32 +175,6 @@ h2 {
   margin: clamp(12px, 1.75vh, 22px) auto clamp(23px, 3.3vh, 48px);
 }
 #lines span { display: block; text-wrap: balance }
-#page.letter {
-  width: min(740px, 100%);
-  margin: 0 auto clamp(15px, 2.5vh, 32px);
-  padding: clamp(18px, 3vh, 40px) clamp(17px, 3vw, 40px);
-  background: #efdfbe url('assets/parchment-bg.png') center / cover;
-  color: #311b10;
-  outline: 1px solid #91693688;
-  outline-offset: -7px;
-}
-#page.letter h2 { color: #74411c }
-#page.letter h2 svg { width: 20% }
-#page.letter #lines {
-  font-size: clamp(15px, 1.25vw, 21px);
-  line-height: 1.85;
-  letter-spacing: .04em;
-  margin: 10px 0 0;
-  font-family: "Kaiti SC", STKaiti, KaiTi, var(--serif);
-}
-@media (max-width: 480px) {
-  #page.letter #lines { text-align: left; line-height: 1.7 }
-  #page.letter #lines span { text-wrap: pretty }
-}
-@media (max-height: 510px) {
-  #page.letter { padding: 10px 14px; margin-bottom: 10px }
-  #page.letter #lines { line-height: 1.5; font-size: 14px; margin-top: 4px }
-}
 #choices { display: flex; align-items: center; justify-content: center; gap: 18px }
 #choices button {
   font-size: clamp(17px, 1.2vw, 22px);
@@ -272,8 +242,20 @@ h2 {
   transition: opacity var(--t-fast), transform var(--t-fast);
 }
 .sight:focus-visible span { opacity: 1; transform: none }
-#notice { position: absolute; top: 16%; left: 50%; transform: translateX(-50%); font-size: 14px; white-space: nowrap; pointer-events: none }
+#notice {
+  position: fixed;
+  top: 16%;
+  z-index: 4;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 14px;
+  width: max-content;
+  max-width: 92vw;
+  pointer-events: none;
+}
 #notice:not(:empty) { background: var(--ink); padding: .6em 1.3em }
+#notice:has(button), #notice:has(a) { top: 45%; pointer-events: auto }
+#notice button { text-decoration: underline; color: var(--gold); margin-left: 1em }
 #story > :is(.shade, header, footer, #sights, #reading) { transition: opacity var(--t-nav) }
 #story.quiet > :is(.shade, header, footer, #sights, #reading) { opacity: 0 }
 #restore { z-index: 2; cursor: zoom-out }
@@ -310,39 +292,24 @@ dialog::backdrop { background: rgb(2 6 14 / 74%) }
 #contents h3 { font-size: 17px; font-weight: 600; letter-spacing: .05em; color: var(--gold); margin: 20px 0 5px }
 #contents small { display: block; color: #634a32; font-size: 14px; margin-top: 18px }
 #contents button, #contents a { text-align: left; justify-content: flex-start; letter-spacing: .04em }
-#contents .visit, .previous {
+#contents .visit {
   display: flex;
   padding: 14px 0;
   width: 100%;
   border-bottom: 1px solid #906b3d52;
   justify-content: space-between;
 }
-#contents .visit:last-child, .previous:last-child { border: none }
+#contents .visit:last-child { border: none }
 #contents .visit .icon { flex: none }
 #contents .visit span { margin-right: auto }
 #contents .visit:not(.seen) .icon { opacity: .5 }
-#contents .previous { flex-direction: column; align-items: flex-start; gap: 3px }
-.previous strong { font-size: 15px; color: var(--gold) }
-.previous span { font-size: 15px; line-height: 1.75 }
-dialog.map { width: min(990px, 94vw) }
-.map #contents { padding-top: 24px }
-.map-spread { display: grid; grid-template-columns: 1.25fr 1fr; align-items: center; gap: 32px }
-.chapters { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px }
-.chapters button {
-  padding: 10px 0;
-  min-width: 0;
-  border-bottom: 1px solid #906b3d52;
-  gap: 4px;
-}
-.chapters button[aria-current] { font-weight: bold; color: #832b19 }
-.chapters button .icon { width: 19px; margin-left: auto }
-.atlas { display: block; color: var(--gold); text-decoration: none }
-.atlas img { width: 100%; display: block; mix-blend-mode: multiply }
-.atlas span { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 12px }
+#contents details { margin-top: 14px; color: var(--gold) }
+#contents summary { cursor: pointer; min-height: 44px; line-height: 44px }
+#contents details p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; color: inherit }
 dialog :focus-visible { outline-color: #72341a }
 @media (hover: hover) {
   button:hover { color: #ffdda0 }
-  dialog :is(button, a):hover, dialog button:hover .icon, #contents .atlas:hover { color: #8b2f17 }
+  dialog :is(button, a):hover, dialog button:hover .icon { color: #8b2f17 }
   button:hover .icon { color: #fff7de; transform: translateY(-2px) }
   .sight:hover .icon { transform: scale(1.18); opacity: 1 }
   .sight:hover span { opacity: 1; transform: none }
@@ -352,8 +319,6 @@ dialog :focus-visible { outline-color: #72341a }
   #choices button:hover .icon { transform: translateX(4px) }
 }
 @media (max-width: 900px) {
-  .map-spread { grid-template-columns: 1fr 1fr; gap: 15px }
-  .chapters { gap: 0 12px; font-size: 15px }
   .location { gap: 10px }
   .dial { width: 54px }
   #english { font-size: 11px }
@@ -384,11 +349,6 @@ dialog :focus-visible { outline-color: #72341a }
   #choices button:only-child .next { width: 27px }
   footer { bottom: max(6px, env(safe-area-inset-bottom)); padding-inline: var(--left) var(--right); font-size: 13px }
   footer .icon { width: 18px }
-  .map-spread { grid-template-columns: 1fr }
-  .atlas { max-width: 360px; margin-inline: auto }
-  .map #contents { padding-top: 12px }
-  .chapters button { padding: 5px 0 }
-  .atlas span { margin-top: 6px }
   #sights .icon { width: 28px }
   .panel-head { padding-block: 6px }
   .panel-head h2 { font-size: 18px }
@@ -405,7 +365,6 @@ dialog :focus-visible { outline-color: #72341a }
   #page h2 { font-size: 18px }
   .location { min-width: 0 }
   #english { overflow-wrap: anywhere }
-  .chapters { font-size: 14px }
   #lines { font-size: 16px }
 }
 @media (max-height: 670px) {
@@ -443,31 +402,12 @@ button:not(#restore):active { scale: .975 }
 .sight.above span { top: auto; bottom: 91% }
 #restore { touch-action: pinch-zoom }
 #story[data-observing] #stage { cursor: default }
-#contents textarea {
-  background: #fff9e960;
-  color: inherit;
-  width: 100%;
-  box-sizing: border-box;
-  font: inherit;
-  padding: 10px;
-  margin-top: 6px;
-  border: 1px solid #916936;
-  resize: vertical;
-}
-#contents .sign { display: flex; align-items: center; justify-content: space-between; gap: 8px }
-.sign button { font-weight: bold; color: #703302; text-decoration: underline; text-underline-offset: 6px }
-.sign span { font-size: 14px }
-#lines, .previous span { overflow-wrap: anywhere }
-#page.letter #lines { max-height: 38dvh; overflow: auto; pointer-events: auto; overscroll-behavior: contain; user-select: text }
-#page.letter { pointer-events: auto }
+#lines { overflow-wrap: anywhere }
 @media (max-width: 350px) {
   .location .dial { width: 30px }
   h1 { font-size: 16px }
   #english { max-width: 26vw }
   #choices button:not(:only-child) .trim { inset-inline: 12px }
-}
-@media (max-height: 510px) {
-  #page.letter #lines { max-height: 33dvh }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important }

@@ -4,12 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#070e1c">
-  <title>霍格沃茨漫游记 · 黑湖之上</title>
+  <title>霍格沃茨地图</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="story.css">
   <link rel="stylesheet" href="walk.css">
   <link rel="stylesheet" href="language.css">
   <link rel="stylesheet" href="directory.css">
+  <link rel="stylesheet" href="map.css">
 </head>
 <body>
   <svg class="symbols" aria-hidden="true">
@@ -37,8 +38,11 @@
       <symbol id="i-eye" viewBox="0 0 28 28">
         <path d="M1 14Q14-3 27 14 14 31 1 14Z"/><circle cx="14" cy="14" r="4"/>
       </symbol>
+      <symbol id="i-search" viewBox="0 0 28 28">
+        <circle cx="12" cy="12" r="8.5"/><path d="m18 18 7 7"/>
+      </symbol>
       <symbol id="i-log" viewBox="0 0 28 28">
-        <path d="M4 12a10 10 0 1 1 1 7M4 6v6h6M14 8v7l4 2"/>
+        <path fill="currentColor" stroke="none" d="M5 14c-2-5-4-12 1-13s7 8 5 12l-6 1Zm1 2 6-1v4q-4 3-6 0ZM17 20c-1-5 0-14 5-13s4 8 1 14Zm-1 2 6 1v3q-4 3-6 0Z"/>
       </symbol>
       <symbol id="i-close" viewBox="0 0 28 28"><path d="M6 6l16 16M22 6 6 22"/></symbol>
       <symbol id="i-back" viewBox="0 0 28 28"><path d="M25 14H3m9-8-9 8 9 8"/></symbol>
@@ -56,13 +60,68 @@
       </symbol>
     </defs>
   </svg>
-  <main id="story" data-scene="lake" data-boot>
-    <div id="stage">
-      <picture class="painting" data-art="lake">
-        <source media="(max-aspect-ratio: 3/4)" srcset="assets/story/lake-tall.webp">
-        <img src="assets/story/lake.webp" alt="黑湖上，船灯映着水面，远处的城堡立在高崖上。" fetchpriority="high">
-      </picture>
+  <main id="world" hidden>
+    <div class="map-bar">
+      <div class="map-search">
+        <button id="find" aria-label="查找地点" aria-haspopup="dialog">
+          <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n>搜索地点或楼层</span>
+        </button>
+        <button id="footsteps" aria-haspopup="dialog" title="我的足迹">
+          <svg class="icon" aria-hidden="true"><use href="#i-log"/></svg><span></span>
+        </button>
+      </div>
+      <div class="map-layers" role="group" aria-label="切换地图">
+        <button data-layer="world" data-i18n>全境</button>
+        <button data-layer="grounds" data-i18n>校园</button>
+        <button data-layer="castle" data-i18n>城堡</button>
+        <button data-layer="hogsmeade" data-i18n>霍格莫德</button>
+        <button data-layer="film" data-i18n>电影建筑</button>
+      </div>
+      <div id="map-tools"></div>
     </div>
+    <section id="terrain" aria-label="交互地图">
+      <div id="map-camera">
+        <div id="map-sheet"></div>
+        <div id="map-names"></div>
+      </div>
+      <div class="map-levels" hidden>
+        <button id="lower-floor" aria-label="下一层"><svg class="icon"><use href="#i-back"/></svg></button>
+        <select id="map-floor" aria-label="切换楼层"></select>
+        <button id="upper-floor" aria-label="上一层"><svg class="icon"><use href="#i-back"/></svg></button>
+        <span data-i18n>楼层示意图</span>
+      </div>
+      <div class="map-zoom">
+        <button id="closer" aria-label="放大" title="放大">+</button>
+        <button id="farther" aria-label="缩小" title="缩小">−</button>
+        <button id="recenter" aria-label="重置视图" title="重置视图"><svg class="icon"><use href="#i-compass"/></svg></button>
+      </div>
+      <button id="resume" hidden><svg class="icon"><use href="#i-back"/></svg><span></span></button>
+    </section>
+    <div class="map-brand">
+      <img src="assets/compass-rose.png" alt="" width="92" height="92">
+      <div><h1 data-i18n>霍格沃茨地图</h1>
+        <span id="map-version"></span>
+        <a href="atlas.html"><span data-i18n>全境图谱</span><svg class="icon next"><use href="#i-next"/></svg></a>
+      </div>
+    </div>
+    <aside id="map-place" aria-labelledby="stop-name" hidden>
+      <button id="dismiss" aria-label="收起地点详情"><svg class="icon"><use href="#i-close"/></svg></button>
+      <div id="stop-more" hidden>
+        <p id="stop-summary"></p>
+        <div id="nearby"></div>
+      </div>
+      <div class="map-preview">
+        <button id="stop-info" aria-expanded="false" aria-controls="stop-more" title="地点详情">
+          <img id="stop-art" alt="" width="64" height="52">
+          <span aria-live="polite" aria-atomic="true"><strong id="stop-name"></strong><span id="stop-floor"></span></span>
+          <svg class="icon" aria-hidden="true"><path d="m4 13 6-6 6 6"/></svg>
+        </button>
+        <button id="enter" aria-describedby="stop-name"><span></span><svg class="icon next"><use href="#i-next"/></svg></button>
+      </div>
+    </aside>
+  </main>
+  <main id="story" data-walking hidden>
+    <div id="stage"></div>
     <canvas id="motes" aria-hidden="true"></canvas>
     <div id="lens" hidden aria-hidden="true"></div>
     <div class="shade" aria-hidden="true"></div>
@@ -81,40 +140,41 @@
             <path id="stars" d="M44 22q1 7 6 8-5 1-6 8-1-7-6-8 5-1 6-8M35 32q.4 3 3 4-2.6 1-3 4-.4-3-3-4 2.6-1 3-4"/>
           </g>
         </svg>
-        <div><h1 id="place">黑湖</h1><span id="english" lang="en">The Black Lake</span></div>
+        <div><h1 id="place"></h1><span id="english" lang="en"></span></div>
       </div>
       <nav aria-label="漫游工具">
-        <button id="map" aria-label="地图" aria-haspopup="dialog"><svg class="icon"><use href="#i-map"/></svg><span data-i18n>地图</span><span id="map-total" aria-hidden="true"></span></button>
+        <button id="map" aria-label="地图" title="地图 (M)" aria-keyshortcuts="M"><svg class="icon"><use href="#i-map"/></svg><span data-i18n>地图</span><span id="map-total" aria-hidden="true"></span></button>
         <button id="journal" aria-label="手记" aria-haspopup="dialog"><svg class="icon"><use href="#i-book"/></svg><span data-i18n>手记</span></button>
-        <div id="language"></div>
-        <span class="separator"></span>
-        <button id="sound" title="开启环境声" aria-label="开启环境声" aria-pressed="false"><svg class="icon"><use href="#i-mute"/></svg></button>
-        <button id="full" title="全屏" aria-label="全屏"><svg class="icon"><use href="#i-full"/></svg></button>
+        <div id="utilities">
+          <div id="language"></div>
+          <span class="separator"></span>
+          <button id="sound" title="开启环境声" aria-label="开启环境声" aria-pressed="false"><svg class="icon"><use href="#i-mute"/></svg></button>
+          <button id="full" title="全屏" aria-label="全屏"><svg class="icon"><use href="#i-full"/></svg></button>
+        </div>
       </nav>
     </header>
     <div id="ways" role="group" aria-label="沿路探索"></div>
     <div id="sights" role="group" aria-label="观察场景"></div>
-    <section id="reading" aria-label="故事">
+    <section id="reading" aria-label="沿途见闻">
       <div id="page" aria-live="polite" aria-atomic="true">
         <h2>
           <svg aria-hidden="true"><use href="#flourish"/></svg>
-          <span id="caption">序章 · 初抵霍格沃茨</span>
+          <span id="caption"></span>
           <svg aria-hidden="true"><use href="#flourish"/></svg>
         </h2>
-        <p id="lines">没有人划桨，小船却自己离了岸。<br>你抬起头。黑湖对岸，高高的峭壁上，千百扇窗户亮着金光。</p>
+        <p id="lines"></p>
       </div>
       <label id="finder" hidden><span data-i18n>调焦</span><input type="range" id="focal" min="0" max="100" step="1" value="10" aria-label="调节望远镜焦距"></label>
       <div id="choices"></div>
     </section>
     <footer>
-      <button id="backtrack" hidden><svg class="icon"><use href="#i-back"/></svg><span data-i18n>原路返回</span></button>
-      <button id="mode" hidden></button>
-      <button id="log" aria-haspopup="dialog"><svg class="icon"><use href="#i-log"/></svg><span data-i18n>回顾</span></button>
-      <button id="hide" title="隐藏界面 (H)"><svg class="icon"><use href="#i-eye"/></svg><span data-i18n>隐藏界面</span></button>
+      <button id="lookup" aria-label="查找地点" aria-haspopup="dialog"><svg class="icon"><use href="#i-search"/></svg><span data-i18n>查找地点</span></button>
+      <button id="backtrack" hidden><svg class="icon"><use href="#i-back"/></svg><span></span></button>
+      <button id="hide" aria-label="隐藏界面" title="隐藏界面 (H)"><svg class="icon"><use href="#i-eye"/></svg><span data-i18n>隐藏界面</span></button>
     </footer>
     <button id="restore" hidden aria-label="显示界面"></button>
-    <div id="notice" role="status"><noscript>请开启 JavaScript 继续漫游，或查阅<a href="docs/scene-sources.md">书影依据</a>。</noscript></div>
   </main>
+  <div id="notice" role="status"><noscript>请开启 JavaScript 继续漫游，或查阅<a href="docs/scene-sources.md">书影依据</a>。</noscript></div>
   <dialog id="panel" aria-labelledby="panel-title">
     <div class="panel-head">
       <h2 id="panel-title"></h2>

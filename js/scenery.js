@@ -5,7 +5,6 @@ import { drawFlight } from './flight.js';
 // same projection as the hotspots so that lights stay on their subjects.
 const flames = {
   lake: [[14.5, 67, 1.4]],
-  approach: [[12.5, 66, 1.6]],
   'lake-tall': [[15.8, 62, 1.4]],
   cove: [[89.5, 22, .75]],
   doors: [[43.4, 41, 1], [81.5, 36, 1]],
@@ -53,10 +52,8 @@ const flames = {
 // and the colour reflected by this patch of water.
 const highlights = {
   lake: [[26, 63, 8, 10, '#fff1ca'], [59, 63, 10, 27, '#ffc572'], [73, 63, 9, 25, '#ffb950']],
-  approach: [[27, 65, 7, 7, '#fff1ca'], [59, 65, 8, 19, '#ffc572'], [82, 65, 7, 23, '#ffb950']],
   'lake-tall': [[20, 46, 16, 17, '#ffedcc'], [51, 46, 15, 23, '#ffbb66'], [75, 46, 11, 19, '#ffba65']],
   cove: [[11, 54, 8, 12, '#aedaff'], [42, 66, 9, 14, '#96ebe6']],
-  reflection: [[10, 10, 8, 49, '#ffedcc'], [55, 14, 33, 30, '#ffbf64']],
   ivy: [[25, 54, 5, 19, '#b1e5ff']],
   tower: [[56, 46, 3, 7, '#cfe6ff']],
   'black-lake-landing': [[50, 41, 6, 14, '#cfe6ff'], [77, 68, 6, 21, '#ffbd68']],
@@ -71,7 +68,7 @@ const highlights = {
 const openFire = new Set(['doors', 'stairs', 'entrance', 'entrance-tall', 'pear', 'handle',
   'passage', 'turn', 'unveiled', 'kitchen', 'room', 'hagrids-hut', 'forbidden-corridor-4f',
   'gryffindor-common-room', 'slytherin-common-room', 'hufflepuff-common-room']);
-const sky = new Set(['tower', 'lake', 'lake-tall', 'approach', 'candles']);
+const sky = new Set(['tower', 'lake', 'lake-tall', 'candles']);
 const seeds = Array.from({ length: 68 }, () => [Math.random(), Math.random(), Math.random()]);
 const tau = Math.PI * 2;
 

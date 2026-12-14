@@ -166,16 +166,7 @@ const cues = {
       sound(pitch * 2, pitch * 2.74, 9, 0.23, 0.019, 0.15, 0.13, i * 0.125);
     }
   },
-  sent(sound) {
-    for (let i = 0; i < 5; i++) {
-      const level = 0.72 ** i;
-      const pan = -0.58 + i * 0.28;
-      sound(550, 140, 0.9, 0.38 * level, 0.06, 0.43, pan, i * 0.32);
-      sound(990, 1950, 1.2, 0.093 * level, 0.054, 0.32, pan, i * 0.32 + 0.14);
-    }
-  },
   cove: (sound) => drop(sound, -0.42, 0.92),
-  letter: (sound) => paper(sound, 0.14, 1, 1.7),
   observe: (sound) => sound(350, 970, 1.4, 0.087, 0.084, 0.59, 0),
 };
 

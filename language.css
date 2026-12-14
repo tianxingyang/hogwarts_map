@@ -46,9 +46,7 @@ html[lang="en"] #lines {
   line-height: 1.52;
   max-width: min(80ch, 84vw);
 }
-html[lang="en"] #story .letter #lines { max-width: 100%; font-size: clamp(16px, 1.22vw, 21px); line-height: 1.52 }
 html[lang="en"] #contents p { text-align: left }
-html[lang="en"] .chapters button .icon { flex: none }
 html[lang="en"] #story .way { font-family: var(--serif); font-size: 17px }
 html[lang="en"] #story .sight span { max-width: 164px; white-space: normal; width: max-content }
 html[lang="en"] #story #choices button { padding-inline: 30px; min-width: 206px }
@@ -120,7 +118,6 @@ html[lang="zh-TW"] {
   html[lang="en"] #story #lines { font-size: 15px; line-height: 1.2; margin-block: 5px }
   html[lang="en"] #story #page h2 { font-size: 17px }
   html[lang="en"] #story #choices button:not(:only-child) { min-width: 0; max-width: 190px; padding-inline: 23px; font-size: 14px }
-  html[lang="en"] #story:not([data-walking]) #mode .icon { display: block }
   html[lang="en"] #story[data-scope] #page h2 { display: none }
 }
 html[lang="en"] .vn-archive-toggle::after { content: "Expand" }

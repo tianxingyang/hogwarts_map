@@ -5,13 +5,48 @@ import { approaches, secretPlaces, walks } from '../data/walk.js';
 import { scenes } from '../data/exploration.js';
 import { places } from '../data/story.js';
 import { arrival, byKey, countVisited, destinations, regions } from '../js/destinations.js';
-import { artOf, locationOf, readWalk } from '../js/walk.js';
+import { mapLayout } from '../js/map.js';
+import { castlePlan } from '../js/castle-plan.js';
+import { CASTLE_FLOOR_ORDER } from '../data/castle_spatial.js';
+import { campus } from '../js/survey.js';
+import { artOf, locationOf, MAP_VERSION, readWalk, visit } from '../js/walk.js';
 
 const all = { ...places, ...secretPlaces, ...scenes };
 const files = new Set();
 assert.equal(LOCATIONS.length, 103);
 assert.equal(byKey.size, LOCATIONS.length);
 assert.equal(Object.keys(all).length, LOCATIONS.length + Object.keys(approaches).length);
+const mapped = new Set();
+const survey = new Map(mapLayout('world').pins.map(pin => [pin.key, pin]));
+for (const region of ['world', ...Object.keys(regions)]) {
+  const { width, height, pins } = mapLayout(region);
+  assert.ok(pins.length);
+  assert.equal(new Set(pins.map(pin => pin.key)).size, pins.length);
+  for (const { key, x, y } of pins) {
+    assert.ok(byKey.has(key) && x > 0 && x < width && y > 0 && y < height, key);
+    if (region === 'world') continue;
+    assert.equal(byKey.get(key).region, region);
+    if (region === 'grounds' || region === 'hogsmeade') {
+      const world = survey.get(key);
+      assert.deepEqual([x, y], [world.x, world.y]);
+    }
+    mapped.add(key);
+  }
+}
+assert.deepEqual(mapped, new Set(byKey.keys()));
+for (const floor of CASTLE_FLOOR_ORDER) {
+  const { drawing, pins } = castlePlan(floor);
+  const projected = mapLayout(floor);
+  assert.doesNotMatch(drawing, /NaN|undefined|<image/);
+  for (const {key, x, y, route} of pins) {
+    const mapPoint = projected.pins.find(mark => mark.key === key);
+    assert.equal(mapPoint.x, campus.x + x * campus.scale);
+    assert.equal(mapPoint.y, campus.y + y * campus.scale);
+    assert.equal(route.length % 2, 0);
+    assert.ok(route.every(Number.isFinite));
+    assert.ok(drawing.includes(`data-room="${key}"`), key);
+  }
+}
 for (const { id, key, name, floor, summary, note, region } of destinations) {
   assert.ok(walks[key] && all[key] && regions[region], id);
   assert.ok(name && floor && summary && note, id);
@@ -56,7 +91,23 @@ const old = readWalk({ path: ['lake', 'cove', 'doors', 'entrance', 'pear', 'hand
 assert.equal(countVisited(old.visited), 4);
 assert.equal(arrival('kitchen', old.visited), 'pear');
 assert.equal(arrival('room', old.visited), 'passage');
-assert.deepEqual(readWalk({ path: ['toString'] }).path, ['lake']);
+assert.deepEqual(old.path, []);
+assert.deepEqual(readWalk(null).visited, new Set());
+assert.deepEqual(readWalk({ path: ['toString'] }, MAP_VERSION).path, []);
+const trip = readWalk({ path: ['lake', 'entrance', 'stairs', 'library', 'stairs'] }, MAP_VERSION);
+assert.deepEqual(trip.path, ['lake', 'entrance', 'stairs']);
+for (const key of ['library', 'tower', 'owlery', 'stairs', 'passage', 'turn', 'again', 'unveiled', 'room']) {
+  visit(trip, key);
+}
+assert.deepEqual(trip.path, ['lake', 'entrance', 'stairs', 'unveiled', 'room']);
+for (const key of ['unveiled', 'stairs', 'entrance', 'pear', 'handle', 'kitchen', 'entrance']) visit(trip, key);
+assert.deepEqual(trip.path, ['lake', 'entrance']);
+assert.equal(countVisited(trip.visited), 8);
+const upgraded = readWalk({ ...trip, visited: [...trip.visited] }, '1.0');
+assert.deepEqual(upgraded.path, []);
+assert.deepEqual(upgraded.visited, trip.visited);
+assert.equal(arrival('kitchen', upgraded.visited), 'kitchen');
+assert.equal(arrival('room', upgraded.visited), 'room');
 
 for (const name of Object.keys(all)) {
   const art = `assets/${scenes[name] ? 'walk' : 'story'}/${name}.webp`;

@@ -35,6 +35,10 @@ REQUIRED_ASSETS = [
     "/story.css",
     "/walk.css",
     "/directory.css",
+    "/map.css",
+    "/js/map.js",
+    "/js/castle-plan.js",
+    "/js/survey.js",
     "/js/directory.js",
     "/js/destinations.js",
     "/data/exploration.js",
@@ -332,7 +336,8 @@ def _collect_frontend_files(*, include_hogwarts_data: bool = True) -> list[str]:
     assert data_files or not include_hogwarts_data, "No data/*.js files found"
     return [index_path, css_path, os.path.join(ROOT_DIR, "atlas.html"),
             os.path.join(ROOT_DIR, "story.css"), os.path.join(ROOT_DIR, "walk.css"),
-            os.path.join(ROOT_DIR, "language.css"), os.path.join(ROOT_DIR, "directory.css"), *data_files, *js_files]
+            os.path.join(ROOT_DIR, "language.css"), os.path.join(ROOT_DIR, "directory.css"),
+            os.path.join(ROOT_DIR, "map.css"), *data_files, *js_files]
 
 
 def check_static_offline_integrity() -> None:
@@ -462,8 +467,8 @@ def check_http_assets(base_url: str) -> None:
         print(f"  OK 200 {path} ({len(body)} bytes, {ctype})")
 
     illustrations = (
-        "lake lake-tall approach reflection cove ivy doors entrance entrance-tall "
-        "hall hall-tall candles goblet stairs library pear handle kitchen tower owlery sent "
+        "lake lake-tall cove ivy doors entrance entrance-tall "
+        "hall hall-tall candles stairs library pear handle kitchen tower owlery "
         "passage turn unveiled room eyepiece"
     ).split()
     images = [f"story/{name}.webp" for name in illustrations]

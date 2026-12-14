@@ -4,12 +4,29 @@ import { walks } from '../data/walk.js';
 export const locationOf = key => walks[key].place ?? key;
 export const artOf = key => walks[key].art ?? key;
 
-export function readWalk(saved) {
+// Bump when the map changes enough to invalidate a return route.
+export const MAP_VERSION = '2.1';
+
+export function visit({ path, visited }, key) {
+  const place = locationOf(key);
+  // Keep the latest puzzle step, but only one stop per physical place.
+  const index = path.findIndex(step => locationOf(step) === place);
+  if (index >= 0) path.length = index;
+  path.push(key);
+  visited.add(place);
+}
+
+export function readWalk(saved, version) {
   const valid = key => typeof key === 'string' && Object.hasOwn(walks, key);
-  const path = Array.isArray(saved?.path) && saved.path.length && saved.path.every(valid)
-    ? saved.path : ['lake'];
-  const visited = new Set([...path.map(locationOf), ...(Array.isArray(saved?.visited) ? saved.visited.filter(valid) : [])]);
-  return { path, visited };
+  const walk = { path: [], visited: new Set() };
+  if (Array.isArray(saved?.visited)) {
+    for (const key of saved.visited) if (valid(key)) walk.visited.add(locationOf(key));
+  }
+  if (Array.isArray(saved?.path)) {
+    for (const key of saved.path) if (valid(key)) visit(walk, key);
+    if (version !== MAP_VERSION || !saved.path.every(valid)) walk.path.length = 0;
+  }
+  return walk;
 }
 
 export function storyLine(key, seen, visited) {

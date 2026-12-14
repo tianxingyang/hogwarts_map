@@ -45,6 +45,10 @@ export function arrival(key, visited) {
   return visited.has(key) ? key : approaches[key] ?? key;
 }
 
+export function approachHint(target) {
+  return t(target === 'pear' ? '在地下走廊挠一挠绿梨' : '在八楼走廊沿墙走三趟');
+}
+
 export function countVisited(visited) {
   return destinations.filter(stop => visited.has(stop.key)).length;
 }

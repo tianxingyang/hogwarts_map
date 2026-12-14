@@ -1,9 +1,8 @@
-// Moon centres in the three paintings, then the length of the clear flight
+// Moon centres in the lake paintings, then the length of the clear flight
 // path before the first spire. Keep the flight in image space as the eye pans.
 const sky = {
   lake: [.257, .221, .32],
   'lake-tall': [.187, .141, .49],
-  approach: [.268, .235, .20],
 };
 
 // Viewed obliquely from below. The elbow leads the wrist, and the long
@@ -104,9 +103,9 @@ function feather(ctx, view, u, anchor, scale) {
 
 export function drawFlight(ctx, view, elapsed) {
   if (sky[view.name]) owl(ctx, view, elapsed % 43);
-  if (view.name === 'owlery' || view.name === 'sent') {
+  if (view.name === 'owlery') {
     const time = elapsed % 21;
-    feather(ctx, view, time / 8.7, view.name === 'sent' ? .533 : .355, .022);
+    feather(ctx, view, time / 8.7, .355, .022);
     feather(ctx, view, (time - 4.6) / 10, .715, .014);
   }
 }

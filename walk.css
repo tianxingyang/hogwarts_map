@@ -1,5 +1,4 @@
-/* Paths belong to the painting. Reserve the bottom of the screen for the
-   narrator and keep navigation separate from the reader's letter. */
+/* Paths belong to the painting. Reserve the lower edge for navigation. */
 #ways {
   position: absolute;
   inset: 0;
@@ -7,7 +6,6 @@
   transition: opacity var(--t-base);
 }
 #story.quiet #ways { opacity: 0 }
-#story[data-boot] #ways { visibility: hidden }
 .way {
   position: absolute;
   transform: translate(-50%, -50%);
@@ -62,25 +60,28 @@
 #story[data-walking]:not([data-observing]) #page h2[hidden] + #lines {
   margin-top: 0;
 }
-#mode { order: 1; margin-left: 26px }
-#hide { order: 2; margin-left: auto }
-#story[data-walking] #mode { order: -1; margin: 0 }
-#backtrack { gap: .55em; margin-left: 28px }
-#story[data-walking]:not([data-observing]) #backtrack {
+#backtrack {
+  gap: .55em;
+  max-width: 42%;
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  margin-left: 0;
   color: var(--gold);
 }
+#backtrack span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+#backtrack .icon { flex: none }
+#hide { margin-left: auto }
+@media (max-width: 520px) {
+  #story footer #lookup span, #story footer #hide span { display: none }
+  #story footer #lookup .icon, #story footer #hide .icon { display: block; width: 21px }
+  #backtrack { max-width: 60% }
+}
 @media (max-width: 900px) {
-  #mode { margin-left: 14px }
   .way { min-width: 70px; font-size: 14px; letter-spacing: .04em }
   .way span { padding-inline: 12px }
   .way svg { width: 36px; height: 36px }
 }
 @media (min-width: 701px) and (max-width: 960px) {
-  #story:not([data-walking]) #reading,
   #story[data-observing] #reading { padding-bottom: calc(var(--bottom) + 47px) }
 }
 @media (max-height: 510px) {
@@ -89,10 +90,6 @@
   .way span { padding: 1px 10px 3px }
   #story[data-walking]:not([data-observing]) #reading { padding-bottom: calc(var(--bottom) + 40px) }
   #story[data-walking]:not([data-observing]) #page h2 { display: none }
-  #mode { margin-left: 6px }
-  #story:not([data-walking]) #mode { min-width: 32px }
-  #story:not([data-walking]) #mode .icon { display: initial; width: 18px }
-  #story:not([data-walking]) #mode span { display: none }
 }
 
 /* The aperture is fixed to the viewport. The sky can move behind it. */

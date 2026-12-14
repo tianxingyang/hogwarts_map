@@ -1,10 +1,10 @@
 import { t } from './i18n.js';
-import { arrival, countVisited, destinations, normalize, regions } from './destinations.js';
+import { approachHint, arrival, countVisited, destinations, normalize, regions } from './destinations.js';
 import { approaches } from '../data/walk.js';
 
 // A location listed before discovery leads to its approach. The two corridors
 // are revisitable from Footsteps but never add points to the atlas total.
-export function openDirectory({ openPanel, contents, icon, places, visited, here, fromStory }) {
+export function openDirectory({ openPanel, contents, icon, places, visited, here, filter, onMap }) {
   const count = countVisited(visited);
   const filters = [['all', '全部地点'], ['new', '未到访'], ['visited', '我的足迹']];
   const groups = [['', '全部区域'], ...Object.entries(regions)];
@@ -13,8 +13,8 @@ export function openDirectory({ openPanel, contents, icon, places, visited, here
   const options = groups.map(([group, label]) =>
     `<option value="${group}">${t(label)}</option>`).join('');
   const tabs = filters.map(([id, label]) =>
-    `<button data-filter="${id}" aria-pressed="${id === 'all'}">${t(label)}</button>`).join('');
-  openPanel('map directory', t('漫游地图'), `
+    `<button data-filter="${id}" aria-pressed="${id === filter}">${t(label)}</button>`).join('');
+  openPanel(onMap ? 'directory on-map' : 'directory', t(onMap ? '地图定位' : '前往地点'), `
     <div class="directory-body">
       <aside class="region-list" aria-label="${t('全部区域')}">
         <a class="map-link" href="atlas.html">
@@ -34,7 +34,6 @@ export function openDirectory({ openPanel, contents, icon, places, visited, here
           <span role="status" class="result-total"></span>
           <a class="atlas-mobile" href="atlas.html">${icon('map')}${t('图谱')}</a>
         </div>
-        ${fromStory ? `<div class="mode-hint">${t('选择地点进入自由探索，家书会保留在当前页。')}</div>` : ''}
         <div class="directory-results"></div>
       </div>
     </div>`);
@@ -47,14 +46,12 @@ export function openDirectory({ openPanel, contents, icon, places, visited, here
     target: arrival(key, visited),
     aliases: [...aliases, normalize(places[key].name)],
   }));
-  let filter = 'all';
 
   function row(stop) {
     const { name, key, seen, target } = stop;
-    const current = here === key && !fromStory;
+    const current = here === key;
     const status = current ? t('当前位置') : seen ? t('已到访') : t('未到访');
-    const hint = target === key ? stop.floor
-      : t(target === 'pear' ? '在地下走廊挠一挠绿梨' : '在八楼走廊沿墙走三趟');
+    const hint = target === key ? stop.floor : approachHint(target);
     return `<button data-go="${target}" data-place="${stop.id}" class="destination"
         ${current ? 'aria-current="location"' : ''}>
       <img loading="lazy" decoding="async" width="96" height="60"
@@ -79,7 +76,7 @@ export function openDirectory({ openPanel, contents, icon, places, visited, here
     const extras = Object.values(approaches).filter(key => filter === 'visited' && visited.has(key) &&
       !region.value && normalize(places[key].name).includes(query));
     const extraLinks = extras.map(key =>
-      `<button data-go="${key}" ${here === key && !fromStory ? 'aria-current="location"' : ''}>${places[key].name}${icon('next')}</button>`).join('');
+      `<button data-go="${key}" ${here === key ? 'aria-current="location"' : ''}>${places[key].name}${icon('next')}</button>`).join('');
     results.innerHTML = shown.map(row).join('') + (extras.length ?
       `<div class="approach-list">${t('沿途走廊')}${extraLinks}</div>` : '');
     if (!shown.length && !extras.length) {
@@ -98,8 +95,7 @@ export function openDirectory({ openPanel, contents, icon, places, visited, here
   search.oninput = render;
   search.onkeydown = event => {
     if (event.key === 'Enter' && !event.isComposing && results.children.length === 1) {
-      // Closing the dialog restores focus to the map button. Don't let this
-      // same Enter key activate it and cancel the pending illustration.
+      // Don't forward this same Enter to the newly focused control.
       event.preventDefault();
       results.querySelector('button.destination')?.click();
     }
@@ -118,5 +114,6 @@ export function openDirectory({ openPanel, contents, icon, places, visited, here
     render();
   };
   render();
+  if (filter === 'all' && matchMedia('(pointer: fine)').matches) search.focus();
   results.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
 }

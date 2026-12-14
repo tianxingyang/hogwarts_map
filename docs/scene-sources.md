@@ -48,13 +48,13 @@
 
 ## 地下走廊与厨房
 
-《火焰杯》第 21 章中，厨房的入口藏在地下走廊的果盘画里。挠绿梨，梨笑起来，变成绿色的大门把手。[官方厨房资料](https://www.harrypotter.com/fact-file/locations/hogwarts-kitchens)和[入口说明](https://www.harrypotter.com/features/web-hidden-entrances-wizarding-world)都提到了这个机关。漫游使用两张插图呈现变化，拉动把手才能在故事路径中进入厨房。
+《火焰杯》第 21 章中，厨房的入口藏在地下走廊的果盘画里。挠绿梨，梨笑起来，变成绿色的大门把手。[官方厨房资料](https://www.harrypotter.com/fact-file/locations/hogwarts-kitchens)和[入口说明](https://www.harrypotter.com/features/web-hidden-entrances-wizarding-world)都提到了这个机关。漫游使用两张插图呈现变化，初次到访要先拉动把手才能进入厨房。
 
 厨房位于大礼堂正下方，四张木桌与楼上的学院长桌相对应。高顶、石板地面、砖砌壁炉和墙上的锅具见《火焰杯》第 21、28 章，[厨房条目](https://www.hp-lexicon.org/place/hogwarts-school-of-witchcraft-and-wizardry/dungeons/kitchens/)有索引。哈利到四年级才发现入口，小说没有给所有学生设同样的发现时间。
 
 ## 猫头鹰棚屋
 
-《火焰杯》第 15 章写到西塔楼顶部的圆形石室，窗子没有玻璃，栖架层层叠到塔顶。参阅[章节索引](https://www.hp-lexicon.org/source/the-harry-potter-novels/gf/gf15/)和[猫头鹰棚屋条目](https://www.hp-lexicon.org/place/hogwarts-school-of-witchcraft-and-wizardry/west-tower/owlery/)。电影《火焰杯》把棚屋移到了[独立的塔楼](https://www.hp-lexicon.org/place/atlas-wizarding-world/atlas-of-hogwarts/hogwarts-in-the-movies/)。本篇采用小说的位置。家书和这只送信的褐色猫头鹰是原创线索。
+《火焰杯》第 15 章写到西塔楼顶部的圆形石室，窗子没有玻璃，栖架层层叠到塔顶。参阅[章节索引](https://www.hp-lexicon.org/source/the-harry-potter-novels/gf/gf15/)和[猫头鹰棚屋条目](https://www.hp-lexicon.org/place/hogwarts-school-of-witchcraft-and-wizardry/west-tower/owlery/)。电影《火焰杯》把棚屋移到了[独立的塔楼](https://www.hp-lexicon.org/place/atlas-wizarding-world/atlas-of-hogwarts/hogwarts-in-the-movies/)。本篇采用小说的位置。
 
 ## 八楼走廊与傻巴拿巴挂毯
 

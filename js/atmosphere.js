@@ -41,7 +41,7 @@ function mistTexture() {
   return tile;
 }
 
-const shores = { lake: .614, approach: .627, 'lake-tall': .445 };
+const shores = { lake: .614, 'lake-tall': .445 };
 let mist;
 
 function drift(ctx, { width, height, x, w, name }, t) {
@@ -279,8 +279,5 @@ export function atmosphere(ctx, view, t, halo) {
   if (tapers[view.name]) candles(ctx, view, t, halo);
   if (view.name === 'tower') meteor(ctx, view, t);
   if (view.name === 'handle' || view.name === 'unveiled') reveal(ctx, view, t);
-  if (view.name === 'goblet') {
-    ripple(ctx, view.width * .49, view.height * .395, view.width * .145, (t % 4.4) / 3, .32, .5);
-  }
   ctx.restore();
 }

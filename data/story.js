@@ -1,5 +1,5 @@
 // Coordinates are percentages of the original painting, before cropping.
-// Each observation has its own small moment in the story and an entry in the notebook.
+// Each observation has its own small moment in the scene and an entry in the notebook.
 export const places = {
   lake: {
     name: '黑湖', en: 'The Black Lake', focus: 47,
@@ -116,48 +116,10 @@ export const places = {
     alt: '晨曦穿过没有玻璃的拱窗。木架上栖满猫头鹰，一只褐色的猫头鹰正望过来。',
     chapter: '《火焰杯》第十五章',
     book: '西塔楼顶的棚屋是个四面透风的圆形石室。窗子没有玻璃，地上铺着稻草，栖架一直搭到塔顶。',
-    note: '《火焰杯》电影里，猫头鹰棚屋是一座独立的塔楼。这一幕按小说走到西塔楼，寄出的信由你在沿途的选择写成。',
+    note: '《火焰杯》电影里，猫头鹰棚屋是一座独立的塔楼。这里按小说把棚屋放在西塔楼顶。',
     sights: [
       ['褐色的猫头鹰', 23, 47, '它眨了眨眼，把头歪向一边。你也把头歪向一边。\n过了一会儿，你们之中终于有一个先不好意思了。'],
-      ['没有玻璃的窗', 57, 43, '第一阵风把你手里的信纸吹得哗哗作响。\n第二阵风来的时候，你已经用两只手把它牢牢攥住了。'],
+      ['没有玻璃的窗', 57, 43, '风从这扇窗吹进来，一根绒羽飘到你面前。\n还没落地，它又从另一扇窗飞了出去。'],
     ],
   },
-};
-
-// A page is a place, a heading, two lines and one or more choices.
-// On revisits the crossroads lead back into the school, not the Sorting ceremony.
-export const pages = {
-  lake: ['lake', '序章 · 初抵霍格沃茨', '没有人划桨，小船却自己离了岸。\n你抬起头。黑湖对岸，高高的峭壁上，千百扇窗户亮着金光。', ['驶向城堡', 'approach']],
-  approach: ['lake', '第一封家书', '临走时，你答应一到学校就写信回家。\n小船正往悬崖下驶去。信的第一句，该从哪里写起呢？', ['从湖水写起', 'water'], ['从灯火写起', 'light']],
-  water: ['lake', '湖面上的倒影', '你俯下身。船头把一座倒悬的城堡分成了两半。\n等你回头去看，它又在船尾一点一点合拢了。', ['低头穿过藤帘', 'cove']],
-  light: ['lake', '悬崖上的灯火', '你把手拢在眼前，试着框住整个城堡。\n可小船越靠近，越多的塔尖从你的指缝间冒出来。', ['低头穿过藤帘', 'cove']],
-  cove: ['cove', '山腹里的回声', '常春藤擦过你的头发。穿过漆黑的水道，船底碰上了碎石。\n有人在前面喊了一声，整座山都在轻轻地回答。', ['上岸，沿岩道走', 'doors']],
-  doors: ['doors', '三声叩门', '走出上坡的岩道，湿草蹭过你的脚踝。\n你跟着队伍爬上石阶。咚、咚、咚。橡木门从里面打开了。', ['跨过门槛', 'entrance']],
-  entrance: ['entrance', '门后的声音', '脚步声一下子响了起来。右手边，几百个人正在一起说话。\n你刚想探头去看，队伍却拐进了对面的一间小屋。', ['等候分院', 'wait']],
-  wait: ['entrance', '轮到我们了', '再走回门厅时，谁也不肯第一个往前走。\n身后有人轻轻碰了碰你的手肘。你们并肩穿过了双开门。', ['走进大礼堂', 'hall']],
-  hall: ['hall', '屋顶上的星星', '分院帽喊出学院名字时，整张长桌都在为你鼓掌。\n等到金盘里盛满了食物，你还在仰着头，看头顶的星星。', ['和同桌说话', 'friend'], ['再看一会儿', 'sky']],
-  friend: ['hall', '同桌的秘密', '“你猜，给咱们做饭的人在哪儿？”同桌朝桌子底下指了指。\n“要是看见一幅水果画，记得挠一挠那只梨。”', ['记住这个秘密', 'crossroads']],
-  sky: ['hall', '第二片天空', '半空中的蜡烛投下一点一点金光。你低下头，\n高脚杯里也有一片小小的星空，随着你的呼吸轻轻颤动。', ['把这一幕记在心里', 'crossroads']],
-  crossroads: ['entrance', '开学后的一天下午', '回家的信还差一件值得写的小事。晚饭前，你又溜到了门厅。\n大理石楼梯上有人说话。另一边，楼下飘来烤面包的香气。', ['循声上楼', 'stairs'], ['跟着香气走', 'pear']],
-  stairs: ['stairs', '画框里的指路人', '“往上走，左拐。等等，今天星期几？”\n你还没来得及答，画里的老先生就去找隔壁的邻居商量了。', ['去图书馆', 'library'], ['下楼找厨房', 'pear']],
-  library: ['library', '绳子那一边', '你在书架之间越走越深，直到一条绳子拦住去路。\n一张小纸条从你借来的书里滑落。是你自己夹进去的，开了头的家书。', ['坐下续写', 'ink'], ['回到楼梯', 'stairs']],
-  ink: ['library', '墨水未干', '“这里的楼梯比我们镇上的街还多。”\n写完这句话，你等着墨水干透。高窗上已经映出了第一颗星。', ['等到天文课', 'tower'], ['明早去寄信', 'owlery']],
-  pear: ['pear', '少了一扇门', '香气在一幅画前浓得叫人没法再往前走。\n画里只有一盘水果。你把耳朵贴过去，里面传来锅盖相碰的声音。', ['摸摸画框', 'frame'], ['挠一挠绿梨', 'handle']],
-  frame: ['pear', '纹丝不动', '你沿着雕花摸了一圈，连个锁眼都没找到。\n眼前的绿梨倒像是怕痒似的，鼓着圆滚滚的肚子。', ['轻挠绿梨', 'handle'], ['回到楼梯', 'stairs']],
-  handle: ['pear', '画笑了', '指尖才轻轻一碰，绿梨就咯咯笑起来。\n你缩回手。刚才长着梨的地方，多了一个绿色的大门把手。', ['拉开画门', 'kitchen']],
-  kitchen: ['kitchen', '礼堂的楼下', '热气扑上你的脸。几只小精灵围了过来，手里托着盘子。\n你捧着一块热乎乎的蛋糕，忽然认出了眼前这些长桌的排法。', ['等到天文课', 'tower'], ['回到楼梯', 'stairs']],
-  tower: ['tower', '星期三 · 午夜', '又过了几天。你抱着望远镜，沿着螺旋梯爬上最后一级。\n风把星图掀得老高。城堡里所有的屋顶，此刻都在你脚下。', ['俯瞰黑湖', 'lakeAbove'], ['清晨去寄信', 'owlery']],
-  lakeAbove: ['tower', '从这里望下去', '你把手指伸向那片银光。\n从这里看，渡湖只要一指宽。可那天晚上，你觉得自己坐了好久好久的船。', ['清晨去寄信', 'owlery']],
-  owlery: ['owlery', '西塔楼 · 清晨', '一只褐色的猫头鹰在栖架上挪了两步，把脚伸给你。\n你说了声“等一下”，在窗台上展开皱巴巴的信纸。', ['读一遍家书', 'letter'], ['再逛一会儿', 'explore']],
-  letter: ['owlery', '写给家里的信', '', ['把信系好', 'sent'], ['再添几笔', 'write']],
-  sent: ['owlery', '尾声 · 第一封家书', '你松开手。翅膀擦过你的耳朵，信越过窗台，飞进清晨。\n这一次，你站在城堡的窗口，望着它一点一点越过黑湖。', ['继续漫游', 'explore'], ['重读序章', 'lake']],
-  perch: ['owlery', '空下来的栖架', '你又推开了西塔楼的门。栖木上只留下一片褐色的绒羽。\n信大概已经越过山了。你把那片羽毛夹进了手记。', ['重读家书', 'keepsake'], ['继续漫游', 'explore']],
-  keepsake: ['owlery', '寄出的第一封信', '', ['收起手记', 'perch']],
-  explore: ['entrance', '重回门厅', '再走过门厅，你已经知道哪些声音来自画框，哪些来自门后。\n还有一段空闲。今天想去哪儿？', ['上楼走走', 'stairs'], ['去西塔楼', 'owlery']],
-};
-
-// Direct entry points are memories, not claims about adjoining doors.
-export const entries = {
-  lake: 'lake', cove: 'cove', doors: 'doors', entrance: 'entrance', hall: 'hall',
-  stairs: 'stairs', library: 'library', pear: 'pear', kitchen: 'kitchen', tower: 'tower', owlery: 'owlery',
 };
