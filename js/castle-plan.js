@@ -1,9 +1,14 @@
 
 // A single survey grid for the castle. Paths for doors, labels and footsteps
 // use the same units as the masonry, including on floors with few named rooms.
+// What stands on the floor being drawn. The model in relief is raised from it.
+let solid = { walls: [], turrets: [], doors: [] };
 const repeat = (n, draw) => Array.from({ length: n }, (_, i) => draw(i)).join('');
 const at = (x, y, art, angle = 0) => `<g transform="translate(${x} ${y}) rotate(${angle})">${art}</g>`;
-const use = (id, x, y, angle = 0) => `<use href="#plan-${id}" transform="translate(${x} ${y}) rotate(${angle})"/>`;
+const use = (id, x, y, angle = 0) => {
+  if (id === 'door' || id === 'portal') solid.doors.push([x, y, id === 'door' ? 15 : 29]);
+  return `<use href="#plan-${id}" transform="translate(${x} ${y}) rotate(${angle})"/>`;
+};
 const line = (d, cls = '') => `<path class="${cls}" d="${d}"/>`;
 const rect = (x, y, w, h) => `M${x} ${y}h${w}v${h}h-${w}Z`;
 const ring = (x, y, r) => `M${x-r} ${y}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 -${2*r} 0Z`;
@@ -54,6 +59,7 @@ const masonry = `<defs>
 
 function walls(d, outside = false) {
   const w = outside ? 16 : 10;
+  solid.walls.push([d, w]);
   return `<g stroke-linejoin="round"><path d="${d}" stroke="#462a17" stroke-width="${w}"/>
     <path d="${d}" stroke="url(#plan-stone)" stroke-width="${w - 3}"/></g>`;
 }
@@ -66,6 +72,7 @@ function stairs(x, y, w, h, angle = 0) {
 }
 
 function turret(x, y, r, angle, spiral = true) {
+  solid.turrets.push([x, y, r]);
   return at(x, y, `
     <circle r="${r}" fill="#f8e6c5" stroke="#492b17" stroke-width="14"/>
     <circle r="${r}" stroke="url(#plan-stone)" stroke-width="10"/>
@@ -116,7 +123,7 @@ function study(x,y) {
 
 // Enter from the south. The long east wall of the entrance hall is shared
 // with the passage to the refectory. The four hourglasses sit in the hall.
-const outline = 'M148 148H311V114H578V102H784V145H904V224H986V210H1020V108L1050 78H1204L1234 108V210H1270V670H1190V697H986V682H914V702H804V738H648V702H548V714H364V670H226V636H148Z';
+export const outline = 'M148 148H311V114H578V102H784V145H904V224H986V210H1020V108L1050 78H1204L1234 108V210H1270V670H1190V697H986V682H914V702H804V738H648V702H548V714H364V670H226V636H148Z';
 const forecourt = `${stairs(726,741,126,56)}
   ${line('M631 703V793H660M815 703V793H794M667 797L579 924M785 797L882 924','etch')}
   ${row('pier',2,648,782,156,0)}`;
@@ -178,6 +185,7 @@ function groundFloor() {
 }
 
 export function castlePlan(region) {
+  solid = { walls: [], turrets: [], doors: [] };
   const { drawing, pins } = region === '1f' ? groundFloor() : upperFloor(region);
   const zones = pins.map(([key,,,shape]) =>
     `<g data-room="${key}"><path class="walls" d="${shape}"/></g>`).join('');
@@ -185,6 +193,7 @@ export function castlePlan(region) {
     width: 1440, height: 900,
     drawing: `${masonry}<g class="architecture" fill="none" stroke="#81583b" stroke-width="1.3">${drawing}</g>${zones}`,
     pins: pins.map(([key,x,y,,route]) => ({ key, x, y, route })),
+    solid,
   };
 }
 
@@ -370,21 +379,36 @@ function caverns() {
     ${line('M1050 648V374L989 306M1116 648V374L1177 306','etch')}` };
 }
 
+export const towerSites = [
+  ['gryffindor-tower',149,635,97,-135], ['ravenclaw-tower',433,336,103,45],
+  ['tower',1270,210,113,60], ['owlery',149,150,93,-40],
+  ['north-tower-divination',867,148,102,12],
+];
+
 function towers() {
-  const positions = [
-    ['gryffindor-tower',149,635,97,-135], ['ravenclaw-tower',433,336,103,45],
-    ['tower',1270,210,113,60], ['owlery',149,150,93,-40],
-    ['north-tower-divination',867,148,102,12],
-  ];
-  const pins = positions.map(([key,x,y,r])=>[key,x,y,ring(x,y,r),[]]);
-  const drawing = `<g opacity=".34">
+  const pins = towerSites.map(([key,x,y,r])=>[key,x,y,ring(x,y,r),[]]);
+  const below = `<g opacity=".34">
     <path d="${outline}" fill="url(#plan-flag)" stroke-width="6"/>
     ${line(groundWalls,'rail')}${quad(340,346,196,180)}${grandStair}
     ${line('M986 210L1128 300L1270 210M986 670L1128 580L1270 670M1128 300V580M298 158L541 268L785 146M148 470L299 379M289 574L158 472')}
     ${turret(1271,669,62,135)}${turret(608,710,47,-120)}${turret(844,710,47,120)}
-  </g>${positions.map(([,x,y,r,a])=>turret(x,y,r,a,false)+turret(x+32,y+42,36,a)).join('')}`;
+  </g>`;
+  // The faint turrets end below this level.
+  solid.turrets = [];
+  const drawing = below + towerSites.map(([,x,y,r,a])=>turret(x,y,r,a,false)+turret(x+32,y+42,36,a)).join('');
   return { pins, drawing };
 }
+
+// x, y, length, depth and turn of each hipped roof, then x, y and radius of each spire.
+export const roofs = [
+  [290,148,510,142,90], [149,148,755,104], [311,114,270,131], [579,102,205,143],
+  [150,575,438,95], [364,575,184,138], [914,145,556,327,90], [614,464,300,209],
+  [889,225,128,390], [1020,104,215,108], [1270,210,480,284,90], [649,615,155,122],
+];
+export const spires = [
+  [149,150,64], [149,635,72], [867,148,79], [1270,210,49],
+  [1271,669,62], [608,710,47], [844,710,47], [730,374,104],
+];
 
 // Keep the same perimeter when the map crosses the indoor zoom threshold.
 export function castleRoof() {
@@ -406,15 +430,7 @@ export function castleRoof() {
     <path d="${outline}" fill="#ead9b3" stroke="#57391f" stroke-width="15"/>
     ${quad(339,346,196,180)}
     <g fill="none" stroke="#543a25" stroke-width="5" stroke-linejoin="round">
-      ${ridge(290,148,510,142,90)}${ridge(149,148,755,104)}
-      ${ridge(311,114,270,131)}${ridge(579,102,205,143)}
-      ${ridge(150,575,438,95)}${ridge(364,575,184,138)}
-      ${ridge(914,145,556,327,90)}${ridge(614,464,300,209)}
-      ${ridge(889,225,128,390)}${ridge(1020,104,215,108)}
-      ${ridge(1270,210,480,284,90)}${ridge(649,615,155,122)}
-      ${cone(149,150,64)}${cone(149,635,72)}${cone(867,148,79)}
-      ${cone(1270,210,49)}${cone(1271,669,62)}
-      ${cone(608,710,47)}${cone(844,710,47)}${cone(730,374,104)}
+      ${roofs.map(args=>ridge(...args)).join('')}${spires.map(args=>cone(...args)).join('')}
       ${stairs(726,741,126,56)}
     </g>`;
 }

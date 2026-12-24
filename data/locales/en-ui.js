@@ -20,6 +20,7 @@ export const ui = {
   '放大': 'Zoom in',
   '缩小': 'Zoom out',
   '重置视图': 'Reset view',
+  '立体视图': '3D view',
   '全境图谱': 'Full atlas',
   '进入场景': 'Explore',
   '继续漫游': 'Resume',

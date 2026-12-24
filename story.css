@@ -7,16 +7,18 @@
   --ease-out: cubic-bezier(.22, 1, .36, 1);
   --ease-nav: cubic-bezier(.32, .72, 0, 1);
   --ease-in: cubic-bezier(.4, 0, 1, 1);
-  --ink: #080f1b;
-  --ivory: #fff7e5;
-  --gold: #f6d698;
-  --brass: #c59e60;
+  --paper: #fff9e9;
+  --pen: #392717;
+  --muted: #685138;
+  --seal: #882921;
+  --rule: #77522e46;
+  --parchment: url('assets/parchment-bg.png') center/cover;
   --pad: clamp(24px, 3.6vw, 76px);
   --edge: clamp(22px, 3.8vh, 64px);
   --serif: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", STSong, SimSun, serif;
-  color-scheme: dark;
-  background: var(--ink);
-  color: var(--ivory);
+  color-scheme: light;
+  background: var(--paper);
+  color: var(--pen);
   font-family: var(--serif);
 }
 * { box-sizing: border-box }
@@ -38,14 +40,13 @@ button {
   transition: color var(--t-fast), background-color var(--t-fast), scale var(--t-press) var(--ease-out);
 }
 [hidden] { display: none !important }
-button:focus-visible, a:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px }
 .symbols { position: absolute; width: 0; height: 0; overflow: hidden }
 .icon {
   display: block;
   width: 24px;
   height: 24px;
   fill: none;
-  color: var(--gold);
   stroke: currentColor;
   stroke-width: 1.55;
   stroke-linecap: round;
@@ -66,7 +67,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--gold); outline-
   --left: max(env(safe-area-inset-left), var(--pad));
   --right: max(env(safe-area-inset-right), var(--pad));
 }
-#stage, .painting, .painting img, .shade, #sights, #motes, #restore {
+#stage, .painting, .painting img, #sights, #motes, #restore {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -79,37 +80,28 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--gold); outline-
   pointer-events: none;
   object-fit: cover;
 }
-/* Grade each painting separately so the two layers of a dissolve retain
-   their own colour. Text, route markers and parchment keep their contrast. */
-.painting {
-  transform-origin: 0 0;
-  --chroma: .68;
-  filter: saturate(var(--chroma));
+/* Pan the parent so the browser can reuse the filtered pixels during a drag. */
+.painting { transform-origin: 0 0; will-change: transform }
+.painting:not([data-art="eyepiece"]) img, #stop-art, .destination img { filter: saturate(.46) url(#ink-wash) }
+.painting[data-art="eyepiece"] { filter: saturate(.48) }
+#stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--parchment);
+  mix-blend-mode: multiply;
+  opacity: .47;
 }
-.painting:is([data-art="lake"],
-             [data-art="tower"], [data-art="cove"], [data-art="ivy"]) { --chroma: .62 }
-.painting:is([data-art="hall"], [data-art="candles"],
-             [data-art="kitchen"], [data-art="room"], [data-art="unveiled"],
-             [data-art="passage"], [data-art="turn"]) { --chroma: .57 }
-.painting:is([data-art="pear"], [data-art="handle"]) { --chroma: .71 }
-.painting[data-art="eyepiece"] { --chroma: .78 }
 .painting:not([style]) img { object-position: 47% 4% }
 .painting.camera { transition: transform var(--t-look) var(--ease-nav) }
-#story[data-busy] #choices { cursor: progress }
-#story[data-busy] #choices button { color: #fff3ca; cursor: progress }
+#story[data-busy] #choices, #story[data-busy] #choices button { cursor: progress }
 #story[data-busy] #choices .trim { animation: wait-light 1s ease-in-out infinite alternate }
-@keyframes wait-light { to { border-color: #ffd486 } }
+@keyframes wait-light { to { border-color: var(--seal) } }
 #story[data-aiming] #motes { opacity: 0 }
 #motes { transition: opacity var(--t-fast) }
 #story[data-paused] .sight .icon { animation-play-state: paused }
 #motes { pointer-events: none; z-index: -3 }
-.shade {
-  z-index: -2;
-  pointer-events: none;
-  background:
-    linear-gradient(180deg, rgb(4 8 17 / 83%), rgb(5 9 17 / 43%) 9%, transparent 21%),
-    radial-gradient(ellipse at 50% 37%, transparent 46%, rgb(4 8 17 / 26%) 86%, rgb(2 6 16 / 46%));
-}
 header, footer {
   display: flex;
   align-items: center;
@@ -118,29 +110,26 @@ header, footer {
   width: 100%;
   pointer-events: none;
   user-select: none;
-  z-index: 1;
 }
-header { padding-top: max(env(safe-area-inset-top), var(--edge)) }
+header { position: relative; padding-top: max(env(safe-area-inset-top), var(--edge)) }
 header button, footer button { pointer-events: auto }
 .location, nav { display: flex; align-items: center }
 .location { gap: 15px }
-.dial { width: 65px; color: var(--gold); filter: drop-shadow(0 2px 4px #0f0f15) }
+.dial { width: 65px; color: var(--seal) }
 #sun, .day :is(#moon, #stars) { display: none }
 .day #sun { display: initial }
 h1 { font-size: clamp(24px, 1.94vw, 36px); line-height: 1.34; font-weight: 600; letter-spacing: .14em }
 #english {
   display: block;
   margin-top: 6px;
-  color: var(--gold);
   font: 13px/1.12 Georgia, 'Times New Roman', serif;
   text-transform: uppercase;
   letter-spacing: .17em;
 }
 nav { gap: 10px; font-size: 16px; font-weight: 500 }
 nav button:has(span) { padding-inline: 12px }
-nav .icon, footer .icon { filter: drop-shadow(0 1px 3px #000) }
-nav .separator { height: 22px; width: 1px; margin: 0 6px; background: var(--gold); opacity: .52 }
-footer { position: absolute; bottom: var(--bottom); color: #eadcc2; font-size: 15px }
+nav .separator { height: 22px; width: 1px; margin: 0 6px; background: var(--rule) }
+footer { position: absolute; bottom: var(--bottom); font-size: 15px; z-index: 1 }
 footer .icon { width: 21px }
 #reading {
   position: relative;
@@ -148,19 +137,34 @@ footer .icon { width: 21px }
   padding: 0 var(--pad) calc(var(--bottom) + 10px);
   pointer-events: none;
 }
-#reading::before {
+header::before, #reading::before {
   content: "";
   position: absolute;
-  inset: clamp(-190px, -18vh, -102px) 0 0;
-  background: linear-gradient(0deg, rgb(4 8 18 / 98%) 0%, rgb(5 11 19 / 92%) 21%, rgb(5 11 19 / 81%) 46%, rgb(5 10 19 / 35%) 70%, transparent);
+  background: var(--paper) var(--parchment);
   z-index: -1;
+}
+header::before {
+  inset: 0 0 -54px;
+  mask-image: linear-gradient(#000, #000d calc(100% - 54px), transparent);
+}
+#reading::before {
+  --fade: clamp(55px, 10vh, 120px);
+  inset: calc(-1 * var(--fade)) 0 0;
+  mask-image: linear-gradient(transparent, #000d var(--fade), #000 90%);
+}
+@media (min-width: 960px) {
+  #reading::before {
+    mask-image:
+      radial-gradient(ellipse 55% 100% at bottom, #000 66%, transparent),
+      linear-gradient(transparent, #0007 var(--fade), #000 93%);
+  }
 }
 h2 {
   font-size: clamp(21px, 1.7vw, 34px);
   font-weight: 600;
   letter-spacing: .15em;
   line-height: 1.5;
-  color: var(--gold);
+  color: var(--seal);
 }
 #page h2 { display: flex; align-items: center; gap: 1em; justify-content: center; padding-left: .15em }
 #page h2 svg { width: clamp(72px, 13vw, 260px); aspect-ratio: 7.5; flex: none; height: auto }
@@ -183,7 +187,7 @@ h2 {
   height: clamp(52px, 6vh, 68px);
   min-width: 12.8em;
   position: relative;
-  color: var(--gold);
+  color: var(--seal);
   isolation: isolate;
   pointer-events: auto;
   letter-spacing: .18em;
@@ -193,16 +197,16 @@ h2 {
   content: "";
   position: absolute;
   inset: 0;
-  background-color: var(--brass);
+  background-color: var(--muted);
   clip-path: polygon(0 50%, 12px 22%, 12px 14%, 20px 0, calc(100% - 20px) 0, calc(100% - 12px) 14%, calc(100% - 12px) 22%, 100% 50%, calc(100% - 12px) 78%, calc(100% - 12px) 86%, calc(100% - 20px) 100%, 20px 100%, 12px 86%, 12px 78%);
   z-index: -2;
 }
-#choices button::after { inset: 1px 1.5px; z-index: -1; background-color: #0f1d30; transition: background-color var(--t-base) }
+#choices button::after { inset: 1px 1.5px; z-index: -1; background-color: var(--paper); transition: background-color var(--t-base) }
 #choices button:only-child { min-width: 14em }
 #choices button .trim {
   position: absolute;
   inset: 4px 17px;
-  border-block: 1px solid rgb(246 214 152 / 32%);
+  border-block: 1px solid var(--rule);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -212,7 +216,7 @@ h2 {
   width: 5px;
   height: 5px;
   transform: rotate(45deg);
-  background: var(--gold);
+  background: currentColor;
 }
 .next { width: 34px; height: 18px; stroke-width: 1.25; margin-left: .3em }
 #sights { pointer-events: none }
@@ -222,10 +226,9 @@ h2 {
   transform: translate(-50%, -50%);
   width: 50px;
   height: 50px;
-  color: #fff5c4;
-  filter: drop-shadow(0 0 3px #442604);
+  color: #204f52;
 }
-.sight .icon { width: 35px; height: 35px; color: inherit; filter: drop-shadow(0 0 6px #f4bd57) }
+.sight .icon { width: 35px; height: auto; aspect-ratio: 1; background: var(--paper); border-radius: 50% }
 .sight.seen .icon { width: 29px; opacity: .78 }
 .sight span {
   position: absolute;
@@ -236,7 +239,7 @@ h2 {
   pointer-events: none;
   white-space: nowrap;
   padding: 6px 12px;
-  background: rgb(4 10 20 / 87%);
+  background: var(--paper);
   opacity: 0;
   transform: translateY(-4px);
   transition: opacity var(--t-fast), transform var(--t-fast);
@@ -253,18 +256,16 @@ h2 {
   max-width: 92vw;
   pointer-events: none;
 }
-#notice:not(:empty) { background: var(--ink); padding: .6em 1.3em }
+#notice:not(:empty) { background: var(--paper); padding: .6em 1.3em }
 #notice:has(button), #notice:has(a) { top: 45%; pointer-events: auto }
-#notice button { text-decoration: underline; color: var(--gold); margin-left: 1em }
-#story > :is(.shade, header, footer, #sights, #reading) { transition: opacity var(--t-nav) }
-#story.quiet > :is(.shade, header, footer, #sights, #reading) { opacity: 0 }
+#notice button { text-decoration: underline; color: var(--seal); margin-left: 1em }
+#story > :is(header, footer, #sights, #reading) { transition: opacity var(--t-nav) }
+#story.quiet > :is(header, footer, #sights, #reading) { opacity: 0 }
 #restore { z-index: 2; cursor: zoom-out }
 dialog {
   padding: 0;
-  --gold: #724019;
-  color-scheme: light;
   color: #302112;
-  background: #f0e3c6 url('assets/parchment-bg.png') center / cover;
+  background: #f0e3c6 var(--parchment);
   box-shadow: inset 0 0 50px #84451229, 0 18px 80px #0007;
   outline: 1px solid #81532287;
   outline-offset: -7px;
@@ -276,7 +277,7 @@ dialog {
   --indent: clamp(20px, 3vw, 42px);
 }
 dialog[open] { display: flex; flex-direction: column }
-dialog::backdrop { background: rgb(2 6 14 / 74%) }
+dialog::backdrop { background: #2a160f55 }
 .panel-head {
   display: flex;
   align-items: center;
@@ -289,7 +290,7 @@ dialog::backdrop { background: rgb(2 6 14 / 74%) }
 #close { margin-right: -10px }
 #contents { overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--indent) 26px; line-height: 1.9 }
 #contents p { font-size: 16px; text-align: justify }
-#contents h3 { font-size: 17px; font-weight: 600; letter-spacing: .05em; color: var(--gold); margin: 20px 0 5px }
+#contents h3 { font-size: 17px; font-weight: 600; letter-spacing: .05em; color: var(--muted); margin: 20px 0 5px }
 #contents small { display: block; color: #634a32; font-size: 14px; margin-top: 18px }
 #contents button, #contents a { text-align: left; justify-content: flex-start; letter-spacing: .04em }
 #contents .visit {
@@ -303,19 +304,17 @@ dialog::backdrop { background: rgb(2 6 14 / 74%) }
 #contents .visit .icon { flex: none }
 #contents .visit span { margin-right: auto }
 #contents .visit:not(.seen) .icon { opacity: .5 }
-#contents details { margin-top: 14px; color: var(--gold) }
+#contents details { margin-top: 14px; color: var(--muted) }
 #contents summary { cursor: pointer; min-height: 44px; line-height: 44px }
 #contents details p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; color: inherit }
 dialog :focus-visible { outline-color: #72341a }
 @media (hover: hover) {
-  button:hover { color: #ffdda0 }
-  dialog :is(button, a):hover, dialog button:hover .icon { color: #8b2f17 }
-  button:hover .icon { color: #fff7de; transform: translateY(-2px) }
+  button:hover, dialog a:hover { color: var(--seal) }
+  button:hover .icon { transform: translateY(-2px) }
   .sight:hover .icon { transform: scale(1.18); opacity: 1 }
   .sight:hover span { opacity: 1; transform: none }
-  #choices button:hover::after { background-color: #24374e }
-  #choices button:hover::before { background-color: #ffde97 }
-  #choices button:hover { color: #fff7db }
+  #choices button:hover::after { background-color: var(--seal) }
+  #choices button:hover { color: var(--paper) }
   #choices button:hover .icon { transform: translateX(4px) }
 }
 @media (max-width: 900px) {
@@ -385,7 +384,6 @@ dialog :focus-visible { outline-color: #72341a }
   #choices button { font-size: 14px; height: 44px }
   #choices button:not(:only-child) { flex: none; padding-inline: 28px; min-width: 135px }
   footer { font-size: 13px; bottom: var(--bottom) }
-  #reading::before { top: -55px }
 }
 @media (prefers-reduced-motion: no-preference) {
   .sight:not(.seen) .icon { animation: twinkle 3.8s ease-in-out infinite alternate }
@@ -395,7 +393,6 @@ dialog :focus-visible { outline-color: #72341a }
 @keyframes twinkle { from { opacity: .68 } to { opacity: 1 } }
 @keyframes reveal { from { opacity: 0; transform: translateY(5px) } }
 button:not(#restore):active { scale: .975 }
-.sight.offscreen { color: #f7db94 }
 .sight.offscreen .icon { width: 22px; opacity: .95 }
 .sight.offscreen.right .icon { rotate: 180deg }
 .sight.offscreen span { top: 86% }

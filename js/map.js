@@ -4,6 +4,7 @@ import { CASTLE_FLOOR_ORDER, getAdjacentFloors } from '../data/castle_spatial.js
 import { t, locale } from './i18n.js';
 import { MAP_VERSION } from './walk.js';
 import { castlePlan, castleRoof } from './castle-plan.js';
+import { createModel, storey } from './castle-model.js';
 import { bounds, campus, filmPlan, filmSites, renderSurvey, shore, sites } from './survey.js';
 
 const roomAt = key => Object.keys(approaches).find(room => approaches[room] === key) ?? key;
@@ -11,11 +12,14 @@ const clamp = (n,min,max) => Math.min(max, Math.max(min,n));
 const isFloor = id => CASTLE_FLOOR_ORDER.includes(id);
 const district = id => isFloor(id) ? 'castle' : id;
 const outside = Object.entries(sites).map(([key,[x,y,level]]) => ({key,x,y,level}));
+// Heights above the lawn in survey units. The tower rooms stand clear of the ridges.
+const rise = id => (id==='towers' ? 10.4 : CASTLE_FLOOR_ORDER.indexOf(id)-2)*storey*campus.scale;
+const roof = 12*storey*campus.scale;
 
 export function mapLayout(region) {
   if (isFloor(region)) {
-    const { drawing, pins } = castlePlan(region);
-    return { width:3200, height:2000, drawing,
+    const { drawing, pins, solid } = castlePlan(region);
+    return { width:3200, height:2000, drawing, solid,
       pins:pins.map(({key,x,y,route})=>({key, x:campus.x+x*campus.scale, y:campus.y+y*campus.scale, route})) };
   }
   if (region === 'film') {
@@ -76,6 +80,10 @@ export function createMap({ walk, enter, cancelPending }) {
   let places, here, selected, region, plan, building;
   let pins = [], controls = [], width, height, scale, fit, x, y;
   let start, dragged, settle;
+  // In relief the flat view is tipped about the middle of the screen.
+  let solid = false, orbit, tilt = 54, bearing = -18, optics = '', lens, reach, drop = 0;
+  let model, built, tween = 0, shown = [];
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
   const navTime = parseFloat(getComputedStyle(camera).getPropertyValue('--t-nav'));
   $('map-version').textContent = 'v' + MAP_VERSION;
 
@@ -120,6 +128,42 @@ export function createMap({ walk, enter, cancelPending }) {
     lettering();
   }
 
+  function aim() {
+    reach = 1.5*Math.max(width,height);
+    optics = `translate(${width/2}px,${height/2}px) perspective(${reach}px) ` +
+      `rotateX(${tilt}deg) rotateZ(${bearing}deg) translate(${-width/2}px,${-height/2}px)`;
+    lens = new DOMMatrix(optics);
+  }
+
+  // Where a point of the screen falls on the flat view, h above its plane.
+  function flat(sx, sy, h=0) {
+    if (!solid) return [sx,sy];
+    const m = DOMMatrix.fromMatrix(lens);
+    m.m41 += m.m31*h; m.m42 += m.m32*h; m.m44 += m.m34*h;
+    m.m13 = m.m23 = m.m43 = m.m31 = m.m32 = m.m34 = 0;
+    m.m33 = 1;
+    const p = m.inverse().transformPoint(new DOMPoint(sx,sy));
+    return [p.x/p.w, p.y/p.w];
+  }
+
+  function spot(pin) {
+    const fx = x+pin.x*scale, fy = y+pin.y*scale;
+    if (!solid) return [fx,fy];
+    const high = pin.key==='castle' ? model ? roof : 0 : pin.level===undefined && isFloor(plan.id) ? rise(plan.id) : 0;
+    const p = lens.transformPoint(new DOMPoint(fx,fy,(high-drop)*scale));
+    return p.w>0 ? [p.x/p.w,p.y/p.w] : [-99,-99];
+  }
+
+  // The chosen floor stays in the plane of the screen and the grounds sink
+  // beneath it, so a room keeps its place while the reader changes floors.
+  function stack() {
+    drop = solid && isFloor(region) ? rise(region) : 0;
+    sheet.classList.toggle('solid',solid);
+    sheet.classList.toggle('below',drop<0);
+    sheet.style.setProperty('--lift',drop+'px');
+    $('map-model').hidden = !(solid && model);
+  }
+
   function namePin(key, button) {
     let title = key==='castle' ? t('霍格沃茨城堡') : places[key].name;
     if (key==='hogsmeade-village' && region!=='hogsmeade') title = t('霍格莫德村');
@@ -134,13 +178,14 @@ export function createMap({ walk, enter, cancelPending }) {
     const view = new DOMMatrixReadOnly(getComputedStyle(sheet).transform);
     names.replaceChildren();
     for (const pin of pins) {
+      const [px,py] = solid ? spot(pin) : [view.e+pin.x*view.a,view.f+pin.y*view.a];
       const { key } = pin;
       const isCastle = key === 'castle';
       const button = document.createElement('button');
       pin.button = button;
       pin.zone = building.querySelector(`[data-room="${key}"]`);
       button.className = 'map-pin outside';
-      button.style.transform = `translate3d(${view.e+pin.x*view.a}px,${view.f+pin.y*view.a}px,0)`;
+      button.style.transform = `translate3d(${px}px,${py}px,0)`;
       button.dataset.pin = key;
       const area = ['castle','lake','forbidden-forest','hogsmeade-village'].includes(key);
       pin.area = area;
@@ -172,7 +217,17 @@ export function createMap({ walk, enter, cancelPending }) {
       pin.w = pin.button.offsetWidth;
       pin.h = pin.button.offsetHeight;
     }
+    aim();
     reserveControls();
+  }
+
+  // A raised floor hides the lawn behind it, and so does the castle. Its
+  // walls are tried at a few heights up to the eaves.
+  function eclipsed(px, py, high=0) {
+    const [left,top,w,h] = bounds.castle;
+    const [fx,fy] = flat(px,py,high*scale);
+    const sx = (fx-x)/scale-left, sy = (fy-y)/scale-top;
+    return sx>0 && sx<w && sy>0 && sy<h;
   }
 
   function reserveControls() {
@@ -201,9 +256,14 @@ export function createMap({ walk, enter, cancelPending }) {
       village.button.classList.remove('compact');
       village.w = village.button.offsetWidth;
     }
+    stack();
   }
 
   function labels() {
+    if (!tween) layout();
+  }
+
+  function layout() {
     const indoor = isFloor(region) || region === 'film';
     const boxes = [];
     const level = scale>1.05 || region==='hogsmeade' ? 2 : scale>.57 || region==='grounds' ? 1 : 0;
@@ -212,8 +272,10 @@ export function createMap({ walk, enter, cancelPending }) {
       const focus = selected === key;
       const room = pin.level === undefined;
       const visible = room ? indoor : key==='castle' ? !indoor : focus || pin.level <= level;
-      const px = x + pin.x*scale, py = y + pin.y*scale;
-      const off = !visible || px<5 || px>width-5 || py<5 || py>height-5;
+      const [px,py] = spot(pin);
+      const off = !visible || px<5 || px>width-5 || py<5 || py>height-5 ||
+        !room && !focus && key!=='castle' && (drop>0 ? eclipsed(px,py) :
+          solid && model && !indoor && [.2,.4,.6].some(part=>eclipsed(px,py,part*roof)));
       button.classList.toggle('outside',off);
       button.tabIndex = visible ? 0 : -1;
       // A newly visible name must start at its old geographic position.
@@ -280,11 +342,39 @@ export function createMap({ walk, enter, cancelPending }) {
         else trace();
       }
     }
-    camera.classList.toggle('glide',animate);
-    sheet.style.transform = `translate3d(${x}px,${y}px,0) scale(${scale})`;
-    labels();
+    camera.classList.toggle('glide',animate && !solid);
+    cancelAnimationFrame(tween);
+    tween = 0;
+    if (solid && animate && !still.matches) travel();
+    else paint();
+  }
+
+  function paint() {
+    const view = solid
+      ? `${optics} translate3d(${x}px,${y}px,${-drop*scale}px) scale3d(${scale},${scale},${scale})`
+      : `translate3d(${x}px,${y}px,0) scale(${scale})`;
+    sheet.style.transform = view;
+    layout();
     $('closer').disabled = scale>=5;
     $('farther').disabled = scale<=fit;
+    shown = [x,y,scale,tilt,bearing,drop];
+    if (solid) model?.draw(new DOMMatrix(view).translate(campus.x,campus.y).scale3d(campus.scale),width,height,reach,
+      region==='film' ? null : isFloor(region) ? { id:region, z:rise(region)/campus.scale, ...plan.solid } : undefined);
+  }
+
+  // The model is drawn by script, so in relief the camera moves by script as
+  // well. The view state holds the destination between frames.
+  function travel() {
+    const from = shown, to = [x,y,scale,tilt,bearing,drop], began = performance.now();
+    (function step(now) {
+      const k = Math.min(1,(now-began)/navTime), eased = 1-(1-k)**3;
+      [x,y,scale,tilt,bearing,drop] = to.map((v,i) => from[i]+(v-from[i])*eased);
+      aim();
+      paint();
+      [x,y,scale,tilt,bearing,drop] = to;
+      aim();
+      tween = k<1 && requestAnimationFrame(step);
+    })(began);
   }
 
   function frame(animate) {
@@ -300,6 +390,7 @@ export function createMap({ walk, enter, cancelPending }) {
 
   function zoom(value,cx=width/2,cy=height/2,animate=true) {
     const next = clamp(value,fit,5);
+    [cx,cy] = flat(cx,cy);
     x = cx+(x-cx)*next/scale;
     y = cy+(y-cy)*next/scale;
     scale = next;
@@ -307,7 +398,13 @@ export function createMap({ walk, enter, cancelPending }) {
   }
 
   function takeControl() {
-    if (!sheet.getAnimations().length) return;
+    if (tween) {
+      cancelAnimationFrame(tween);
+      tween = 0;
+      [x,y,scale,tilt,bearing] = shown;
+      return aim();
+    }
+    if (solid || !sheet.getAnimations().length) return;
     const matrix = new DOMMatrixReadOnly(getComputedStyle(sheet).transform);
     x = matrix.e;
     y = matrix.f;
@@ -316,7 +413,7 @@ export function createMap({ walk, enter, cancelPending }) {
 
   function reveal(pin) {
     if (!pin) return;
-    const px = pin.x*scale+x, py = pin.y*scale+y;
+    const [px,py] = spot(pin);
     if (px>pin.w/2+16 && px<width-pin.w/2-54 && py>115 && py<height-134 &&
         !underControl(px,py,pin.w/2,pin.h/2)) return;
     x = width/2-pin.x*scale;
@@ -383,9 +480,10 @@ export function createMap({ walk, enter, cancelPending }) {
   // beneath the lettering should select the same place.
   function featureAt(event) {
     const view = sheet.getBoundingClientRect();
-    const visibleScale = view.width/3200;
-    const px = (event.clientX-view.left)/visibleScale;
-    const py = (event.clientY-view.top)/visibleScale;
+    const [fx,fy] = flat(event.clientX,event.clientY,-drop*scale);
+    const visibleScale = solid ? scale : view.width/3200;
+    const px = solid ? (fx-x)/scale : (event.clientX-view.left)/visibleScale;
+    const py = solid ? (fy-y)/scale : (event.clientY-view.top)/visibleScale;
     let nearest, limit = Math.max(35,20/visibleScale);
     for (const pin of pins) {
       if (pin.zone || pin.button.tabIndex<0) continue;
@@ -408,6 +506,7 @@ export function createMap({ walk, enter, cancelPending }) {
   // Floors share one footprint. Keep the spot under the reader's finger.
   function changeFloor(layer) {
     setRegion(layer);
+    if (solid) project(true);
     preview(null);
   }
   floor.onchange = () => changeFloor(floor.value);
@@ -415,7 +514,13 @@ export function createMap({ walk, enter, cancelPending }) {
   $('lower-floor').onclick = () => changeFloor(getAdjacentFloors(region).below);
   function selectAt(event) {
     const marker = event.target.closest('[data-pin], [data-room]');
-    const key = marker?.dataset.pin ?? marker?.dataset.room ?? featureAt(event);
+    // The towers stand well clear of their own footprint on the lawn.
+    const box = camera.getBoundingClientRect();
+    // Trees and peaks stand in the model too, on its own ground: only what rises over the castle is the castle.
+    const cx = event.clientX-box.left, cy = event.clientY-box.top;
+    const raised = solid && !isFloor(region) && region!=='film' && model?.hit(cx,cy) &&
+      [0,.3,.6,.9,1.2,1.5].some(part=>eclipsed(cx,cy,part*roof));
+    const key = marker?.dataset.pin ?? marker?.dataset.room ?? (raised ? 'castle' : featureAt(event));
     if (key==='castle') return browse(floor.value);
     if (!key) return preview(null);
     if (key===selected) return $('enter').click();
@@ -434,7 +539,26 @@ export function createMap({ walk, enter, cancelPending }) {
   };
   $('closer').onclick = () => zoom(scale*1.4);
   $('farther').onclick = () => zoom(scale/1.4);
-  $('recenter').onclick = () => frame(true);
+  $('recenter').onclick = () => {
+    [tilt,bearing] = [54,-18];
+    aim();
+    frame(true);
+  };
+  $('solid').onclick = () => {
+    solid = !solid;
+    $('solid').setAttribute('aria-pressed',solid);
+    // The sheet tips at once. The model stands up on it when its photographs have arrived.
+    built ??= createModel($('map-model')).then(made => {
+      model = made;
+      stack();
+      if (solid && !tween) paint();
+    });
+    stack();
+    // Tip the sheet up from where it lies.
+    shown = [x,y,scale,0,0,drop];
+    project(true);
+  };
+  camera.oncontextmenu = event => { if (solid) event.preventDefault(); };
   camera.onwheel = event => {
     if (event.ctrlKey || event.metaKey) return;
     event.preventDefault();
@@ -447,10 +571,13 @@ export function createMap({ walk, enter, cancelPending }) {
   function gesture() {
     const [a, b = a] = pointers.values();
     return { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2,
+      turn: Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX) * 180 / Math.PI,
       gap: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) };
   }
   camera.onpointerdown = event => {
-    if (event.button) return;
+    // In relief the right button, or Shift, turns the map instead of moving it.
+    orbit = solid && (event.button === 2 || event.shiftKey);
+    if (event.button && !orbit) return;
     // A layer change can remove the old capture target during a drag.
     if (event.isPrimary) pointers.clear();
     if (pointers.size >= 2) return;
@@ -466,9 +593,22 @@ export function createMap({ walk, enter, cancelPending }) {
     if (!dragged && pointers.size === 1 && Math.hypot(next.x - start.x, next.y - start.y) < 5) return;
     if (!dragged) takeControl();
     dragged = true;
-    x += next.x - start.x;
-    y += next.y - start.y;
+    if (orbit) {
+      bearing += (next.x - start.x) * .3;
+      tilt = clamp(tilt - (next.y - start.y) * .3, 0, 65);
+      aim();
+      start = next;
+      return project();
+    }
+    // Keep the ground that was under the finger under the finger.
+    const from = flat(start.x, start.y), to = flat(next.x, next.y);
+    x += to[0] - from[0];
+    y += to[1] - from[1];
     if (start.gap && next.gap) {
+      if (solid) {
+        bearing += (next.turn - start.turn + 540) % 360 - 180;
+        aim();
+      }
       const rect = camera.getBoundingClientRect();
       zoom(scale * next.gap / start.gap, next.x - rect.left, next.y - rect.top, false);
     } else project(false, true);
@@ -477,7 +617,7 @@ export function createMap({ walk, enter, cancelPending }) {
   camera.onpointerup = camera.onlostpointercapture = camera.onpointercancel = event => {
     if (!pointers.delete(event.pointerId)) return;
     if (pointers.size) start = gesture();
-    else if (event.type === 'pointerup' && !dragged && event.isPrimary &&
+    else if (event.type === 'pointerup' && !dragged && event.isPrimary && !event.button &&
         Math.hypot(event.clientX-start.x, event.clientY-start.y) < 5) selectAt(event);
   };
 

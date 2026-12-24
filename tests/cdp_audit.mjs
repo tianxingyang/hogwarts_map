@@ -138,6 +138,8 @@ async function launchChrome(userDataDir) {
     '--headless=new',
     '--no-sandbox',
     '--disable-gpu',
+    // The castle model needs WebGL, which headless Chromium only offers in software on request.
+    '--enable-unsafe-swiftshader',
     '--disable-dev-shm-usage',
     '--remote-debugging-port=0',
     `--user-data-dir=${userDataDir}`,
@@ -2778,9 +2780,16 @@ async function runWalkPass(cdp) {
       }
       await image.decode();
       await new Promise(requestAnimationFrame);
-      const grade = getComputedStyle(image.closest('picture')).filter.match(/saturate\(([\d.]+)\)/);
+      // The telescope uses the image filter for focus, so its colour lives on the picture.
+      const scope = story.hasAttribute('data-scope');
+      const filter = getComputedStyle(scope ? image.closest('picture') : image).filter;
+      const grade = filter.match(/saturate\(([\d.]+)\)/);
       if (!grade || !(Number(grade[1]) > 0 && Number(grade[1]) < 1)) {
         throw Error('Missing or invalid scene colour grade at ' + expected);
+      }
+      if (!scope && (!filter.includes('#ink-wash') || !document.querySelector('filter#ink-wash') ||
+          filter !== getComputedStyle(document.querySelector('#stop-art')).filter)) {
+        throw Error('Scene and map preview must share the ink wash at ' + expected);
       }
       function reachable(control) {
         const r = control.getBoundingClientRect();
@@ -2864,6 +2873,48 @@ async function runWalkPass(cdp) {
     await cdp.send('Input.dispatchMouseEvent', { type, ...inside, button: 'left', clickCount: 1 });
   }
   await expectText(cdp, '#stop-name', '变形术教室');
+  // In relief the floor is raised and tipped. A tap must still land on the room drawn there.
+  await click('#solid');
+  // The sheet tips at once. The model stands up on it when its photographs have loaded.
+  await expect('#map-sheet.solid');
+  await evalFn(cdp, async () => {
+    const end = performance.now() + 20000;
+    while (document.querySelector('#map-model').hidden && performance.now() < end) await new Promise(r => setTimeout(r, 100));
+  });
+  await expect('#map-sheet.solid + #map-model:not([hidden])');
+  if (!/rotateX/.test(await camera())) throw Error('Relief view did not tip the map');
+  const raised = await evalJs(cdp, async () => {
+    await Promise.all(document.querySelector('#map-sheet').getAnimations().map(a=>a.finished));
+    const r = document.querySelector('[data-room=hospital-wing] .walls').getBoundingClientRect();
+    const b = document.querySelector('[data-pin=hospital-wing]').getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2,
+      drift: Math.hypot(r.left + r.width / 2 - b.left - b.width / 2, r.top + r.height / 2 - b.top - b.height / 2),
+      name: document.querySelector('[data-pin=hospital-wing] span').textContent };
+  });
+  if (raised.drift > 40) throw Error('Relief label left its room: ' + raised.drift);
+  // The floors below stand under the open one as masonry, and nothing is drawn over the room itself.
+  const built = await evalFn(cdp, (x, y) => {
+    const canvas = document.querySelector('#map-model'), gl = canvas.getContext('webgl2');
+    const pixels = new Uint8Array(canvas.width * canvas.height * 4), at = new Uint8Array(4);
+    gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    const k = canvas.width / canvas.clientWidth;
+    gl.readPixels(Math.round(x * k), canvas.height - 1 - Math.round(y * k), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, at);
+    // What stands is solid. The ground, the water and the roads stop a shade short of it.
+    let solid = 0, ground = 0;
+    for (let i = 3; i < pixels.length; i += 4) if (pixels[i] === 255) solid++; else if (pixels[i] === 250) ground++;
+    return { solid, ground, over: at[3] };
+  }, raised.x, raised.y);
+  if (built.solid < 20000) throw Error('Castle model was not drawn: ' + built.solid + ' pixels');
+  if (built.ground < 20000) throw Error('The ground of the model was not drawn: ' + built.ground + ' pixels');
+  // Only the shadow of a wall may lie across the room.
+  if (built.over > 128) throw Error('Castle model covers the open floor');
+  for (const type of ['mousePressed', 'mouseReleased']) {
+    await cdp.send('Input.dispatchMouseEvent', { type, x: raised.x, y: raised.y, button: 'left', clickCount: 1 });
+  }
+  await expectText(cdp, '#stop-name', raised.name);
+  await click('#solid');
+  await expect('#map-sheet:not(.solid)');
+  if (/rotateX/.test(await camera())) throw Error('Leaving relief did not flatten the map');
   await click('#lower-floor');
   await expect('#map-sheet[data-region="1f"] [data-room=entrance]');
   await expectText(cdp, '#footsteps', '0 / 103');
@@ -3136,6 +3187,9 @@ async function runDirectoryPass(cdp) {
           const img = document.querySelector('#stage picture:last-child img');
           if (!img.naturalWidth || !img.alt || !document.querySelector('#lines').textContent.trim()) {
             throw Error('Missing art or narrative for ' + key);
+          }
+          if (getComputedStyle(img).filter !== getComputedStyle(thumb).filter) {
+            throw Error('Directory artwork differs from scene treatment for ' + key);
           }
           if (!document.querySelector('.sight:not([hidden]):not(.offscreen)')) {
             throw Error('No visible observation at ' + key);

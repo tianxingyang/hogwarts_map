@@ -10,7 +10,7 @@
   min-height: 44px;
   min-width: 56px;
   pointer-events: auto;
-  color: var(--gold, var(--accent));
+  color: inherit;
   font: 600 15px/1.2 var(--serif, var(--font-serif));
 }
 #language svg {
@@ -33,7 +33,6 @@
 #language:focus-within { outline: 2px solid currentColor; outline-offset: 2px }
 #app-header #language { min-height: 34px; color: var(--accent) }
 #app-header #language svg { width: 18px; height: 18px }
-#story #language { filter: drop-shadow(0 1px 3px #000) }
 
 html[lang="en"] #story, html[lang="en"] #panel { --serif: Georgia, 'Liberation Serif', 'Times New Roman', serif; font-family: var(--serif) }
 html[lang="en"] #english { display: none }

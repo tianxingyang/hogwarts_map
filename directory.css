@@ -1,9 +1,7 @@
-/* The same catalogue opens over either the night scene or the paper map. */
 #map-total {
   font: 14px/1.2 Georgia, serif;
   letter-spacing: .03em;
   font-variant-numeric: tabular-nums;
-  color: var(--gold);
 }
 #story header .location { min-width: 0 }
 #story header nav, .location .dial { flex-shrink: 0 }
@@ -11,22 +9,19 @@
 #story .way { width: max-content; text-align: center }
 #story .way span { overflow-wrap: anywhere }
 #panel.directory {
-  --rule: #ffffff24;
-  --faint: #c0bdba;
-  --gold: #f6d698;
-  --lit: #ffffff0e;
+  --lit: #8255240d;
   --indent: 28px;
-  color-scheme: dark;
-  color: var(--ivory);
-  background: #10151b;
+  color: var(--pen);
+  background: var(--paper);
   outline: 0;
-  border: 1px solid #e2c68b47;
-  box-shadow: 0 20px 90px #0007;
+  border-radius: 7px;
+  border: 0;
+  box-shadow: 0 5px 28px #48270544;
   width: min(960px, 94vw);
   height: min(814px, 92dvh);
   max-height: 94dvh;
 }
-.directory :focus-visible { outline: 2px solid var(--gold); outline-offset: -3px }
+.directory :focus-visible { outline: 2px solid var(--seal); outline-offset: -3px }
 .directory .panel-head { border-color: var(--rule); padding-block: 9px }
 .directory .panel-head h2 { font-weight: 500; letter-spacing: .08em }
 #panel.directory #contents { padding: 0; overflow: hidden; flex: 1; min-height: 0; line-height: 1.4 }
@@ -43,71 +38,57 @@
 .map-link .icon { width: 28px }
 .directory #contents .region-list button {
   width: 100%; padding: 0 12px; min-height: 34px;
-  font-size: 15px; color: var(--faint); justify-content: space-between;
+  font-size: 15px; color: var(--muted); justify-content: space-between;
 }
 .region-list button span, .result-total, .travel-total { font-size: 14px; font-variant-numeric: tabular-nums }
-#panel.directory .region-list button[aria-pressed="true"] { color: var(--ivory); background: var(--lit); font-weight: 600 }
+#panel.directory .region-list button[aria-pressed="true"] { color: var(--pen); background: var(--lit); font-weight: 600 }
 .directory-main { min-width: 0; min-height: 0; display: flex; flex-direction: column }
 .directory-tabs, .directory-tools {
   margin-inline: var(--indent); display: flex; align-items: center; flex: none; gap: 22px;
 }
 .directory-tabs { border-bottom: 1px solid var(--rule); padding-top: 7px }
-.directory-tabs button { min-width: 0; font-size: 16px; min-height: 48px; color: var(--faint) }
-.directory-tabs button[aria-pressed="true"] { color: var(--ivory); box-shadow: inset 0 -2px var(--ivory) }
-.travel-total { color: var(--gold); margin-left: auto }
+.directory-tabs button { min-width: 0; font-size: 16px; min-height: 48px; color: var(--muted) }
+.directory-tabs button[aria-pressed="true"] { color: var(--pen); box-shadow: inset 0 -2px var(--pen) }
+.travel-total { color: var(--seal); margin-left: auto }
 .directory-tools { padding: 16px 0 10px }
 .directory-tools :is(input,select) {
   font: 15px/1.3 var(--serif);
-  color: var(--ivory); background-color: var(--lit); border: 1px solid var(--rule);
+  color: var(--pen); background-color: var(--lit); border: 1px solid var(--rule);
   padding: 7px 12px; height: 38px; min-width: 0; border-radius: 3px;
 }
 .directory-tools input { width: min(320px, 65%) }
-.directory-tools input::placeholder { color: var(--faint) }
+.directory-tools input::placeholder { color: var(--muted) }
 .directory-tools select, .atlas-mobile { display: none }
-.directory-tools option { background: #10151b }
-.result-total { color: var(--faint); margin-left: auto }
+.directory-tools option { background: var(--paper) }
+.result-total { color: var(--muted); margin-left: auto }
 .directory-results { flex: 1; padding: 0 var(--indent) 12px; overflow: auto; overscroll-behavior: contain }
-.directory-results, .region-list { scrollbar-width: thin; scrollbar-color: #ffffff47 transparent }
+.directory-results, .region-list { scrollbar-width: thin; scrollbar-color: var(--rule) transparent }
 #panel.directory .destination {
   width: 100%; min-height: 88px; padding: 12px 0; gap: 18px; font-size: 17px;
   border-bottom: 1px solid var(--rule); line-height: 1.45;
 }
 .dest-info { flex: 1; min-width: 0; overflow-wrap: anywhere }
 .dest-info strong { font-weight: 500 }
-.dest-info span { display: block; font-size: 14px; color: var(--faint); margin-top: 3px }
+.dest-info span { display: block; font-size: 14px; color: var(--muted); margin-top: 3px }
 .destination img { background: var(--lit); object-fit: cover; flex: none; border-radius: 2px }
-.dest-state { flex: none; display: flex; align-items: center; font-size: 13px; color: var(--faint); gap: 6px }
+.dest-state { flex: none; display: flex; align-items: center; font-size: 13px; color: var(--muted); gap: 6px }
 .dest-state .icon { width: 17px; height: 17px; stroke-width: 1.7 }
-.destination[aria-current] :is(strong, .dest-state) { color: var(--gold) }
-.directory-empty { padding: 44px 6px; display: grid; justify-items: center; gap: 10px; color: var(--faint) }
-.directory-empty button { padding-inline: 20px; background: var(--ivory); color: var(--ink); border-radius: 24px }
+.destination[aria-current] :is(strong, .dest-state) { color: var(--seal) }
+.directory-empty { padding: 44px 6px; display: grid; justify-items: center; gap: 10px; color: var(--muted) }
+.directory-empty button { padding-inline: 20px; background: var(--pen); color: var(--paper); border-radius: 24px }
 .approach-list { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; padding-block: 12px; font-size: 15px }
 .approach-list .icon { width: 23px }
-#panel.directory :is(a, button):hover { color: var(--ivory) }
-#panel.directory .directory-empty button:hover { color: var(--ink) }
+#panel.directory :is(a, button):hover { color: var(--pen) }
+#panel.directory .directory-empty button:hover { color: var(--paper) }
 #panel.directory :is(.destination, [data-region]):hover { background: var(--lit) }
-#contents .atlas-stop { display: flex; gap: 10px; align-items: center; color: var(--gold); min-height: 44px; margin-top: 10px }
+#contents .atlas-stop { display: flex; gap: 10px; align-items: center; color: var(--seal); min-height: 44px; margin-top: 10px }
 #panel.directory.on-map {
-  --ivory: #392717;
-  --ink: #fff9e9;
-  --faint: #684f39;
-  --rule: #75563240;
-  --lit: #8255240d;
-  --gold: #882921;
   --indent: 16px;
-  color-scheme: light;
-  color: var(--ivory);
-  background: var(--ink);
-  border-radius: 7px;
-  border: 0;
-  box-shadow: 0 5px 28px #48270544;
   margin: max(12px,env(safe-area-inset-top)) auto auto max(12px,env(safe-area-inset-left));
   width: min(450px,100vw - 24px);
   height: min(680px,100dvh - 30px);
 }
 .on-map::backdrop { background: #2a160f24 }
-.on-map .directory-tools option { background: var(--ink) }
-.on-map .directory-results { scrollbar-color: var(--rule) transparent }
 @media (min-width: 451px) {
   .on-map .directory-body { grid-template-columns: minmax(0,1fr) }
   .on-map .region-list { display: none }

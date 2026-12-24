@@ -1,10 +1,5 @@
 #utilities { display: contents }
 #world {
-  --paper: #fff9e9;
-  --pen: #392717;
-  --muted: #685138;
-  --seal: #882921;
-  --rule: #77522e46;
   --rim: 20px;
   --top: max(env(safe-area-inset-top), var(--rim));
   --left: max(env(safe-area-inset-left), var(--rim));
@@ -16,8 +11,6 @@
   isolation: isolate;
   overflow: clip;
   background: #f7f2df;
-  color: var(--pen);
-  color-scheme: light;
   transition: transform var(--t-nav) var(--ease-nav), display var(--t-nav) allow-discrete;
 }
 #world[hidden] { transform: translateX(100%); pointer-events: none }
@@ -38,7 +31,7 @@ html[lang=en] #world {
 #terrain, #map-camera::before, #map-camera, #map-names { position: absolute; inset: 0 }
 #map-camera::before {
   content: "";
-  background: url('assets/parchment-bg.png') center/cover;
+  background: var(--parchment);
   opacity: .63;
 }
 #map-camera { cursor: grab; touch-action: none; user-select: none; overflow: clip }
@@ -61,6 +54,13 @@ html[lang=en] #world {
 .land .walls { fill: transparent; cursor: pointer; transition: fill var(--t-fast) }
 .land [data-room]:hover .walls { fill: #bf885219 }
 .land [data-room].chosen .walls { fill: #b03b1d23 }
+#map-sheet.solid { transform-style: preserve-3d }
+.solid .land { transform: translateZ(var(--lift)) }
+#map-model { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
+/* The model stands in for the roof plan. */
+#map-sheet:has(+ #map-model:not([hidden])) #castle-roof { opacity: 0 }
+/* Open the ground over the cellars. The image starts 440px outside the sheet. */
+.solid.below > img { clip-path: path(evenodd,"M0 0H4080V2880H0ZM1570 890H2410V1460H1570Z") }
 #map-camera.glide #map-sheet { transition: transform var(--t-nav) var(--ease-nav) }
 #map-camera.glide .map-pin { transition: transform var(--t-nav) var(--ease-nav), opacity var(--t-fast) var(--t-press) }
 #map-camera.glide .map-pin.outside { transition: transform var(--t-nav) var(--ease-nav), opacity var(--t-press) }
@@ -85,7 +85,7 @@ html[lang=en] #world {
   padding-inline: 4px;
   font-family: var(--serif);
 }
-.map-pin :is(span,small), .map-brand, .map-levels span {
+.map-pin :is(span,small), .map-brand, .map-levels span, .way span {
   paint-order: stroke fill;
   -webkit-text-stroke: 5px #f6ecd3;
 }
@@ -190,6 +190,8 @@ html[lang=en] .map-pin.area-name span { letter-spacing: .03em }
 .map-zoom, .map-levels, #resume, .map-brand, #map-place { position: absolute; z-index: 1 }
 .map-zoom { right: var(--right); bottom: var(--bottom); flex-direction: column; font: 24px Georgia,serif }
 .map-zoom button+button { border-top: 1px solid var(--rule) }
+#solid { font: 600 15px Georgia,serif; letter-spacing: .04em }
+#solid[aria-pressed=true] { color: var(--seal) }
 #world button:disabled { color: #857769; cursor: default; opacity: .7 }
 .map-levels { top: calc(var(--top) + 60px); left: var(--left) }
 .map-levels span {
@@ -244,6 +246,7 @@ html[lang=en] .map-pin.area-name span { letter-spacing: .03em }
 #nearby button { color: var(--seal); text-decoration: underline; text-underline-offset: 5px }
 @media (prefers-reduced-motion:no-preference) {
   #map-place { animation: reveal var(--t-base) var(--ease-out) }
+  #map-model { animation: trace var(--t-base) var(--ease-out) }
   #ink-steps path { animation: trace var(--t-press) ease-out calc(var(--step)*var(--t-nav)) backwards }
 }
 @keyframes trace { from { opacity:0 } }
@@ -313,8 +316,8 @@ html[lang=en] .map-pin.area-name span { letter-spacing: .03em }
   .map-levels span, #map-tools #full, #footsteps .icon { display:none }
   .map-zoom { flex-direction:row }
   .map-zoom button+button { border:0; border-left:1px solid var(--rule) }
-  #resume { right:calc(var(--right) + 144px) }
-  #map-place { left: var(--left); right:auto; width:min(436px,100% - 176px); max-width:none }
+  #resume { right:calc(var(--right) + 188px) }
+  #map-place { left: var(--left); right:auto; width:min(436px,100% - 220px); max-width:none }
   #enter .icon { display:none }
   #stop-name { font-size:16px }
   #stop-floor { font-size:12px }
