@@ -2,6 +2,7 @@
 // against the atlas and story. Keep mainland character and place names.
 // Each adjacent pair is one Simplified character and its Traditional form.
 const pairs = [
+  '砾礫',
   '丢丟亲親坏壞婴嬰审審宫宮尴尷抢搶挡擋损損掺摻晓曉暂暫杂雜杆桿绍紹绑綁缚縛缴繳脑腦袭襲询詢诺諾谢謝',
   '负負贾賈赢贏跃躍辆輛递遞锋鋒陆陸预預驱驅鳃鰓',
   '业業丛叢冻凍净淨厉厲厢廂哒噠囱囪壳殼尘塵尝嘗岩巖庄莊懒懶抛拋报報拧擰拨撥搅攪摇搖断斷晒曬栅柵洼窪涌湧',

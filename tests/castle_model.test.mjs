@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Self-check for the geometry of the castle in relief: node tests/castle_model.test.mjs
 import assert from 'node:assert/strict';
-import { castlePlan } from '../js/castle-plan.js';
+import { castlePlan, towers } from '../js/castle-plan.js';
 import { castle, course, dwelling, film, grounds, level, shapes, storey, trace } from '../js/castle-model.js';
-import { renderSurvey, standing } from '../js/survey.js';
+import { campus, renderSurvey, standing } from '../js/survey.js';
+import { lakeLevel, surface } from '../js/relief.js';
 
 const area = faces => {
   let sum = 0;
@@ -60,10 +61,15 @@ assert.equal(whole.faces.length % 27, 0);
 const drawn = renderSurvey(), all = standing();
 assert.equal(renderSurvey(), drawn);
 for (const kind of ['oak','pine','peak','reed']) assert.equal(drawn.match(RegExp(`#land-${kind}"`,'g')).length, all[kind].length, kind);
-assert.deepEqual(['house','stand','hoop','glass','ship','boat','road','wood','pumpkin'].map(kind => all[kind].length), [59,12,6,4,1,3,8,15,30]);
+assert.deepEqual(['house','stand','hoop','glass','ship','boat','road','wood','pumpkin'].map(kind => all[kind].length), [57,12,6,4,1,3,8,15,30]);
 for (const kind of ['pitch','patch','paddock','arena','platform','bridge','cave']) assert.equal(all[kind].length, 1, kind);
 // Every shop, hut, lodge and carriage is told apart from the plain houses of the village.
-assert.equal(all.house.filter(house => house[5]).length, 29);
+assert.equal(all.house.filter(house => house[5]).length, 27);
+for (const part of ['boathouse','pier']) {
+  const landings = all.house.filter(house=>house[5]===part);
+  assert.equal(landings.length,1);
+  assert.ok(landings[0][0]>2500,'Only the station has a '+part);
+}
 assert.deepEqual(all.road.map(road => Boolean(road[2])), [false,false,false,false,false,true,true,false]);
 // A house set out about a turned group stands where the group puts it.
 assert.ok(all.house.some(([x,y,turn]) => Math.abs(x-1370.16)<.01 && Math.abs(y-1501.86)<.01 && turn===6));
@@ -73,7 +79,43 @@ for (const [x,y] of all.pumpkin) {
   assert.ok(Math.abs(lx) < 114 && Math.abs(ly) < 68, 'pumpkin in the patch');
 }
 const onFilm = standing(true);
-assert.deepEqual(['house','tower','span','court','stone'].map(kind => onFilm[kind].length), [11,9,5,4,9]);
+assert.deepEqual(['house','tower','span','court','stone'].map(kind => onFilm[kind].length), [13,9,5,4,9]);
+assert.equal(onFilm.house.filter(house=>house[5]==='boathouse').length,1);
+for (const [x,y,turn,w,h,kind] of onFilm.house.filter(h=>h[5])) {
+  const c=Math.cos(turn*Math.PI/180), s=Math.sin(turn*Math.PI/180);
+  for (const u of [-w/2,w/2]) for (const v of [-h/2,h/2]) {
+    assert.equal(surface(x+u*c-v*s,y+u*s+v*c),lakeLevel,kind+' runs into the cliff');
+  }
+}
+// Sample each drum at its 24 actual wall corners. The lowest masonry there
+// must meet the ground, including on the steep side of the inlet.
+function checkFootings(mesh,drums) {
+  const low=new Map(), key=(x,y)=>x.toFixed(3)+','+y.toFixed(3);
+  for (let i=0;i<mesh.length;i+=9) {
+    if (mesh[i+2]>0) continue;
+    const k=key(mesh[i],mesh[i+1]);
+    low.set(k,Math.min(low.get(k)??Infinity,mesh[i+2]));
+  }
+  for (const [x,y,r] of drums) for (let n=0;n<24;n++) {
+    const a=n*Math.PI/12, u=x+r*Math.cos(a), v=y+r*Math.sin(a);
+    const ground=surface(campus.x+u*campus.scale,campus.y+v*campus.scale);
+    assert.ok(low.get(key(u,v))*campus.scale<=ground+.01,'Unsupported tower at '+key(u,v));
+  }
+}
+const stage=film();
+checkFootings(whole.faces,towers);
+checkFootings(stage.faces,onFilm.tower.map(([x,y,,r])=>[
+  (x-campus.x)/campus.scale,(y-campus.y)/campus.scale,r/campus.scale,
+]));
+for (const kind of ['house','stand','glass','platform','patch','paddock','bridge']) {
+  for (const [x,y,turn,w,h] of all[kind]) {
+    const c=Math.cos(turn*Math.PI/180), s=Math.sin(turn*Math.PI/180);
+    for (const u of [-w/2,w/2]) for (const v of [-h/2,h/2]) {
+      const dz=surface(x+u*c-v*s,y+u*s+v*c)-surface(x,y);
+      assert.ok(Math.abs(dz)<.5,`${kind} foundation at ${x},${y} out by ${dz}`);
+    }
+  }
+}
 
 // A window set in a wall lies in its plane, half a unit proud, and spans what it was given.
 const pane = shapes();
@@ -107,13 +149,14 @@ tower.tip();
 tower.face(1,[[0,0,0],[1,0,0],[1,0,20]],[0,1,0]);
 assert.deepEqual([tower.faces[18],tower.faces[45]], [3,1]);
 
-for (const [name,built] of [['grounds',grounds()],['film',film()]]) {
+const landscape=grounds();
+for (const [name,built] of [['grounds',landscape],['film',stage]]) {
   assert.ok(built.faces.every(Number.isFinite), name+' is finite');
   assert.equal(built.faces.length % 27, 0);
-  // Nothing sinks below the land or leaves the sheet and its margins, where the shadows are mapped.
+  // Include the rock footings below the water, all inside the shadow map.
   for (let i = 0; i < built.faces.length; i += 9) {
     const [x,y,z] = built.faces.slice(i,i+3);
-    assert.ok(x>-3300 && x<4950 && y>-1950 && y<3900 && z>=-1 && z<1250, name+' stays within the shadow map');
+    assert.ok(x>-3300 && x<4950 && y>-1950 && y<3900 && z>=lakeLevel/campus.scale-12 && z<1250, name+' stays within the shadow map');
   }
 }
 // The plain houses of the village are not built alike: each differs in height, in its walling and its shade, or in its roofing.
@@ -128,4 +171,4 @@ const looks = new Set(all.house.filter(house => !house[5]).map(([,,turn,w,h], i)
   return Math.round(top)+' '+[...stuffs].sort();
 }));
 assert.equal(looks.size, 30, 'only '+looks.size+' kinds of house among 30');
-console.log('castle model geometry OK:', whole.faces.length/27, 'triangles, grounds', grounds().faces.length/27);
+console.log('castle model geometry OK:', whole.faces.length/27, 'triangles, grounds', landscape.faces.length/27);

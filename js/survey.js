@@ -1,3 +1,4 @@
+import { approaches, cliff, cliffPath, forecourt, harbour, ridges } from './relief.js';
 
 // Coordinates are in the same survey at every zoom level. The castle is a
 // half-scale architectural drawing inside the school grounds. The grounds are
@@ -18,9 +19,9 @@ export const bounds = {
 export const sites = {
   lake: [2160,680,0], 'forbidden-forest': [560,640,0],
   'hogsmeade-village': [2512,1457,0], 'quidditch-pitch': [1760,1340,0],
-  'hogsmeade-station': [2798,279,0], 'hagrids-hut': [940,1250,0],
+  'hogsmeade-station': [2798,279,0], 'hagrids-hut': [845,1217,0],
   greenhouses: [1090,950,0], 'main-gates': [1400,1505,0],
-  'black-lake-landing': [2566,268,0], cove: [1355,462,1],
+  'black-lake-landing': [2566,268,0], cove: [...harbour.mouth,1],
   'carriage-road': [1690,1600,0], 'great-lawn': [1690,1010,1],
   'flying-lawn': [1838,1100,1], 'vegetable-pumpkin-patch': [1310,1090,1],
   'whomping-willow': [1070,1180,1], 'dragon-pavilion': [640,1560,1],
@@ -73,6 +74,13 @@ const legend = `<defs>
   </pattern>
   <pattern id="land-waves" width="90" height="40" patternUnits="userSpaceOnUse">
     <path d="M4 8q10-2 19 0t20 0m14 4h12M40 28q10-2 19 0t20 0M5 33h13" stroke="#537e78" stroke-width="1.1" fill="none"/>
+  </pattern>
+  <radialGradient id="land-deep" cx=".58" cy=".49" r=".64">
+    <stop stop-color="#87afae"/><stop offset=".75" stop-color="#aecac3"/><stop offset="1" stop-color="#c1d2bf"/>
+  </radialGradient>
+  <pattern id="land-shingle" width="28" height="19" patternUnits="userSpaceOnUse">
+    <rect width="28" height="19" fill="#f1e2c4"/>
+    <path d="M3 2h2m7 4h2m-3 7h1m9 3h3m-5-7h3M3 17h1" stroke="#ac8859" stroke-linecap="round" stroke-width="1.4"/>
   </pattern>
   <pattern id="land-field" width="12" height="42" patternUnits="userSpaceOnUse" patternTransform="rotate(27)">
     <path d="M2 0V42M6 0V42" stroke="#aa9055" stroke-width="1" fill="none"/>
@@ -127,45 +135,92 @@ function roads(d, size=16, paved) {
 }
 
 // The castle stands at the head of a cliff. The water runs under it and opens out to the south.
-export const shore = `M1160 512C1131 512 1128 487 1128 470C1128 453 1133 430 1160 410C1187 390 1237 368 1290 352C1343 336 1412 318 1480 312
-  C1548 306 1630 320 1700 318C1770 316 1833 309 1900 300C1967 291 2028 272 2100 262C2172 252 2253 241 2330 240
+export const shore = `M1160 512C1131 512 1128 487 1128 470C1128 417 1133 382 1160 354C1192 321 1245 288 1290 274C1343 255 1412 236 1480 231
+  C1548 224 1630 249 1700 246C1770 243 1833 218 1900 214C1967 210 2028 222 2100 220C2172 218 2253 241 2330 240
   C2407 239 2488 240 2560 255C2632 270 2707 294 2760 330C2813 366 2852 417 2880 470C2908 523 2923 597 2930 650
   C2937 703 2928 757 2920 790C2912 823 2913 840 2880 850C2847 860 2773 845 2720 850C2667 855 2608 862 2560 880
   C2512 898 2473 932 2430 960C2387 988 2340 1037 2300 1050C2260 1063 2220 1055 2190 1040C2160 1025 2142 993 2120 960
-  C2098 927 2082 880 2060 840C2038 800 2013 757 1990 720C1968 683 1943 652 1925 620C1907 588 1898 553 1880 530
-  C1863 507 1850 490 1820 480C1790 470 1753 470 1700 468C1647 466 1567 465 1500 466C1433 467 1357 464 1300 472
-  C1243 480 1189 512 1160 512Z`;
+  ${cliffPath}Z`;
 // The line ends at the station.
 export const track = 'M2540 193L2960 258C3140 286 3270 130 3300 -460';
 export const lawns = 'M1575 965L1880 950Q2040 1020 2080 1150L1560 1280Q1500 1110 1575 965Z M1740 1040L1935 1048L1950 1150L1730 1158Z';
 export const crops = 'M1196 1168L1420 1162L1424 1215L1200 1225Z M1002 1066L1178 1066L1170 1108L1010 1112Z';
 // The wall of the grounds, open at the gates.
 export const bank = 'M905 1490Q1130 1462 1368 1506M1432 1506Q1620 1548 1800 1568T2045 1562';
-export const fence = 'M852 1195Q890 1150 968 1128M1195 1012Q1183 1090 1196 1160';
+export const fence = 'M772 1171Q890 1150 968 1128M1195 1012Q1183 1090 1196 1160';
 export const river = 'M-430 60C-150 180 100 80 330 240S720 330 880 420S1060 470 1140 492' +
   'M2170 1040Q2060 1130 2065 1290T2198 1498S2257 1691 2477 1736S2547 1838 2507 1951T2866 2290';
 
 function lake() {
   const water = '#accccb';
   return `<g stroke="#4a7570" fill="none">
-    <path d="${shore}" fill="${water}" stroke-width="4"/>
+    <path d="${shore}" fill="url(#land-deep)" stroke-width="4"/>
     <path d="${river}" stroke-width="32"/><path d="${river}" stroke="${water}" stroke-width="26"/>
     ${repeat(4,i=>`<path d="${shore}" stroke-width="${i<2?1.9:1.2}" opacity="${.91-.17*i}"
       transform="translate(2250 560) scale(${.986-i*.014} ${.979-i*.023}) translate(-2250 -560)"/>`)}
     <path d="${shore}" fill="url(#land-waves)" opacity=".54"/>
-    <path d="M2570 285Q2450 400 2200 392T1700 398Q1480 404 1372 452"
+    <path d="${approaches.crossing} ${approaches.inlet}"
       stroke-dasharray="4 13" stroke-linecap="round" stroke-width="4"/>
-    ${[[2440,378,-100],[1930,388,-92],[1520,404,-96]].map(([x,y,a])=>mark('boat',x,y,a) ?? at(x,y,a,
+    ${[[2440,352,-111],[1930,389,-90],[1490,410,-104]].map(([x,y,a])=>mark('boat',x,y,a) ?? at(x,y,a,
       '<path d="M0-25Q17-8 9 19H-9Q-17-8 0-25ZM-9-4H9M-10 5H10M0-18V14" fill="#f4dfb1" stroke="#735237" stroke-width="2.4"/>')).join('')}
     ${mark('ship',2300,960,-25) ?? at(2300,960,-25,'<path d="M0-73C36-54 33 14 23 62H-23C-33 14-36-54 0-73ZM-18-30H18M-22 40H22M0-74V63M-43-34H43M-52 3H52M-39 38H39" fill="#cdab87" stroke="#67412c" stroke-width="4"/>')}
+  </g>`;
+}
+
+// Short strokes run up the steep bank. The narrow end of each stroke
+// points inland, to distinguish a cliff from the rings in the water.
+function lakeside() {
+  const lip = (distance) => cliff.map(([x,y],i)=>{
+    const a = cliff[Math.max(0,i-1)], b = cliff[Math.min(i+1,cliff.length-1)];
+    const reach = distance*Math.min(1,i/3,(cliff.length-1-i)/4)/Math.hypot(b[0]-a[0],b[1]-a[1]);
+    return [Math.round(x+(a[1]-b[1])*reach),Math.round(y+(b[0]-a[0])*reach)];
+  });
+  const strokes = cliff.slice(1).map(([x,y],i)=>{
+    const [ax,ay] = cliff[i], dx=x-ax, dy=y-ay, length=Math.hypot(dx,dy);
+    const count=Math.round(length/5);
+    return repeat(count,j=>{
+      const h = (18+9*Math.cos(i*3+j*11)+3*(j%4))*Math.min(1,(i+1)/4,(cliff.length-i-1)/4);
+      const u = Math.round(ax+dx*j/count), v = Math.round(ay+dy*j/count);
+      return `M${u} ${v}l${Math.round(-dy*h/length+2)} ${Math.round(dx*h/length+2)}`;
+    });
+  }).join('');
+  return `<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="#85613e">
+    <path d="M${cliff.join('L')}L${lip(32).reverse().join('L')}Z" fill="#ac936f" opacity=".35"/>
+    ${[9,20,34,50].map((d,i)=>`<path d="M${lip(d).join('L')}" stroke-width="1.6" opacity="${.65-i*.12}"/>`).join('')}
+    <path d="${strokes}" stroke-width="1.6"/>
+    <path d="M${cliff.join('L')}" stroke="#664e39" stroke-width="3.3"/>
+    <path d="M${lip(-7).join('L')}" stroke="#3f6967" stroke-width="2" opacity=".7"/>
+    ${at(...harbour.mouth,0,`<path d="M-37 10Q-30-12 0-14T37 8L27 19Q0 6-29 20Z" fill="#907255" stroke-width="2"/>
+      <path d="M-28 11Q-22-5 0-6Q22-6 28 11Q0 7-28 11" fill="#343d32" stroke="#3a3021" stroke-width="3"/>
+      <path d="M-17 5l10-1M-27 -5l16-2M5-1l9 1M-14-11H11" stroke="#c8e0cc" stroke-width="1.4"/>
+      ${repeat(13,i=>`<path d="M${i*5-30} 13q-5-4 1-${7+(i*7)%17}" stroke="#506034" stroke-width="3"/>`)}`)}
+  </g>`;
+}
+
+function approach() {
+  return `<g stroke="#97754f" stroke-width="2">
+    <path d="M${forecourt.join('L')}Z" fill="url(#land-shingle)"/>
+    <path d="${approaches.grass}" fill="none" stroke="#937450" stroke-dasharray="2 6" stroke-width="3"/>
+    ${at(...harbour.exit,0,`<path d="M-24 2Q-22-14-1-16T24 2Z" fill="#b9aa86"/>
+      <path d="M-16 2Q0-19 16 2Z" fill="#453627" stroke="#6b563d"/>`)}
   </g>`;
 }
 
 function highlands() {
   let seed = 327;
   const random = () => ((seed = seed*16807 % 2147483647) / 2147483647);
-  const ridge = (x,y,w,tilt,n) => group(x,y,tilt,()=>repeat(n,i=>
-    stamp('peak',i*w/n,Math.sin(i)*56+random()*64,(.7+random()*.95).toFixed(2))));
+  const ridge = (x,y,w,tilt,height,r) => {
+    const crest = u => r*(.22*Math.sin(u/88)+.13*Math.sin(u/39+y));
+    const spine = repeat(Math.ceil(w/12),i=>`${i?'L':'M'}${12*i} ${Math.round(crest(12*i))}`);
+    const strokes = repeat(Math.ceil(w/7),i=>{
+      const u=i*7, length=Math.round(r*(.15+.23*random())*Math.sin(Math.PI*u/w));
+      return `M${u} ${Math.round(crest(u))}l${Math.round(length*.55)} ${length}`;
+    });
+    return at(x,y,tilt,`<g fill="none" stroke="#907448" opacity=".64">
+      <path d="${spine}" stroke-width="2"/><path d="${strokes}" stroke-width="1.3"/>
+      ${repeat(Math.ceil(w/245),i=>stamp('peak',i*245+42,crest(i*245+42),(.56+height/210+random()*.29).toFixed(2)))}
+    </g>`);
+  };
   function wood(x,y,w,h,n) {
     let trees = '';
     record?.wood.push([x,y,w,h]);
@@ -173,7 +228,9 @@ function highlands() {
     for (let i=0;i<n;i++) {
       const angle=random()*tau, r=Math.sqrt(random());
       const dx=w*r*Math.cos(angle),dy=h*r*Math.sin(angle);
-      trees+=stamp(random()<.4?'oak':'pine',dx,dy,(.58+.76*random()).toFixed(2), Math.round(random()*16-8));
+      const species=random()<.4?'oak':'pine', size=(.58+.76*random()).toFixed(2), tilt=Math.round(random()*16-8);
+      const [hx,hy]=sites['hagrids-hut'];
+      if (Math.hypot(x+dx-hx,y+dy-hy)>76) trees+=stamp(species,dx,dy,size,tilt);
     }
     origin = [0,0,0];
     return at(x,y,0,`<ellipse rx="${w}" ry="${h}" fill="#c6d4af" opacity=".55"/>${trees}`);
@@ -192,8 +249,7 @@ function highlands() {
     [413,2104,606,414,-12,18],[2845,2110,636,474,28,14],[1733,2240,601,247,-10,11],
     [1096,690,190,318,26,7],[1772,911,240,102,4,6],[1463,915,220,82,-8,6],
   ].map(args=>contours(...args)).join('') +
-    ridge(-130,240,960,-14,13)+ridge(1000,41,1420,-3,16)+ridge(2420,-30,640,-4,10)+
-    ridge(2540,1010,500,-7,7)+ridge(78,1864,1036,4,14)+ridge(2549,2055,740,-16,13)+
+    ridges.map(args=>ridge(...args)).join('')+
     trees.map(args=>wood(...args)).join('')+
     repeat(385,i=>stamp('reed',random()*3330,random()*2025,(.45+random()*.68).toFixed(2)));
 }
@@ -213,9 +269,9 @@ function pitch() {
     <ellipse rx="263" ry="155"/>${mark('pitch',0,0,0) ?? ''}
     <ellipse rx="240" ry="131" stroke-width="25" stroke="#9d8761" stroke-dasharray="2.8 4.4"/>
     ${repeat(12,i=>{
-      const x = 242*Math.cos(tau*i/12), y = 133*Math.sin(tau*i/12);
-      mark('stand',x,y,i*30,36,28);
-      return at(x.toFixed(1),y.toFixed(1),i*30,'<path d="M-18-14H18V14H-18ZM-18-14L18 14M-18 14L18-14" fill="#b47754"/>');
+      const angle=tau*(i+.5)/12, x=242*Math.cos(angle), y=133*Math.sin(angle);
+      mark('stand',x,y,i*30+15,36,28);
+      return at(x.toFixed(1),y.toFixed(1),i*30+15,'<path d="M-18-14H18V14H-18ZM-18-14L18 14M-18 14L18-14" fill="#b47754"/>');
     })}
     <ellipse rx="198" ry="103" fill="#b5c89b"/>
     <ellipse rx="187" ry="93" fill="none" stroke="#fdf9e3" stroke-width="4"/>
@@ -241,7 +297,7 @@ function farms() {
     ${group(1040,1400,-8,()=>mark('paddock',3.5,0,0,163,128) ??
       '<path d="M-78 -64H85V64H-78ZM-78 32H85" stroke="#957349" stroke-width="5" stroke-dasharray="12 3" fill="#dfe1bc"/>')}
     ${house(1017,1344,108,36,-8,'stable')}
-    ${house(940,1250,79,57,19,'hut')}${house(903,1258,37,30,-7,'hut')}${stamp('oak',887,1204,1.42)}
+    ${house(...sites['hagrids-hut'].slice(0,2),79,57,19,'hut')}${house(808,1225,37,30,-7,'hut')}${stamp('oak',772,1207,1.18)}
     ${mark('arena',640,1560,32,53) ?? at(640,1560,32,'<path d="M-53 -18L-18 -53H18L53 -18V18L18 53H-18L-53 18ZM-53 -18L53 18M-18-53L18 53M-53 18L53-18M-18 53L18-53" stroke="#793729" stroke-width="3" fill="#e3b796"/>')}
     ${stamp('oak',1070,1180,2.95,28)}
     ${group(1330,1390,-5,()=>`${house(0,0,61,43,0,'coach')}${stamp('wheel',-16,-22)}${stamp('wheel',-16,22)}`)}
@@ -258,7 +314,7 @@ function railway() {
 }
 
 function village() {
-  const street = 'M2015 1592C2224 1584 2296 1418 2478 1448S2771 1458 2942 1316Q3040 1250 3410 1306';
+  const street = approaches.street+'M2942 1316Q3040 1250 3410 1306';
   const lanes = 'M2187 1544Q2137 1454 2138 1408T2151 1182M2274 1495L2197 1362Q2330 1284 2554 1308T2849 1381' +
     'M2377 1452L2341 1319M2486 1448L2511 1305M2603 1462L2627 1314M2736 1438L2671 1326' +
     'M2154 1556L2209 1686Q2390 1620 2471 1614T2792 1555L2865 1363' +
@@ -286,24 +342,63 @@ function village() {
 
 export function renderSurvey() {
   // The carriages come round the lake from the station, through the village and along the wall to the gates.
-  const carriage = 'M2015 1592C1900 1612 1750 1615 1640 1590S1410 1570 1400 1515';
-  const drive = 'M1400 1500C1400 1380 1450 1250 1500 1130S1544 1010 1544 945';
-  const path = 'M1520 992Q1400 962 1250 968L1180 955M1500 1100Q1300 1200 1150 1215T960 1250' +
-    'M950 1262Q1010 1320 1035 1370M1520 1085Q1650 1080 1740 1100T1790 1180M1600 1020Q1850 990 2085 955' +
-    'M1478 962Q1300 978 1198 905T1198 650L1225 545L1335 492M2740 268L2600 258M1403 1390L1350 1390';
+  const path = 'M1543 996Q1400 962 1250 968L1180 955M1512 1100Q1300 1200 1150 1230T850 1238' +
+    'M887 1249Q974 1315 1035 1370M1518 1085Q1650 1080 1740 1100T1790 1180M1540 1020Q1850 990 2064 958' +
+    'M1524 952Q1300 982 1198 905T1198 650L1225 561L1335 531M1411 1390L1350 1390'+approaches.landing;
   return `${legend}<g class="survey">${highlands()}
     <path d="${lawns}" fill="#d9dfb5" opacity=".65"/>
     <path d="${crops}" fill="url(#land-field)"/>
-    ${lake()}${woodlandEdge()}
-    ${roads(carriage,19)}${roads(drive,19)}
-    ${roads('M2830 285C2960 330 3020 430 3015 600S3080 1000 3000 1180T2942 1316',18)}
+    ${lake()}${lakeside()}${woodlandEdge()}
+    ${roads(approaches.wall,19)}${roads(approaches.drive,19)}
+    ${roads(approaches.road,18)}
     ${roads(path,9)}
-    ${roads('M925 1245Q800 1090 610 1005T380 860Q300 700 420 520M930 1262Q820 1400 650 1545',6)}
-    ${village()}${farms()}${railway()}
+    ${roads('M835 1215Q794 1104 610 1005T380 860Q300 700 420 520M850 1238Q820 1400 650 1545',6)}
+    ${approach()}${village()}${farms()}${railway()}
     ${group(1400,1505,6,()=>house(-30,0,26,43,0,'gate')+house(30,0,26,43,0,'gate'))}
     ${group(2566,262,196,()=>house(10,10,72,34,0,'boathouse')+house(-16,-12,12,50,0,'pier'))}
-    ${group(1355,478,186,()=>house(0,0,63,29,0,'boathouse')+house(15,17,12,40,0,'pier'))}
   </g>`;
+}
+
+// Cache only the fixed ink. Re-tessellating thousands of SVG paths in
+// separate compositor tiles during a zoom can leave fragments of another
+// tile in the lake. Keep a small overview for motion and redraw the visible
+// rectangle from the source vectors at rest, never a 5x bitmap of the world.
+export function cacheSurvey(image) {
+  const base=document.createElement('canvas'), detail=document.createElement('canvas');
+  const raster=canvas=>canvas.getContext('2d',{willReadFrequently:true});
+  const ctx=raster(base), fine=raster(detail);
+  if (!ctx || !fine) return null;
+  const density=Math.min(.8,.55*devicePixelRatio);
+  base.className='survey-base';
+  detail.className='survey-detail';
+  base.width=Math.round(image.width*density);
+  base.height=Math.round(image.height*density);
+  ctx.drawImage(image,0,0,base.width,base.height);
+  detail.hidden=true;
+  image.after(base,detail);
+  image.hidden=true;
+  let previous;
+  return (x,y,scale,width,height,rest)=>{
+    const resolution=Math.min(2,devicePixelRatio,2560/width,2048/height);
+    const refine=rest && (scale*resolution>density*1.1 || scale*resolution<density*.5);
+    base.hidden=refine;
+    detail.hidden=!refine;
+    if (!refine) return;
+    const key=[x,y,scale,width,height,resolution].join(',');
+    if (previous===key) return;
+    previous=key;
+    const sx=-x/scale, sy=-y/scale;
+    detail.width=Math.ceil(width*resolution);
+    detail.height=Math.ceil(height*resolution);
+    detail.style.left=sx+'px';
+    detail.style.top=sy+'px';
+    detail.style.width=width/scale+'px';
+    detail.style.height=height/scale+'px';
+    fine.scale(detail.width/width,detail.height/height);
+    fine.translate(x,y);
+    fine.scale(scale,scale);
+    fine.drawImage(image,-440,-440,image.width,image.height);
+  };
 }
 
 // What the survey draws, or the film plan, in its own units:
@@ -336,7 +431,8 @@ export function filmPlan() {
   const court = (x,y,w,h) => mark('court',x,y,0,w,h) ?? at(x,y,0,`<path d="M0 0H${w}V${h}H0Z" stroke="#ad8661" stroke-width="12" fill="#eddcbb"/>
     <path d="M0 0H${w}V${h}H0Z" fill="none" stroke="#5b311b" stroke-width="9" stroke-dasharray="5 11"/>
     <circle cx="${w/2}" cy="${h/2}" r="22" fill="#9dbdb4" stroke="#886140" stroke-width="4"/>`);
-  return `${bridge('1313 539','1716 535',22)}${bridge('1281 817','1509 948',29)}
+  return `${group(1355,441,186,()=>house(0,0,63,29,0,'boathouse')+house(15,17,12,40,0,'pier'))}
+    ${bridge('1313 539','1716 535',22)}${bridge('1281 817','1509 948',29)}
     ${bridge('1549 884','1853 956',39)}${bridge('1065 779','1278 817',24)}
     ${bridge('1278 818','1561 697',20)}
     ${court(1296,560,230,220)}${court(1580,588,269,246)}

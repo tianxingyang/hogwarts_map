@@ -10,7 +10,7 @@
   --muted: #685138;
   --seal: #882921;
   --rule: #77522e46;
-  --parchment: url('assets/parchment-bg.png') center/cover;
+  --parchment: url('assets/parchment-bg.webp') center/cover;
   --serif: "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", STSong, SimSun, serif;
   color-scheme: light;
   background: var(--paper);
@@ -91,21 +91,22 @@ html[lang=en] {
 #castle-roof { cursor: zoom-in; pointer-events: bounding-box }
 .close-up #castle-roof, #map-sheet:not(.close-up) #building { opacity: 0; pointer-events: none }
 #map-sheet:not(.close-up) #building * { pointer-events:none }
-#map-sheet > img { position:absolute; top:-440px; left:-440px; pointer-events:none }
+#map-sheet > :is(img,canvas) { position:absolute; top:-440px; left:-440px; pointer-events:none }
+.survey-base { width: 4080px; height: 2880px }
 .land .etch { stroke: #aa7e4a; stroke-width: 1.4 }
 .land .rail { stroke-width: 3 }
 .land .marsh { fill: #9db09b }
 .land .rift { stroke-width: 3 }
 .land .walls { fill: transparent; cursor: pointer; transition: fill var(--t-fast) }
 .land [data-room]:hover .walls { fill: #bf885219 }
-.land [data-room].chosen .walls { fill: #b03b1d23 }
+.land [data-room]:is(.chosen,.waypoint) .walls { fill: #b03b1d23 }
 #map-sheet.solid { transform-style: preserve-3d }
 .solid .land { transform: translateZ(var(--lift)) }
 #map-model { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
 /* The model stands in for the roof plan. */
-#map-sheet:has(+ #map-model:not([hidden])) #castle-roof { opacity: 0 }
+#map-sheet:has(+ #map-model:not([hidden])) :is(#castle-roof, .survey, img, canvas) { opacity: 0 }
 /* Open the ground over the cellars. The image starts 440px outside the sheet. */
-.solid.below > img { clip-path: path(evenodd,"M0 0H4080V2880H0ZM1570 890H2410V1460H1570Z") }
+.solid.below > :is(img,.survey-base) { clip-path: path(evenodd,"M0 0H4080V2880H0ZM1570 890H2410V1460H1570Z") }
 #map-camera.glide #map-sheet { transition: transform var(--t-nav) var(--ease-nav) }
 #map-camera.glide .map-pin { transition: transform var(--t-nav) var(--ease-nav), opacity var(--t-fast) var(--t-press) }
 #map-camera.glide .map-pin.outside { transition: transform var(--t-nav) var(--ease-nav), opacity var(--t-press) }
@@ -201,7 +202,7 @@ html[lang=en] .map-pin.area-name span { letter-spacing: .03em }
   align-items: start;
   pointer-events: none;
 }
-.map-layers, .map-search, #map-tools, .map-zoom, .map-levels, #map-place {
+.map-layers, .map-search, #map-tools, .map-zoom, .map-levels, #viewpoints, #arrive, #journey, #map-place {
   background: var(--paper);
   display: flex;
   align-items: center;
@@ -230,10 +231,119 @@ html[lang=en] .map-pin.area-name span { letter-spacing: .03em }
 .map-zoom, .map-levels, .map-brand, #map-place { position: absolute; z-index: 1 }
 .map-zoom { right: var(--right); bottom: var(--bottom); flex-direction: column; font: 24px Georgia,serif }
 .map-zoom button+button { border-top: 1px solid var(--rule) }
-#solid { font: 600 15px Georgia,serif; letter-spacing: .04em }
+#world #recenter .icon { width: 26px; height: 26px; rotate: var(--north, -90deg) }
+#solid { position: relative; font: 600 15px Georgia,serif; letter-spacing: .04em }
 #solid[aria-pressed=true] { color: var(--seal) }
+#solid[aria-busy=true]::after {
+  content: "";
+  position: absolute;
+  width: 31px;
+  height: 31px;
+  border: 1px solid var(--rule);
+  border-top-color: currentColor;
+  border-radius: 50%;
+}
 #world button:disabled { color: #857769; cursor: default; opacity: .7 }
 .map-levels { top: calc(var(--top) + 60px); left: var(--left) }
+.map-levels:has(#exterior:not([hidden])) span { display: none }
+#exterior, #cutaway { border-left: 1px solid var(--rule); font-weight: 600; color: var(--seal) }
+#exterior { padding: 0 12px }
+.map-guide {
+  position: absolute;
+  z-index: 1;
+  bottom: var(--bottom);
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#viewpoints { padding: 2px 4px }
+#viewpoints button { padding: 0 14px; white-space: nowrap }
+#window-view { display: flex; position: relative; align-items: center; padding: 0 11px; min-height: 44px; gap: 7px }
+#window-view::after { content: ""; width: 5px; height: 5px; margin-bottom: 3px; border: solid; border-width: 0 1px 1px 0; rotate: 45deg }
+#window-pick { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font: 16px var(--serif) }
+#window-view:focus-within { outline: 2px solid var(--seal); outline-offset: -3px }
+#viewpoints [aria-pressed=true], #window-view.active { color: var(--seal); font-weight: 700; background: #88292110; border-radius: 4px }
+#world:has(#map-place:not([hidden])) :is(.map-guide,#journey), .travelling .map-guide { display: none }
+#arrive { color: var(--seal); font-weight: 600; padding: 2px 16px; min-height: 48px; white-space: nowrap }
+#world #arrive .icon { width: 24px; height: 24px }
+#journey {
+  position: absolute;
+  bottom: var(--bottom);
+  left: 50%;
+  translate: -50% 0;
+  z-index: 1;
+  flex-direction: column;
+  align-items: stretch;
+  width: min(390px, 100vw - var(--left) - var(--right) - 54px);
+  padding: 0 8px;
+}
+.route-choices, .route-navigation, .route-navigation label {
+  display: flex;
+  align-items: center;
+}
+.route-choices { border-bottom: 1px solid var(--rule) }
+.route-choices [data-journey] { padding: 0 10px; font-weight: 600; white-space: nowrap }
+.route-choices [aria-pressed=true] { color: var(--seal); box-shadow: inset 0 -2px var(--seal) }
+#read-stop { margin-left: auto; color: var(--seal) }
+.route-navigation label { position: relative; min-width: 0; flex: 1; gap: 9px; justify-content: center; min-height: 44px }
+.route-navigation label::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  rotate: 45deg;
+  margin-bottom: 4px;
+}
+.route-navigation label:focus-within { outline: 1px solid var(--seal); outline-offset: -3px }
+.route-navigation strong { font-size: 17px; line-height: 1.25; text-align: center; text-wrap: balance }
+#choose-stop { position: absolute; inset: 0; height: 100%; width: 100%; opacity: 0; cursor: pointer; font: 16px var(--serif) }
+#next-stop .icon { rotate: 180deg }
+#step-count { color: var(--seal); font: 600 14px Georgia,serif; white-space: nowrap }
+#step-note { text-align: center; font-size: 14px; line-height: 1.5; color: var(--muted); text-wrap: balance; margin: 0 4px 12px }
+#map-route, #route-marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
+.travelling #map-names { visibility: hidden }
+#map-route { fill: none; stroke-linecap: round; stroke-linejoin: round; overflow: hidden }
+#map-route g { opacity: .74 }
+#map-route g.current { opacity: 1 }
+#map-route .here { fill: var(--seal); stroke: var(--paper); stroke-width: 3px }
+#map-route .edge { stroke: #fff4ce; stroke-width: 6px }
+#map-route .ink { stroke: var(--seal); stroke-width: 3px }
+#map-route :is(.walk,.inside) .edge { stroke-width: 10px; opacity: .84 }
+#map-route .coach .ink { stroke-dasharray: 9 5 }
+#map-route .water .ink { stroke: #174e5b; stroke-dasharray: 2 7; stroke-width: 4px }
+#map-route .tunnel .edge { stroke-width: 18px }
+#map-route .tunnel .rock { stroke: #443528; stroke-width: 14px }
+#map-route .tunnel .ink { stroke: #f2ce8c; stroke-dasharray: 4 6 }
+#map-route .channel .rock { stroke: #204648 }
+#map-route .channel .ink { stroke: #b1dad4; stroke-dasharray: 2 6 }
+#map-route .shingle path { stroke-width: 2.5; stroke: #573823; fill: #e4cc98 }
+#route-marks button {
+  position: absolute;
+  left: 0; top: 0;
+  width: max-content;
+  max-width: 144px;
+  color: var(--pen);
+  translate: -50% -50%;
+  pointer-events: auto;
+  font: 600 15px var(--serif);
+  gap: 5px;
+}
+#route-marks span { padding: 4px 9px; background: #fff9e9ed; box-shadow: 0 1px 4px #41241242; border-radius: 4px; text-wrap: balance }
+#route-marks [aria-current] span { color: #fff9ea; background: var(--seal) }
+#route-marks .offscreen::after {
+  content: "";
+  position: absolute;
+  right: -11px;
+  width: 10px; height: 10px;
+  background: var(--seal);
+  clip-path: polygon(0 0,100% 50%,0 100%,30% 50%);
+  rotate: var(--direction);
+}
+#route-marks .offscreen.left::after { right: auto; left: -11px }
 .map-levels span {
   position: absolute;
   left: calc(100% + 14px);
@@ -251,7 +361,7 @@ html[lang=en] .map-pin.area-name span { letter-spacing: .03em }
 }
 .map-brand h1 { font-size: 22px; letter-spacing: .06em; line-height: 1.3 }
 /* North is to the left of the sheet. The lily of the rose points there. */
-.map-brand img { width: 92px; height: 92px; mix-blend-mode: multiply; filter: grayscale(1) contrast(1.28); clip-path: circle(41%); rotate: -90deg }
+.map-brand img { width: 92px; height: 92px; mix-blend-mode: multiply; filter: grayscale(1) contrast(1.28); clip-path: circle(41%); rotate: var(--north, -90deg) }
 .map-brand a { display: inline-flex; vertical-align: middle; align-items: center; min-height: 32px; font-size: 14px }
 .map-brand a { text-decoration: none; gap: 5px; pointer-events: auto; color: var(--seal) }
 
@@ -313,6 +423,19 @@ html[lang=en] .map-pin.area-name span { letter-spacing: .03em }
 #research, #other-events { display: flex; align-items: center; gap: 7px; min-height: 44px; position: relative }
 #research { margin-left: auto; text-decoration: none }
 #research:hover { text-decoration: underline; text-underline-offset: 4px }
+#linked-floor {
+  width: 100%;
+  padding-block: 7px;
+  border-top: 1px solid var(--rule);
+  justify-content: start;
+  font-size: 14px;
+  text-align: start;
+  color: var(--seal);
+}
+#linked-floor span { flex: none; color: var(--muted) }
+#linked-floor strong { font-weight: 600; text-wrap: balance }
+#linked-floor .icon { margin-left: auto }
+#linked-floor:hover .icon { transform: translateX(3px) }
 #other-events::after {
   content: ""; border: solid currentColor; border-width: 0 1px 1px 0;
   width: 6px; height: 6px; rotate: 45deg; margin: 0 2px 3px 3px;
@@ -331,7 +454,9 @@ dialog::backdrop { background: #29160842 }
 #notice:not(:empty) { position: fixed; inset: auto auto 16px 50%; translate: -50% 0; background: var(--paper); padding: 10px; z-index: 4 }
 @media (prefers-reduced-motion:no-preference) {
   #map-place, dialog[open], #map-model { animation: reveal var(--t-fast) var(--ease-out) }
+  #solid[aria-busy=true]::after { animation: loading 1s linear infinite }
 }
+@keyframes loading { to { rotate: 1turn } }
 @keyframes reveal { from { opacity:0 } }
 @media (prefers-reduced-motion:reduce) {
   :root { --t-nav: 0ms; --t-fast: 0ms; --t-press: 0ms; --t-base: 0ms }
@@ -352,6 +477,9 @@ dialog::backdrop { background: #29160842 }
   #map-tools #language { min-width: 44px }
   .map-brand h1 { font-size: 18px }
   .map-brand img { width: 68px; height: 68px }
+  #viewpoints button { padding-inline: 9px }
+  #arrive { padding-inline: 11px }
+  .map-guide { gap: 7px }
 }
 @media (max-width:960px) {
   #find span { display:none }
@@ -360,6 +488,11 @@ dialog::backdrop { background: #29160842 }
   #world:has(#map-place:not([hidden])) .map-brand { display: none }
   .place-copy { padding: 12px 15px 0 }
   #stop-name { font-size: 19px }
+  .map-guide { left: var(--left); translate: none }
+  #world:not(.travelling) .map-brand { bottom: calc(var(--bottom) + 56px) }
+  #viewpoints button { padding: 0 9px; font-size: 14px }
+  #journey { left: var(--left); translate: none }
+  .travelling .map-brand { display: none }
 }
 @media (max-width:860px) {
   .map-bar { flex-wrap: wrap; gap: 8px }
@@ -374,11 +507,26 @@ dialog::backdrop { background: #29160842 }
   }
 }
 @media (max-width:700px) {
+  .map-guide { gap: 6px }
+  #arrive { padding-inline: 10px; gap: 5px; font-size: 14px }
+  #world #arrive .icon { width: 20px }
+  #world .map-guide:has(#viewpoints:not([hidden])) #arrive { padding-inline: 8px }
+  .map-guide:has(#viewpoints:not([hidden])) #arrive span { display: none }
+  #window-view { font-size: 13px; padding-inline: 6px }
+  #viewpoints button { padding: 0 7px }
+  #route-marks button { font-size: 13px; max-width: 114px }
+  #step-note { font-size: 13px; margin: 0 2px 9px }
+  .route-choices [data-journey] { padding: 0 7px; font-size: 14px }
+  .route-navigation strong { font-size: 15px }
+  html[lang=en] #viewpoints button { padding: 0 4px; font-size: 13px }
   #world { --rim: 12px }
   .map-layers { overflow-x: auto; white-space: nowrap; justify-content: space-between; padding-inline: 7px }
   #world .map-layers button { font-size: 14px; min-width: 0; flex: none; padding-inline: 7px }
   html[lang=en] #world .map-layers button { font-size: 13px; padding-inline: 5px }
-  .map-pin.landmark small { display: none }
+  .map-pin small { display: none }
+  #world .area-name { font-size: 17px }
+  #world .area-name span { letter-spacing: .045em }
+  #world .map-pin[data-pin=hogsmeade-station] { max-width: 120px }
   .map-brand h1 { font-size:16px }
   .map-brand img { width: 56px; height: 56px }
 }
@@ -398,7 +546,23 @@ dialog::backdrop { background: #29160842 }
   .place-links { margin-top: 8px }
   .place-copy { padding-top: 9px }
 }
+@media (max-width:700px) and (min-height:701px) {
+  /* Leave room for the extra row without covering more of the plan. */
+  #map-place:has(#linked-floor:not([hidden])) #stop-art { max-height: clamp(108px, 50dvh - 276px, 168px) }
+  html[lang=en] #map-place:has(#linked-floor:not([hidden])) #stop-art { max-height: clamp(108px, 50dvh - 300px, 156px) }
+}
+@media (max-width:414px), (max-width:520px) and (max-height:530px) {
+  html[lang=en] #viewpoints { padding-inline: 2px }
+  html[lang=en] #window-view { padding-inline: 4px }
+  html[lang=en] #window-view::after { display: none }
+}
 @media (max-width:375px) {
+  #window-view::after { display: none }
+  #journey { padding-inline: 3px }
+  .route-navigation label { gap: 5px }
+  .route-navigation strong { font-size: 14px }
+  #step-count { font-size: 12px }
+  .route-choices [data-journey] { padding-inline: 5px; font-size: 13px }
   html[lang=en] .map-levels span { width: 4em; white-space: normal }
   #world .map-layers button { padding-inline: 4px }
   html[lang=en] #world .map-layers button { padding-inline: 2px }
@@ -406,8 +570,15 @@ dialog::backdrop { background: #29160842 }
   #map-tools { padding-inline:0 }
   #world #landmarks { padding-inline: 5px; gap: 4px; font-size: 14px }
   #world #landmarks .icon { width: 18px; height: 24px; padding: 3px }
+  #exterior, #viewpoints button { font-size: 13px; padding-inline: 5px }
 }
 @media (max-width:359px) {
+  #linked-floor .icon { display: none }
+  #world .map-guide:has(#viewpoints:not([hidden])) #arrive { padding-inline: 5px; font-size: 13px }
+  html[lang=en] #world #viewpoints button { padding-inline: 3px }
+  .map-guide:has(#viewpoints:not([hidden])) { flex-direction: column; align-items: start }
+  #world:has(#viewpoints:not([hidden])) .map-brand { bottom: calc(var(--bottom) + 108px) }
+  #world .map-guide:has(#viewpoints:not([hidden])) #arrive span { display: initial }
   #map-tools #full { display: none }
   #stop-name { font-size: 17px }
   #stop-floor { font-size: 12px }
@@ -426,6 +597,11 @@ dialog::backdrop { background: #29160842 }
   .map-levels { top:calc(var(--top) + 54px) }
   .map-levels span, #map-tools #full { display:none }
   .map-zoom { flex-direction:row }
+  .map-guide { left: var(--left); translate: none }
+  #world:not(.travelling) .map-brand { bottom: calc(var(--bottom) + 55px) }
+  #journey { left: var(--left); translate: none; width: min(385px, 100vw - 205px) }
+  .travelling .map-brand { display: none }
+  #step-note { display: none }
   .map-zoom button+button { border:0; border-left:1px solid var(--rule) }
   #map-place { right: var(--right); width: min(330px,45vw); bottom: calc(var(--bottom) + 54px) }
   #map-place[data-side=left] { bottom: var(--bottom) }
@@ -436,6 +612,17 @@ dialog::backdrop { background: #29160842 }
   .place-header { padding-block: 0 }
   #stop-floor { font-size:12px }
   #stop-art { max-height: 28dvh }
+}
+@media (max-width:520px) and (max-height:530px) {
+  #world:has(#viewpoints:not([hidden])) .map-guide { flex-direction: column; align-items: start }
+  #world:has(#viewpoints:not([hidden])) .map-brand { display: none }
+  #world .map-guide:has(#viewpoints:not([hidden])) #arrive span { display: initial }
+}
+@media (max-width:640px) and (max-height:530px) {
+  #landmarks span, #landmarks::before { display: none }
+  #world .map-bar { gap: 6px }
+  #world #map-tools, #world .map-layers { padding-inline: 0 }
+  html[lang=en] #world .map-layers button { padding-inline: 3px; font-size: 12px }
 }
 /* Short screens keep the illustration next to its caption. The text wraps
    beneath it, and the whole picture still opens at its natural proportions. */

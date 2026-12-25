@@ -1,6 +1,7 @@
 import { register, installLanguages, t } from './i18n.js';
 import { ui } from '../data/locales/en-ui.js';
-import { byId, sourceOf, textOf, titleOf } from './destinations.js';
+import { byId, byKey, sourceOf, textOf, titleOf } from './destinations.js';
+import { stairPairs } from './castle-plan.js';
 import { createMap } from './map.js';
 import { installDirectory } from './directory.js';
 
@@ -50,6 +51,23 @@ function showPlace(stop, selected = 0) {
   $('stop-name').textContent = stop.name;
   $('stop-floor').textContent = stop.floor;
   $('research').href = 'atlas.html?place=' + encodeURIComponent(stop.id);
+  // Room-to-room links are explicit. The kitchens share the hall's
+  // footprint but have no stairs through the floor of the hall.
+  const stairs=stairPairs.find(pair=>pair.from===stop.key || pair.to===stop.key);
+  const other=byKey.get(stairs ? (stairs.from===stop.key ? stairs.to : stairs.from) :
+    ({hall:'kitchen',kitchen:'hall'})[stop.key]);
+  const link=$('linked-floor');
+  link.hidden=!other;
+  if (other) {
+    link.querySelector('span').textContent=stairs?.mark ? t('楼梯 {0}（推演）',stairs.mark) :
+      stairs ? t('楼梯通往') : t('上下层对照');
+    link.querySelector('strong').textContent=other.floor+' · '+other.name;
+    link.onclick=()=>map.locate(other.key);
+  } else {
+    link.querySelector('span').textContent='';
+    link.querySelector('strong').textContent='';
+    link.onclick=null;
+  }
   $('other-events').hidden = stop.items.length < 2;
   $('other-events').querySelector('span').textContent = t('此处有 {0} 个情节', stop.items.length);
   picker.replaceChildren(...stop.items.map((event, i) =>

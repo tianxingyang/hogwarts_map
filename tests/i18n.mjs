@@ -9,6 +9,7 @@ import { story } from '../data/locales/en-story.js';
 import { exploration } from '../data/locales/en-exploration.js';
 import { scenes } from '../data/exploration.js';
 import { regions } from '../js/destinations.js';
+import { arrivals } from '../js/arrival.js';
 import { drawings } from '../data/drawings.js';
 import { books, descriptions, episodes, illustrations } from '../data/landmarks.js';
 import { ui } from '../data/locales/en-ui.js';
@@ -53,6 +54,9 @@ for (const tables of [[app, atlas, svg], [story, exploration, ui]]) {
 }
 visit({ narrative, walk, scenes }, { ...story, ...exploration });
 visit(regions, ui);
+for (const stops of Object.values(arrivals)) {
+  for (const { title, note } of stops) visit([title, note], ui);
+}
 for (const collection of [books, descriptions, illustrations]) {
   for (const [zh, en] of Object.values(collection)) check(zh, en);
 }

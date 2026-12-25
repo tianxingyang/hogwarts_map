@@ -39,6 +39,8 @@ REQUIRED_ASSETS = [
     "/js/map.js",
     "/js/map-page.js",
     "/js/castle-model.js",
+    "/js/relief.js",
+    "/js/arrival.js",
     "/data/drawings.js",
     "/data/landmarks.js",
     "/js/castle-plan.js",
@@ -428,6 +430,7 @@ def check_data_module() -> None:
     subprocess.run(["node", "tests/i18n.mjs"], cwd=ROOT_DIR, check=True)
     subprocess.run(["node", "tests/walk.mjs"], cwd=ROOT_DIR, check=True)
     subprocess.run(["node", "tests/castle_model.test.mjs"], cwd=ROOT_DIR, check=True)
+    subprocess.run(["node", "tests/arrival.test.mjs"], cwd=ROOT_DIR, check=True)
 
 
 def wait_for_server(base_url: str, proc: subprocess.Popen, timeout: float = 10.0) -> None:
@@ -451,6 +454,11 @@ def wait_for_server(base_url: str, proc: subprocess.Popen, timeout: float = 10.0
 
 def check_http_assets(base_url: str) -> None:
     print("[3/4] Checking HTTP 200 & UTF-8 / binary PNG responses on served assets...")
+    for path in ("/assets/parchment-bg.webp", "/assets/compass-rose.webp"):
+        with urllib.request.urlopen(base_url + path, timeout=5.0) as response:
+            header = response.read(12)
+            assert response.status == 200 and response.headers.get_content_type() == "image/webp", path
+            assert header[:4] == b"RIFF" and header[8:] == b"WEBP", path
     for path in REQUIRED_ASSETS:
         url = base_url + path
         try:

@@ -19,11 +19,26 @@
 
 六幅[事件插画](docs/landmark-illustrations.md)分别描绘牡鹿守护神、飞车撞树、分院帽、日记本与蛇怪毒牙、金色飞贼和巴克比克。其余卡片配有[地点插画](docs/illustrations.md)或[校园与村庄插画](docs/walk-illustrations.md)。各条文字是情节转述。没有明确章节的地点提供插画和地点简介，电影建筑单列。参见[原著依据和位置说明](docs/landmark-sources.md)。
 
+### 从黑湖到大礼堂
+
+点地图下方的「入校路线」，可以从同一座车站走两条路。点站名跳站，点左右箭头前后移动，点书本看这一站的插画。随时可以拖动、缩放或切换 3D。关闭插画后仍在当前站，关闭路线回到出发前的地图。路线不自动播放，也不写入故事存档。
+
+- **新生水路（R1，11 站）**　从霍格莫德车站走到渡口，乘小船渡过黑湖。穿过藤帘，在地下碎石滩上岸，沿岩道爬上草地。登上石阶，穿过橡木门，到侧室等候，再经门厅右侧双扇门进入大礼堂。
+- **马车路（R2，9 站）**　绕湖过村，穿过带翼野猪正门，沿坡上行。马车在石阶前停下，步行经橡木门和门厅进入大礼堂。
+
+![从黑湖看向临水崖壁、岸边水洞和城堡天际线](docs/screenshots/map-lake-3d.webp)
+
+[新生渡湖](docs/screenshots/map-crossing.webp) · [地下水道和岩道](docs/screenshots/map-harbour-mobile.webp) · [马车入校](docs/screenshots/map-carriage.webp) · [穿过门厅](docs/screenshots/map-arrival-hall.webp)
+
 ### 自由浏览地图
 
 - 用滚轮、双指或 `+`、`−` 缩放。上方按钮切换全境、校园、城堡、霍格莫德和电影建筑。右上角的眼睛按钮用来隐藏或恢复地名，罗盘或 `0` 键用来重置视图。
 - 点城堡屋顶或在平面地图上放大到城堡，可以逐层查看房间。上下楼时保留视野，方便对照大礼堂和下方厨房的位置。
-- 点「3D」查看立体地形。按住鼠标右键或 `Shift` 拖动可旋转和调整俯仰，触屏可用双指旋转。立体视图中点城堡可剖开模型，查看所选楼层。模型使用 WebGL 2 和本地贴图。无法加载模型时仍可查看倾斜地图。
+- 点「3D」查看立体地形。按住鼠标右键或 `Shift` 拖动可旋转和调整俯仰，触屏可用双指旋转。罗盘红色一端指北。放大可近看外墙，点城堡或「楼层」剖开模型，点「返回外观」回到进入前的视角。模型使用 WebGL 2 和本地贴图。无法加载模型时仍可查看倾斜地图和路线。
+- 选「湖上」找藤帘水洞，选「门前」看礼堂高窗与橡木门，选「俯视」对照五座塔的位置。「窗景」提供两个观察点，从格兰芬多塔看打人柳和海格小屋，或从防御术办公室看魁地奇球场。
+- 大礼堂与厨房的卡片可切换上下层对照。两处教师楼梯在平面上分别标为 A、B，可从卡片查看另一端。三楼石头怪兽与八楼校长办公室、格兰芬多公共休息室与宿舍塔楼也能双向切换。
+
+[城堡正门](docs/screenshots/map-gate-3d.webp) · [塔楼俯视](docs/screenshots/map-roofs.webp) · [格兰芬多塔窗](docs/screenshots/map-window.webp) · [防御术办公室窗前](docs/screenshots/map-office.webp) · [地形与楼层说明](docs/castle-and-lake.md)
 
 [手机地图](docs/screenshots/map-mobile.webp) · [城堡一楼](docs/screenshots/map-castle.webp) · [霍格莫德](docs/screenshots/map-village.webp) · [图书馆定位](docs/screenshots/map-library.webp)
 
@@ -173,6 +188,9 @@ python3 server.py --port 8080
 运行下列命令可以检查 103 个地点的坐标和插画、100 条情节的章节与检索、地图拖动缩放、触控点选、3D 楼层、旧附言保留、语言切换、图谱几何布局和静态资源。完整测试使用无头 Chromium，并检查页面是否发起站外请求。
 
 ```bash
+# 复核两条入校路线、建筑比例、楼层退台和两处窗景
+node tests/arrival.test.mjs
+
 # 仅运行静态、数据 Schema 与 HTTP 校验（需 Python 3 + Node.js）
 python3 tests/verify_app.py --skip-cdp
 
@@ -213,6 +231,8 @@ hogwarts_map/
 │   ├── atlas-data.js       # 图谱本地化及多语言检索别名
 │   ├── map-page.js         # 地图入口、插画卡片和直达链接
 │   ├── map.js              # 地名显示、区域定位、平移和缩放
+│   ├── arrival.js          # 两条入校路线的站点、取景和轨迹
+│   ├── relief.js           # 两种视图共用的岸线、地形高度、道路与石阶
 │   ├── survey.js           # 连续的室外地形、建筑、河道和铁路
 │   ├── castle-plan.js      # 同一坐标系下的屋顶、楼层平面及通行路线
 │   ├── castle-model.js     # 由平面图和地形图生成的 WebGL 模型：城堡、地面、水面、道路、树林、山峰、村庄、球场
@@ -223,11 +243,13 @@ hogwarts_map/
 │   ├── castle_spatial_view.js # 城堡楼层与空间视图
 │   └── svg_routes.js       # 12 条路线与密道图谱 SVG 渲染
 ├── docs/
+│   ├── castle-and-lake.md  # 黑湖、城堡、入校路线的参考依据与复核方式
 │   └── screenshots/        # README 预览截图
 └── tests/
     ├── i18n.mjs            # 文案覆盖与占位符校验
     ├── walk.mjs            # 地图坐标、事件、插画和旧数据检查
     ├── castle_model.test.mjs # 城堡模型的几何自检
+    ├── arrival.test.mjs    # 水陆路线、门洞、楼层轮廓与窗外视线
     ├── verify_app.py       # 静态完整性、Schema、HTTP 与 CDP 审核总入口
     └── cdp_audit.mjs       # 零依赖无头 Chromium CDP 交互与防重叠检查（Node 内置 WebSocket）
 ```

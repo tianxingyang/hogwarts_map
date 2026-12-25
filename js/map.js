@@ -1,9 +1,10 @@
 import { byKey, regions } from './destinations.js';
 import { CASTLE_FLOOR_ORDER, getAdjacentFloors } from '../data/castle_spatial.js';
 import { t, locale } from './i18n.js';
-import { castlePlan, castleRoof } from './castle-plan.js';
-import { createModel, storey } from './castle-model.js';
-import { bounds, campus, filmPlan, filmSites, renderSurvey, shore, sites } from './survey.js';
+import { castlePlan, castleRoof, storey, towerTops, windowView } from './castle-plan.js';
+import { bounds, cacheSurvey, campus, filmPlan, filmSites, renderSurvey, shore, sites } from './survey.js';
+import { lakeLevel, surface } from './relief.js';
+import { arrivals, drawTrail, placeJourney, presentJourney } from './arrival.js';
 
 const clamp = (n,min,max) => Math.min(max, Math.max(min,n));
 const isFloor = id => CASTLE_FLOOR_ORDER.includes(id);
@@ -11,7 +12,14 @@ const district = id => isFloor(id) ? 'castle' : id;
 const outside = Object.entries(sites).map(([key,[x,y,level]]) => ({key,x,y,level}));
 // Heights above the lawn in survey units. The tower rooms stand clear of the ridges.
 const rise = id => (id==='towers' ? 10.4 : CASTLE_FLOOR_ORDER.indexOf(id)-2)*storey*campus.scale;
-const roof = 12*storey*campus.scale;
+const roof = 17.4*storey*campus.scale;
+const exteriorViews = {
+  lake:  { x:1550, y:620, high:145, tilt:65, bearing:168, width:1020, height:796 },
+  gate:  { x:1544, y:825, high:115, tilt:64, bearing:-7, width:940, height:660 },
+  above: { x:1550, y:735, high:40, tilt:12, bearing:0, width:925, height:610 },
+};
+const windowNames = { dormitory:'格兰芬多塔窗', office:'防御术办公室窗前' };
+const tops = new Map(towerTops.map(p=>[p.key,p]));
 
 export function mapLayout(region) {
   if (isFloor(region)) {
@@ -32,16 +40,19 @@ export function createMap(showPlace) {
   const camera = $('map-camera'), sheet = $('map-sheet'), names = $('map-names');
   const floor = $('map-floor'), card = $('map-place');
   const tabs = document.querySelectorAll('[data-layer]');
+  const viewpoints = document.querySelectorAll('[data-view]');
+  const trail = $('map-route'), marks = $('route-marks'), guide = $('journey');
   const pointers = new Map();
-  let selected, region, plan, building, returnView;
-  let showLabels = true;
+  let selected, region, plan, building, returnView, exterior, viewName, journey, beforeJourney;
+  let showLabels = true, overviewZoom = false;
   let pins = [], controls = [], width, height, scale, fit, x, y, viewport;
-  let start, dragged, settle;
+  let start, dragged, settle, ink;
   // In relief the flat view is tipped about the middle of the screen.
   let solid = false, orbit, tilt = 54, bearing = -18, optics = '', lens, reach, drop = 0;
-  let model, built, tween = 0, shown = [];
+  let model, loading, tween = 0, shown = [];
   const still = matchMedia('(prefers-reduced-motion: reduce)');
-  const navTime = parseFloat(getComputedStyle(camera).getPropertyValue('--t-nav'));
+  // A reader can change the system motion preference while the map is open.
+  const navTime = parseFloat(getComputedStyle(camera).getPropertyValue('--t-nav')) || 360;
 
   function init() {
     sheet.innerHTML = `<svg class="land" viewBox="0 0 3200 2000" aria-hidden="true">
@@ -57,7 +68,11 @@ export function createMap(showPlace) {
     const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
     image.alt = '';
     image.draggable = false;
-    image.onload = () => URL.revokeObjectURL(url);
+    image.onload = () => {
+      URL.revokeObjectURL(url);
+      ink=cacheSurvey(image);
+      if (plan) ink?.(x,y,scale,width,height,!solid && !tween);
+    };
     image.onerror = () => {
       URL.revokeObjectURL(url);
       image.remove();
@@ -86,6 +101,7 @@ export function createMap(showPlace) {
 
   function aim() {
     reach = 1.5*Math.max(width,height);
+    if (windowNames[viewName]) reach=Math.min(reach,windowView(viewName).distance*4.9,width*(viewName==='office'?1.25:2.55));
     optics = `translate(${width/2}px,${height/2}px) perspective(${reach}px) ` +
       `rotateX(${tilt}deg) rotateZ(${bearing}deg) translate(${-width/2}px,${-height/2}px)`;
     lens = new DOMMatrix(optics);
@@ -102,12 +118,32 @@ export function createMap(showPlace) {
     return [p.x/p.w, p.y/p.w];
   }
 
+  function pinHeight(pin) {
+    if (pin.crown && solid && model && !isFloor(region) && region!=='film') return pin.crown.altitude;
+    if (pin.altitude!==undefined) return model ? pin.altitude : 0;
+    if (pin.level===undefined) return isFloor(plan.id) ? rise(plan.id) : 0;
+    if (!model) return 0;
+    if (pin.key==='castle') return roof;
+    if (pin.key==='cove') return lakeLevel+14;
+    return surface(pin.x,pin.y);
+  }
+
   function spot(pin) {
-    const fx = x+pin.x*scale, fy = y+pin.y*scale;
+    if (model && solid && pin.key==='castle') {
+      // Keep the name clear of the silhouette even when its lakeside and
+      // entrance facades change places. Anchor it to the actual crowns.
+      const tips = towerTops.map(({x,y,altitude})=>projectPoint([x,y,altitude])).filter(Boolean);
+      const middle=projectPoint([1550,735,roof]);
+      if (tips.length && middle) return [middle[0],Math.min(...tips.map(p=>p[1]))-30];
+    }
+    return projectPoint([pin.x,pin.y,pinHeight(pin)]) ?? [-99,-99];
+  }
+
+  function projectPoint([px,py,high]) {
+    const fx = x+px*scale, fy = y+py*scale;
     if (!solid) return [fx,fy];
-    const high = pin.key==='castle' ? model ? roof : 0 : pin.level===undefined && isFloor(plan.id) ? rise(plan.id) : 0;
     const p = lens.transformPoint(new DOMPoint(fx,fy,(high-drop)*scale));
-    return p.w>0 ? [p.x/p.w,p.y/p.w] : [-99,-99];
+    return p.w>.08 ? [p.x/p.w,p.y/p.w] : null;
   }
 
   // The chosen floor stays in the plane of the screen and the grounds sink
@@ -118,11 +154,19 @@ export function createMap(showPlace) {
     sheet.classList.toggle('below',drop<0);
     sheet.style.setProperty('--lift',drop+'px');
     $('map-model').hidden = !(solid && model);
+    const toggle=$('solid');
+    toggle.setAttribute('aria-busy',solid && !!loading);
+    toggle.title=!solid || model ? t('立体视图') :
+      loading ? t('正在绘制立体地图') : t('模型暂不可用，当前为倾斜地图');
+    $('viewpoints').hidden = !solid || isFloor(region) || region === 'film';
+    $('window-view').hidden = !model;
+    $('exterior').hidden = !solid || !isFloor(region);
   }
 
   function namePin(key, button) {
     const stop = byKey.get(key);
     let title = key === 'castle' ? t('霍格沃茨城堡') : stop.name;
+    if (key==='lake' && locale==='en') title='Black Lake';
     if (key === 'hogsmeade-village' && region !== 'hogsmeade') title = t('霍格莫德村');
     button.querySelector('span').textContent = title;
     button.setAttribute('aria-label', stop?.featured ? title + ' · ' + t('原著景点') : title);
@@ -131,10 +175,15 @@ export function createMap(showPlace) {
 
   function lettering() {
     const castle = {key:'castle',x:1550,y:490,level:0};
-    pins = [castle,...outside.map(pin=>({...pin})),...plan.pins];
+    const turrets=plan.id==='towers' || plan.id==='film' ? [] :
+      towerTops.map(({key,x,y})=>({key,x,y,exteriorOnly:true}));
+    // The boathouse on the film sheet is not the book's underground landing.
+    const grounds=plan.id==='film' ? outside.filter(p=>p.key!=='cove') : outside;
+    pins = [castle,...grounds.map(pin=>({...pin})),...plan.pins,...turrets];
     const view = new DOMMatrixReadOnly(getComputedStyle(sheet).transform);
     names.replaceChildren();
     for (const pin of pins) {
+      pin.crown=tops.get(pin.key);
       const [px,py] = solid ? spot(pin) : [view.e+pin.x*view.a,view.f+pin.y*view.a];
       const { key } = pin;
       const isCastle = key === 'castle';
@@ -194,12 +243,12 @@ export function createMap(showPlace) {
 
   function reserveControls() {
     const view = camera.getBoundingClientRect();
-    controls = [...document.querySelectorAll('.map-layers, .map-search, #map-tools, .map-zoom, .map-levels, .map-levels span, .map-brand, #map-place')]
+    controls = [...document.querySelectorAll('.map-layers, .map-search, #map-tools, .map-zoom, .map-levels, .map-levels span, .map-guide, .map-brand, #map-place, #journey')]
       .map(el=>el.getBoundingClientRect()).filter(r=>r.width)
       .map(r=>({ x:r.left-view.left+r.width/2, y:r.top-view.top+r.height/2, w:r.width/2+4, h:r.height/2+4 }));
     // When a card covers part of the sheet, pinch, zoom and automatic floor
     // selection use the same visible centre that we used to locate its pin.
-    let left = 12, right = width - 60, bottom = height - 32;
+    let left = 12, right = width - (journey ? 14 : 60), bottom = height - 32;
     const top = (floor.parentElement.hidden ? document.querySelector('.map-bar') :
       floor.parentElement).getBoundingClientRect().bottom + 8;
     if (!card.hidden) {
@@ -208,6 +257,7 @@ export function createMap(showPlace) {
       else if (box.left < width/2) left = box.right + 8;
       else right = box.left - 8;
     }
+    if (journey && card.hidden) bottom=guide.getBoundingClientRect().top-6;
     viewport = { left, right, top, bottom, cx: (left+right)/2, cy: (top+bottom)/2 };
   }
 
@@ -216,11 +266,20 @@ export function createMap(showPlace) {
   }
 
   function setRegion(next) {
+    if (solid && isFloor(next) && !isFloor(region) && region !== 'film' && region) {
+      // A section has its own readable angle. Keep the complete outdoor camera,
+      // without any temporary displacement used to fit a place card.
+      exterior = { region, pos:returnView ?? [x,y], scale, tilt, bearing, viewName, width, height };
+      tilt = Math.min(36,tilt);
+      bearing = 0;
+      aim();
+    }
+    if (!isFloor(next)) exterior = null;
     const rename = (next==='hogsmeade') !== (region==='hogsmeade');
     region = next;
     sheet.dataset.region = next;
     sheet.classList.toggle('close-up', isFloor(next) || next==='film');
-    floor.parentElement.hidden = !isFloor(next);
+    floor.parentElement.hidden = !isFloor(next) || !!journey;
     for (const tab of tabs) tab.setAttribute('aria-pressed',tab.dataset.layer === district(next));
     if (isFloor(next) || next === 'film') setFloor(next);
     else if (!plan || plan.id === 'film') setFloor(floor.value);
@@ -238,7 +297,20 @@ export function createMap(showPlace) {
   }
 
   function layout() {
+    const showTrail=journey || selected==='cove';
+    trail.toggleAttribute('hidden',!showTrail);
+    const onPath = p => projectPoint(model ? p : [p[0],p[1],0]);
+    if (showTrail) drawTrail(trail,journey,onPath,scale);
+    marks.hidden=!journey || !showLabels;
+    if (journey) {
+      if (showLabels && journey.labels) placeJourney(journey,onPath,viewport,underControl);
+      return;
+    }
     const indoor = isFloor(region) || region === 'film';
+    const scenic = viewName==='gate' || viewName==='lake';
+    const vista = windowNames[viewName];
+    const roofs = solid && model && !indoor;
+    const nameTowers = roofs && (viewName==='above' || !viewName && !overviewZoom && scale>1.05);
     const boxes = [];
     const level = scale>1.05 || region==='hogsmeade' ? 2 : scale>.57 || region==='grounds' ? 1 : 0;
     // Reserve the chosen label first. Show a few illustrated landmarks even
@@ -250,10 +322,14 @@ export function createMap(showPlace) {
       const focus = selected === key;
       const room = pin.level === undefined;
       const overview = key === 'event-harry-patronus' || key === 'whomping-willow';
-      const visible = room ? indoor : key==='castle' ? !indoor : focus || overview || pin.level <= level;
+      const visible = vista ? focus || (viewName==='office' ? key==='quidditch-pitch' : key==='whomping-willow' || key==='hagrids-hut') :
+        pin.crown && !indoor ? nameTowers || roofs && focus :
+        room ? indoor && !pin.exteriorOnly : key==='castle' ? !indoor && !nameTowers : focus ||
+        (scenic ? key==='cove' && viewName==='lake' || key==='lake' : overview || pin.level <= level);
       const [px,py] = spot(pin);
-      const off = !visible || px<5 || px>width-5 || py<5 || py>height-5 ||
-        !room && !focus && key!=='castle' && (drop>0 ? eclipsed(px,py) :
+      const important = region==='world' && (key==='castle' || key==='lake' || key==='hogsmeade-station');
+      const off = !visible || px<5 || px>width-5 || py<(important?-25:5) || py>height-5 ||
+        !room && !focus && !vista && key!=='castle' && (drop>0 ? eclipsed(px,py) :
           solid && model && !indoor && [.2,.4,.6].some(part=>eclipsed(px,py,part*roof)));
       button.classList.toggle('outside',off);
       button.tabIndex = visible && showLabels ? 0 : -1;
@@ -264,12 +340,18 @@ export function createMap(showPlace) {
       }
       const w = pin.w/2+2, h = pin.h/2;
       const cx = clamp(px,w+12,width-w-12);
-      const shift = room || pin.area ? 0 : Math.min(39,14+scale*17);
+      const shift = pin.crown && roofs ? -25 : room || pin.area ? 0 :
+        key==='cove' && solid ? Math.max(30,scale*43) : Math.min(39,14+scale*17);
       const blocked = cy => cy<h || cy>height-h ||
         underControl(cx,cy,w,h) ||
         boxes.some(b=>Math.abs(b.x-cx)<b.w+w && Math.abs(b.y-cy)<b.h+h-5);
       let cy = py+shift;
       if (shift && blocked(cy)) cy = py-shift;
+      if (important && blocked(cy)) {
+        // Keep the three bearings of the first journey on short screens.
+        // The name can sit just inside the bar while the pin stays put.
+        cy = [py+30,py-30,py+51,viewport.top+h,py-52].find(v=>Math.abs(py-v)<90 && !blocked(v)) ?? cy;
+      }
       const compact = blocked(cy);
       if (compact && (underControl(px,py,14,14) ||
           boxes.some(b=>Math.abs(b.x-px)<b.w+9 && Math.abs(b.y-py)<b.h+9))) {
@@ -284,48 +366,54 @@ export function createMap(showPlace) {
   }
 
   function settleCamera() {
-    if (sheet.getAnimations().length) return;
+    if (sheet.getAnimations().length || tween) return;
     sheet.style.willChange = '';
     camera.classList.remove('glide');
+    ink?.(x,y,scale,width,height,!solid);
   }
   sheet.ontransitionend = event => {
     if (event.target === sheet) settleCamera();
   };
 
-  function project(animate=false, follow=false) {
+  function project(animate=false, follow=false, scaleChanged=false) {
     // Reuse the drawn surface in motion, then let the browser rasterise
     // the vectors at the final zoom so fine pen strokes stay sharp.
+    animate = animate && !still.matches;
+    clearTimeout(settle);
     if (animate || follow) {
-      clearTimeout(settle);
       sheet.style.willChange = 'transform';
       settle = setTimeout(settleCamera, navTime);
-    }
+    } else sheet.style.willChange = '';
     // Leave room to move a station at the edge clear of the place preview.
-    const margin = selected ? Math.max(width,height)/2 : Math.min(160,410*scale);
+    const margin = selected || journey ? Math.max(width,height)/2 : Math.min(160,410*scale);
     const bound = (v,size,span) => {
       const edge = Math.min(0,(size-span)/2);
       return clamp(v,(size-span)/2+edge-margin,(size-span)/2-edge+margin);
     };
     x = bound(x,width,3200*scale);
     y = bound(y,height,2000*scale);
-    if (follow) {
+    ink?.(x,y,scale,width,height,!solid && !animate && !follow);
+    // A pan, including one around an edge of the castle, never opens a
+    // different layer. Use separate entry and exit thresholds for pinches.
+    if (scaleChanged && !journey && !(solid && isFloor(region))) {
       const [fx,fy] = selected ? flat(viewport.cx,viewport.cy) : [width/2, height/2];
       const cx = (fx-x)/scale, cy = (fy-y)/scale;
-      const close = scale>=Math.max(.65,Math.min(width/1200,height/780));
+      const close = scale>=Math.max(.65,Math.min(width/1200,height/780))*(isFloor(region) ? .86 : 1);
       const overSchool = cx>1090 && cx<2010 && cy>428 && cy<1050;
       let next = 'world';
       if (close && overSchool && (!solid || isFloor(region) || region==='film')) next = plan.id;
-      else if (scale>overviewScale()*1.15) next = cx>1950 && cy>916 ? 'hogsmeade' : 'grounds';
+      else if (scale>overviewScale()*(region === 'world' ? 1.24 : 1.08)) next = cx>1950 && cy>916 ? 'hogsmeade' : 'grounds';
       if (next!==region) {
         const previousLayer = byKey.get(selected)?.region;
         setRegion(next);
         if ((isFloor(previousLayer) || previousLayer === 'film') && previousLayer !== region) preview(null);
       }
     }
-    camera.classList.toggle('glide',animate && !solid);
+    const guided = solid || journey || selected==='cove';
+    camera.classList.toggle('glide',animate && !guided);
     cancelAnimationFrame(tween);
     tween = 0;
-    if (solid && animate && !still.matches) travel();
+    if (guided && animate) travel();
     else paint();
   }
 
@@ -334,6 +422,12 @@ export function createMap(showPlace) {
       ? `${optics} translate3d(${x}px,${y}px,${-drop*scale}px) scale3d(${scale},${scale},${scale})`
       : `translate3d(${x}px,${y}px,0) scale(${scale})`;
     sheet.style.transform = view;
+    const deg = Math.PI/180;
+    // Project the map's left-pointing north onto the tilted screen.
+    const north = solid ? Math.atan2(Math.sin(bearing*deg)*Math.cos(tilt*deg), Math.cos(bearing*deg))/deg-90 : -90;
+    $('world').style.setProperty('--north',north+'deg');
+    for (const button of viewpoints) button.setAttribute('aria-pressed',button.dataset.view === viewName);
+    $('window-view').classList.toggle('active',!!windowNames[viewName]);
     layout();
     $('closer').disabled = scale>=5;
     $('farther').disabled = scale<=fit;
@@ -345,7 +439,8 @@ export function createMap(showPlace) {
   // The model is drawn by script, so in relief the camera moves by script as
   // well. The view state holds the destination between frames.
   function travel() {
-    const from = shown, to = [x,y,scale,tilt,bearing,drop], began = performance.now();
+    const from = shown.slice(), to = [x,y,scale,tilt,bearing,drop], began = performance.now();
+    from[4] += 360*Math.round((bearing-from[4])/360);
     (function step(now) {
       const k = Math.min(1,(now-began)/navTime), eased = 1-(1-k)**3;
       [x,y,scale,tilt,bearing,drop] = to.map((v,i) => from[i]+(v-from[i])*eased);
@@ -354,35 +449,84 @@ export function createMap(showPlace) {
       [x,y,scale,tilt,bearing,drop] = to;
       aim();
       tween = k<1 && requestAnimationFrame(step);
+      if (!tween) settleCamera();
     })(began);
   }
 
   function overviewScale() {
-    return Math.max(fit,Math.min(width/1600,height/2050));
+    return Math.max(fit,Math.min(width/2020,height/2050));
+  }
+
+  function centre(px,py,high=0,cx=width/2,cy=height/2) {
+    const [fx,fy] = flat(cx,cy,high*scale);
+    x = fx-px*scale;
+    y = fy-py*scale;
+  }
+
+  function lookAt(name, animate=true) {
+    const view = windowNames[name] ? windowView(name) : exteriorViews[name];
+    viewName = name;
+    overviewZoom = false;
+    returnView = null;
+    setRegion('grounds');
+    preview(null);
+    tilt = view.tilt;
+    bearing = view.bearing;
+    aim();
+    if (view.distance) {
+      scale=reach/view.distance;
+      centre(view.x,view.y);
+      return project(animate);
+    }
+    const room = height - viewport.top - (height<=530 ? 62 : 96);
+    scale = Math.max(fit, Math.min(width/view.width,room/view.height));
+    centre(view.x,view.y,model ? view.high : 0,width/2,viewport.top+room/2);
+    project(animate);
   }
 
   function frame(animate) {
+    viewName = null;
+    aim();
     const [left,top,w,h] = bounds[district(region)];
     const phone = width<=860 && height>530;
     const available = height-(height<460 ? 74 : phone ? 224 : 118);
     scale = Math.max(fit,Math.min(available/h,width/w*(width<520?2:1.2)));
     if (region==='world') scale = overviewScale();
-    x = width/2-(left+w/2)*scale;
-    y = height/2-(top+h/2)*scale+(phone && isFloor(region) ? 48 : 0);
+    // The film layer has no floor cut. Include the height of its central
+    // tower in the frame so the crown clears the layer switcher.
+    const stage=solid && region==='film';
+    if (stage) scale=Math.max(fit,Math.min(available/775,width/1120));
+    // Narrow sheets crop the sides. Keep the station, crossing and castle
+    // together, leaving the reader free to pan towards the forest.
+    overviewZoom = region==='world' || region==='grounds';
+    const offset = region==='world' ? clamp((3200-width/scale)*.28,0,340) : 0;
+    const dy=region==='world' && !solid ? clamp(viewport.top+12-height/2+721*scale,0,height*.1) :
+      phone && isFloor(region) ? 48 : 0;
+    centre(left+w/2+offset,top+h/2,stage && model ? 116 : 0,width/2,height/2+dy);
     project(animate);
   }
 
   function zoom(value,cx=selected ? viewport.cx : width/2,cy=selected ? viewport.cy : height/2,animate=true) {
     returnView = null;
+    viewName = null;
     const next = clamp(value,fit,5);
+    const changed = Math.abs(next/scale-1) > .0001;
     [cx,cy] = flat(cx,cy);
     x = cx+(x-cx)*next/scale;
     y = cy+(y-cy)*next/scale;
     scale = next;
-    project(animate,true);
+    // The + button has no pointer target. Ease the castle into the centre
+    // from a portrait overview. Panning or pinching takes over immediately.
+    if (overviewZoom && animate && !selected) {
+      const focus = clamp((scale/overviewScale()-1)/.96,0,1);
+      const offset = clamp((3200-width/overviewScale())*.28,0,340);
+      centre(1550+(50+offset)*(1-focus),1000-260*focus,solid ? 86*focus : 0);
+    } else overviewZoom = false;
+    project(animate,true,changed);
   }
 
   function takeControl() {
+    overviewZoom = false;
     if (tween) {
       cancelAnimationFrame(tween);
       tween = 0;
@@ -411,7 +555,7 @@ export function createMap(showPlace) {
     if (!center && px>left+pad && px<right-pad && py>top+gap && py<bottom-gap &&
         !underControl(px,py,pad,gap)) return;
     if (!center && selected && !returnView) returnView = [x,y];
-    const plane = pin.level === undefined ? 0 : -drop * scale;
+    const plane = (pinHeight(pin)-drop)*scale;
     const [fx,fy] = flat(cx, cy, plane);
     x = fx-pin.x*scale;
     y = fy-pin.y*scale;
@@ -419,12 +563,12 @@ export function createMap(showPlace) {
   }
 
   function preview(key, index = 0, center = false, animate = true) {
-    const pin = pins.find(pin => pin.key === key);
+    const pin = journey && key===journey.stop.key ? journeyPin() : pins.find(pin => pin.key === key);
     const stop = byKey.get(key);
     selected = key;
     for (const marker of pins) {
-      if (marker.key !== 'castle') marker.button.setAttribute('aria-pressed',marker === pin);
-      marker.zone?.classList.toggle('chosen',marker === pin);
+      if (marker.key !== 'castle') marker.button.setAttribute('aria-pressed',marker.key === key);
+      marker.zone?.classList.toggle('chosen',marker.key === key);
     }
     if (pin) card.dataset.side = spot(pin)[0] < width/2 ? 'right' : 'left';
     showPlace(stop, index);
@@ -439,48 +583,178 @@ export function createMap(showPlace) {
   }
 
   function browse(layer, animate = true) {
-    returnView = null;
+    endJourney(false);
+    if (solid && !isFloor(layer)) [tilt,bearing]=[54,-18];
     setRegion(layer);
+    returnView = null;
     preview(null);
     frame(animate);
   }
 
   function locate(key, index = 0, animate = true) {
+    endJourney(false);
     const layer = byKey.get(key).region;
-    returnView = null;
+    if (solid && !isFloor(layer)) [tilt,bearing]=[54,-18];
     setRegion(layer);
+    returnView = null;
     frame(false);
     preview(key, index, true, animate);
     if (animate) $('dismiss').focus({preventScroll:true});
   }
 
+  function journeyPin() {
+    const [px,py,altitude]=journey.stop.position;
+    return {x:px,y:py,altitude,w:116,h:44};
+  }
+
+  function frameJourney(animate) {
+    const {stop,index,route}=journey;
+    let [px,py,high,span,pitch,turn]=stop.view;
+    if (solid && route==='r1' && index===2) {
+      const lake=exteriorViews.lake;
+      [px,py,high,span,pitch,turn]=[lake.x,lake.y,lake.high,lake.width,lake.tilt,lake.bearing];
+    }
+    const available=viewport.bottom-viewport.top;
+    tilt=pitch;
+    bearing=turn;
+    aim();
+    const ratio = solid && route==='r1' && index===2 ? .82 : index===0 && route==='r2' ? .85 : .63;
+    scale=clamp(Math.min(width/span,available/(span*ratio)),fit,5);
+    centre(px,py,model ? high : 0,width/2,viewport.cy);
+    project(animate);
+  }
+
+  function goToStop(route,index,animate=true) {
+    if (!journey) {
+      beforeJourney={region,solid,tilt,bearing,scale,pos:returnView ?? [x,y],width,height,
+        exterior,viewName,overviewZoom,floor:floor.value};
+      guide.hidden=false;
+      $('world').classList.add('travelling');
+      $('arrive').setAttribute('aria-expanded','true');
+    }
+    const list=arrivals[route], stop=list[index];
+    journey={route,index,list,stop};
+    viewName=null;
+    returnView=null;
+    overviewZoom=false;
+    setRegion(stop.inside ? '1f' : index ? 'grounds' : 'world');
+    preview(null);
+    for (const pin of pins) {
+      pin.zone?.classList.toggle('waypoint',stop.inside && pin.key===stop.key);
+    }
+    presentJourney(journey);
+    reserveControls();
+    frameJourney(animate);
+  }
+
+  function endJourney(restore) {
+    if (!journey) return;
+    const saved=beforeJourney;
+    journey=beforeJourney=null;
+    guide.hidden=marks.hidden=true;
+    trail.setAttribute('hidden','');
+    $('world').classList.remove('travelling');
+    $('arrive').setAttribute('aria-expanded','false');
+    for (const pin of pins) pin.zone?.classList.remove('waypoint');
+    if (!restore) return;
+    returnView=null;
+    solid=saved.solid;
+    $('solid').setAttribute('aria-pressed',solid);
+    prepareModel();
+    setFloor(saved.floor);
+    setRegion(saved.region);
+    preview(null);
+    ({tilt,bearing,exterior,viewName,overviewZoom}=saved);
+    aim();
+    if (width!==saved.width || height!==saved.height) {
+      if (viewName) lookAt(viewName);
+      else frame(true);
+    } else {
+      [x,y]=saved.pos;
+      scale=saved.scale;
+      project(true);
+    }
+    $('arrive').focus({preventScroll:true});
+  }
+
+  $('arrive').onclick=()=>{
+    goToStop('r1',0);
+    $('choose-stop').focus({preventScroll:true});
+  };
+  for (const button of document.querySelectorAll('[data-journey]')) button.onclick=()=>{
+    if (journey.route!==button.dataset.journey) goToStop(button.dataset.journey,0);
+  };
+  $('choose-stop').onchange=event=>goToStop(journey.route,Number(event.target.value));
+  $('previous-stop').onclick=()=>goToStop(journey.route,journey.index-1);
+  $('next-stop').onclick=()=>goToStop(journey.route,journey.index+1);
+  $('leave-route').onclick=()=>endJourney(true);
+  $('read-stop').onclick=()=>{
+    preview(journey.stop.key);
+    $('dismiss').focus({preventScroll:true});
+  };
+
   // Labels are offset from the thing they name. A tap on the roof or shore
   // beneath the lettering should select the same place.
   function featureAt(event) {
     const view = sheet.getBoundingClientRect();
-    const [fx,fy] = flat(event.clientX,event.clientY,-drop*scale);
+    let [fx,fy] = flat(event.clientX,event.clientY,-drop*scale);
     const visibleScale = solid ? scale : view.width/3200;
-    const px = solid ? (fx-x)/scale : (event.clientX-view.left)/visibleScale;
-    const py = solid ? (fy-y)/scale : (event.clientY-view.top)/visibleScale;
-    let nearest, limit = Math.max(35,20/visibleScale);
+    let px = solid ? (fx-x)/scale : (event.clientX-view.left)/visibleScale;
+    let py = solid ? (fy-y)/scale : (event.clientY-view.top)/visibleScale;
+    let nearest, limit = Math.max(35*visibleScale,20);
     for (const pin of pins) {
-      if (pin.zone || pin.button.tabIndex<0) continue;
-      const d = Math.hypot(px-pin.x,py-pin.y);
+      if (pin.zone || pin.exteriorOnly || pin.button.tabIndex<0 && showLabels) continue;
+      const [sx,sy] = solid ? spot(pin) : [view.left+pin.x*visibleScale, view.top+pin.y*visibleScale];
+      const d = Math.hypot(event.clientX-sx,event.clientY-sy);
       if (d<limit) {
         nearest = pin.key;
         limit = d;
       }
     }
     if (nearest) return nearest;
-    if (sheet.querySelector('[data-water]').isPointInFill(new DOMPoint(px,py))) return 'lake';
+    const water = sheet.querySelector('[data-water]');
+    if (solid && model) {
+      [fx,fy] = flat(event.clientX,event.clientY,(lakeLevel-drop)*scale);
+      if (water.isPointInFill(new DOMPoint((fx-x)/scale,(fy-y)/scale))) return 'lake';
+      [fx,fy] = flat(event.clientX,event.clientY,(surface(...sites['quidditch-pitch'])-drop)*scale);
+      px=(fx-x)/scale;
+      py=(fy-y)/scale;
+    } else if (water.isPointInFill(new DOMPoint(px,py))) return 'lake';
     const [pitchX,pitchY] = sites['quidditch-pitch'];
     if (Math.hypot((px-pitchX)/232,(py-pitchY)/148)<1) return 'quidditch-pitch';
-    if (region!=='film' && !isFloor(region) && px>1225 && px<1865 && py>545 && py<945) return 'castle';
+    if (!(solid && model) && region!=='film' && !isFloor(region) && px>1225 && px<1865 && py>545 && py<945) return 'castle';
   }
 
   for (const tab of tabs) tab.onclick = () => {
     const layer = tab.dataset.layer==='castle' ? floor.value : tab.dataset.layer;
     browse(layer);
+  };
+  for (const button of viewpoints) button.onclick = () => lookAt(button.dataset.view);
+  $('window-pick').onchange=event=>{
+    lookAt(event.target.value);
+    event.target.value='';
+  };
+  $('cutaway').onclick = () => {
+    browse(floor.value);
+    floor.focus({preventScroll:true});
+  };
+  $('exterior').onclick = () => {
+    const last = exterior;
+    if (!last) lookAt('gate');
+    else if (last.viewName && (last.width !== width || last.height !== height)) lookAt(last.viewName);
+    else {
+      returnView = null;
+      setRegion(last.region);
+      preview(null);
+      viewName = last.viewName;
+      tilt = last.tilt;
+      bearing = last.bearing;
+      aim();
+      scale = clamp(last.scale,fit,5);
+      centre((last.width/2-last.pos[0])/last.scale,(last.height/2-last.pos[1])/last.scale);
+      project(true);
+    }
+    $('cutaway').focus({preventScroll:true});
   };
   // Floors share one footprint. Keep the spot under the reader's finger.
   function changeFloor(layer) {
@@ -493,6 +767,13 @@ export function createMap(showPlace) {
   $('upper-floor').onclick = () => changeFloor(getAdjacentFloors(region).above);
   $('lower-floor').onclick = () => changeFloor(getAdjacentFloors(region).below);
   function selectAt(event) {
+    const step = event.target.closest('[data-step], [data-sight]');
+    if (journey && step) {
+      if (step.dataset.sight) return preview(step.dataset.sight);
+      const index=Number(step.dataset.step);
+      if (index!==journey.index || step.classList.contains('offscreen')) return goToStop(journey.route,index);
+      return $('read-stop').click();
+    }
     const marker = event.target.closest('[data-pin], [data-room]');
     // The towers stand well clear of their own footprint on the lawn.
     const box = camera.getBoundingClientRect();
@@ -501,7 +782,10 @@ export function createMap(showPlace) {
     const raised = solid && !isFloor(region) && region!=='film' && model?.hit(cx,cy) &&
       [0,.3,.6,.9,1.2,1.5].some(part=>eclipsed(cx,cy,part*roof));
     const key = marker?.dataset.pin ?? marker?.dataset.room ?? (raised ? 'castle' : featureAt(event));
-    if (key==='castle') return browse(floor.value);
+    if (key==='castle') {
+      if (journey) return goToStop(journey.route,journey.list.findIndex(leg=>leg.inside));
+      return browse(floor.value);
+    }
     if (!key) return preview(null);
     if (key === selected) return;
     preview(key);
@@ -515,11 +799,33 @@ export function createMap(showPlace) {
   camera.addEventListener('touchend', event => {
     if (event.cancelable) event.preventDefault();
   }, { passive: false });
+  // After a drag Chromium can send a complete touch sequence to a tool
+  // without its compatibility click. Activate a single short tap here and
+  // cancel only that click. Native selects, map pins and mouse/keyboard
+  // activation keep their own handlers.
+  let toolTap;
+  const terrain=$('terrain');
+  terrain.addEventListener('touchstart',event=>{
+    const button=event.target.closest('button');
+    toolTap=event.touches.length===1 && button && !camera.contains(button) ?
+      {button,touch:event.touches[0]} : null;
+  },{passive:true});
+  terrain.addEventListener('touchcancel',()=>{toolTap=null;});
+  terrain.addEventListener('touchend',event=>{
+    const tap=toolTap;
+    toolTap=null;
+    if (!tap || !event.cancelable || event.touches.length) return;
+    const end=event.changedTouches[0];
+    if (tap.touch.identifier!==end.identifier ||
+        Math.hypot(tap.touch.clientX-end.clientX,tap.touch.clientY-end.clientY)>9) return;
+    event.preventDefault();
+    tap.button.click();
+  },{passive:false});
   function dismiss() {
     const button = pins.find(pin => pin.key === selected)?.button;
     const keyboard = card.contains(document.activeElement);
     preview(null);
-    if (keyboard) (button && showLabels && !button.classList.contains('outside') ? button : $('find')).focus({preventScroll:true});
+    if (keyboard) (journey ? $('read-stop') : button && showLabels && !button.classList.contains('outside') ? button : $('find')).focus({preventScroll:true});
   }
   $('dismiss').onclick = dismiss;
   $('labels').onclick = () => {
@@ -528,36 +834,71 @@ export function createMap(showPlace) {
     $('labels').setAttribute('aria-pressed', showLabels);
     if (showLabels) {
       measure();
+      if (journey) presentJourney(journey);
       labels();
-    }
+    } else marks.hidden=true;
   };
   $('closer').onclick = () => zoom(scale*1.4);
   $('farther').onclick = () => zoom(scale/1.4);
   $('recenter').onclick = () => {
     returnView = null;
+    if (journey) return frameJourney(true);
     [tilt,bearing] = [54,-18];
     aim();
     frame(true);
   };
+  const canvas=$('map-model');
+  function prepareModel() {
+    if (!solid || model || loading) return;
+    const task=import('./castle-model.js').then(({createModel})=>createModel(canvas)).catch(()=>null);
+    loading=task;
+    task.then(made=>{
+      if (task!==loading) return;
+      loading=null;
+      model=made;
+      stack();
+      if (!solid || tween) return;
+      if (journey && !selected) frameJourney(false);
+      else if (viewName && !selected) lookAt(viewName,false);
+      else paint();
+    });
+  }
+  canvas.addEventListener('webglcontextlost',event=>{
+    event.preventDefault();
+    model=loading=null;
+    if (windowNames[viewName]) viewName=null;
+    stack();
+    if (solid) project();
+  });
+  canvas.addEventListener('webglcontextrestored',()=>{
+    prepareModel();
+    stack();
+  });
   $('solid').onclick = () => {
     returnView = null;
+    viewName = null;
     solid = !solid;
+    if (!solid) exterior = null;
     $('solid').setAttribute('aria-pressed',solid);
-    // The sheet tips at once. The model stands up on it when its photographs have arrived.
-    built ??= createModel($('map-model')).then(made => {
-      model = made;
-      stack();
-      if (solid && !tween) paint();
-    });
+    // Tip the sheet while the photographs load. The flat drawing remains
+    // available if WebGL is unsupported or its context is lost.
+    prepareModel();
     stack();
+    // A crown has a label only on the model. Carry its card and chapter
+    // over to the corresponding unfolded tower on the flat sheet.
+    if (!solid && !journey && !isFloor(region) && tops.has(selected)) {
+      return locate(selected,Number($('episode').value),false);
+    }
     // Tip the sheet up from where it lies.
     shown = [x,y,scale,0,0,drop];
-    project(true);
+    if (journey && !selected) frameJourney(true);
+    else project(true);
   };
   camera.oncontextmenu = event => { if (solid) event.preventDefault(); };
   camera.onwheel = event => {
     if (event.ctrlKey || event.metaKey) return;
     event.preventDefault();
+    resizeMap();
     takeControl();
     const rect = camera.getBoundingClientRect();
     const delta = event.deltaY * (event.deltaMode ? 16 : 1);
@@ -574,6 +915,9 @@ export function createMap(showPlace) {
     // In relief the right button, or Shift, turns the map instead of moving it.
     orbit = solid && (event.button === 2 || event.shiftKey);
     if (event.button && !orbit) return;
+    // Input may beat ResizeObserver on the first frame after rotation.
+    // Reframe before a pan, never after accepting its first displacement.
+    resizeMap();
     // A layer change can remove the old capture target during a drag.
     if (event.isPrimary) pointers.clear();
     if (pointers.size >= 2) return;
@@ -589,10 +933,11 @@ export function createMap(showPlace) {
     if (!dragged && pointers.size === 1 && Math.hypot(next.x - start.x, next.y - start.y) < 5) return;
     if (!dragged) takeControl();
     returnView = null;
+    viewName = null;
     dragged = true;
     if (orbit) {
       bearing += (next.x - start.x) * .3;
-      tilt = clamp(tilt - (next.y - start.y) * .3, 0, 65);
+      tilt = clamp(tilt - (next.y - start.y) * .3, 0, 70);
       aim();
       start = next;
       return project();
@@ -612,26 +957,35 @@ export function createMap(showPlace) {
     start = next;
   };
   camera.onpointerup = camera.onlostpointercapture = camera.onpointercancel = event => {
+    // The last movement can be coalesced into the release on a busy frame.
+    if (event.type==='pointerup' && pointers.size===1 && pointers.has(event.pointerId) &&
+        Math.hypot(event.clientX-start.x,event.clientY-start.y)>=1) camera.onpointermove(event);
     if (!pointers.delete(event.pointerId)) return;
     if (pointers.size) start = gesture();
     else if (event.type === 'pointerup' && !dragged && event.isPrimary && !event.button &&
         Math.hypot(event.clientX-start.x, event.clientY-start.y) < 5) selectAt(event);
   };
 
-  new ResizeObserver(() => {
+  function resizeMap() {
     if (plan && camera.clientWidth && (width!==camera.clientWidth || height!==camera.clientHeight)) {
       returnView = null;
       measure();
-      frame(false);
-      if (selected) reveal(pins.find(pin=>pin.key===selected), true, false);
+      if (journey) {
+        presentJourney(journey);
+        reserveControls();
+        frameJourney(false);
+      } else if (viewName && !selected) lookAt(viewName,false);
+      else frame(false);
+      if (selected) reveal(journey && selected===journey.stop.key ? journeyPin() : pins.find(pin=>pin.key===selected), true, false);
     }
-  }).observe(camera);
+  }
+  new ResizeObserver(resizeMap).observe(camera);
   const clearance = new ResizeObserver(() => {
     if (!plan || !camera.clientWidth) return;
     reserveCard();
     labels();
   });
-  for (const el of [card, floor.parentElement, $('map-tools')]) clearance.observe(el);
+  for (const el of [card, floor.parentElement, $('map-tools'), document.querySelector('.map-guide'),guide]) clearance.observe(el);
 
   return {
     locate,
@@ -646,7 +1000,9 @@ export function createMap(showPlace) {
     },
     translate() {
       for (const option of floor.options) option.textContent = t(regions[option.value]);
+      stack();
       lettering();
+      if (journey) presentJourney(journey);
       reserveCard();
       project();
     },
@@ -655,6 +1011,11 @@ export function createMap(showPlace) {
       if (event.key==='-') $('farther').click();
       if (event.key==='0') $('recenter').click();
       if (event.key==='Escape' && selected) dismiss();
+      else if (event.key==='Escape' && journey) endJourney(true);
+      if (journey && !selected) {
+        if (event.key==='ArrowRight') $('next-stop').click();
+        if (event.key==='ArrowLeft') $('previous-stop').click();
+      }
     },
   };
 }

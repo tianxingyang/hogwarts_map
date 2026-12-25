@@ -35,9 +35,16 @@
       <symbol id="i-shrink" viewBox="0 0 28 28">
         <path d="M4 10h6V4m8 0v6h6m0 8h-6v6m-8 0v-6H4"/>
       </symbol>
-      <symbol id="i-compass" viewBox="0 0 28 28"><circle cx="14" cy="14" r="11"/><path d="m19 8-3 8-8 4 4-8zM12 12l4 4M14 1v4m0 18v4M1 14h4m18 0h4"/></symbol>
+      <symbol id="i-compass" viewBox="0 0 28 28">
+        <circle cx="14" cy="14" r="11.5"/><path d="M14 1v3m0 20v3M1 14h3m20 0h3"/>
+        <path d="M14 5l-4 9h8Z" fill="#9c3525" stroke="#9c3525"/><path d="m10 14 4 9 4-9" stroke-width="1.25"/>
+      </symbol>
       <symbol id="i-eye" viewBox="0 0 28 28">
         <path d="M1 14Q14-3 27 14 14 31 1 14Z"/><circle cx="14" cy="14" r="4"/>
+      </symbol>
+      <symbol id="i-route" viewBox="0 0 28 28">
+        <circle cx="5" cy="21" r="3"/><circle cx="22" cy="6" r="3"/>
+        <path d="M8 21h12a4 4 0 1 0 0-8H9a3.5 3.5 0 0 1 0-7h10" stroke-dasharray="3 3"/>
       </symbol>
       <symbol id="i-search" viewBox="0 0 28 28">
         <circle cx="12" cy="12" r="8.5"/><path d="m18 18 7 7"/>
@@ -55,7 +62,7 @@
         <button id="find" aria-label="查找地点" aria-haspopup="dialog">
           <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n>搜索地点或情节</span>
         </button>
-        <button id="landmarks" aria-haspopup="dialog">
+        <button id="landmarks" aria-label="原著景点" aria-haspopup="dialog">
           <svg class="icon bookmark" aria-hidden="true"><use href="#i-book"/></svg><span data-i18n>原著景点</span>
         </button>
       </div>
@@ -80,12 +87,55 @@
         <div id="map-sheet"></div>
         <canvas id="map-model" hidden aria-hidden="true"></canvas>
         <div id="map-names"></div>
+        <svg id="map-route" aria-hidden="true" hidden></svg>
+        <div id="route-marks" hidden></div>
       </div>
       <div class="map-levels" hidden>
         <button id="lower-floor" aria-label="下一层"><svg class="icon"><use href="#i-back"/></svg></button>
         <select id="map-floor" aria-label="切换楼层"></select>
         <button id="upper-floor" aria-label="上一层"><svg class="icon"><use href="#i-back"/></svg></button>
         <span data-i18n>楼层示意图</span>
+        <button id="exterior" hidden data-i18n>返回外观</button>
+      </div>
+      <div class="map-guide">
+        <button id="arrive" aria-label="入校路线" aria-controls="journey" aria-expanded="false">
+          <svg class="icon" aria-hidden="true"><use href="#i-route"/></svg><span data-i18n>入校路线</span>
+        </button>
+        <div id="viewpoints" role="group" aria-label="城堡视角" hidden>
+          <button data-view="lake" data-i18n>湖上</button>
+          <button data-view="gate" data-i18n>门前</button>
+          <button data-view="above" data-i18n>俯视</button>
+          <label id="window-view" hidden>
+            <span data-i18n>窗景</span>
+            <select id="window-pick" aria-label="选择窗景">
+              <option value="" disabled selected data-i18n>选择窗景</option>
+              <option value="dormitory" data-i18n>格兰芬多塔窗</option>
+              <option value="office" data-i18n>防御术办公室窗前</option>
+            </select>
+          </label>
+          <button id="cutaway" data-i18n>楼层</button>
+        </div>
+      </div>
+      <div id="journey" role="group" aria-label="入校路线" hidden>
+        <div class="route-choices">
+          <button data-journey="r1" data-i18n>新生水路</button>
+          <button data-journey="r2" data-i18n>马车路</button>
+          <button id="read-stop" title="查看本站插画" aria-label="查看本站插画">
+            <svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>
+          </button>
+          <button id="leave-route" aria-label="退出路线" title="退出路线">
+            <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+          </button>
+        </div>
+        <div class="route-navigation">
+          <button id="previous-stop" aria-label="上一站" title="上一站"><svg class="icon"><use href="#i-back"/></svg></button>
+          <label>
+            <span id="step-count"></span><strong id="step-title"></strong>
+            <select id="choose-stop" aria-label="跳到站点"></select>
+          </label>
+          <button id="next-stop" aria-label="下一站" title="下一站"><svg class="icon"><use href="#i-back"/></svg></button>
+        </div>
+        <p id="step-note" role="status" aria-atomic="true"></p>
       </div>
       <div class="map-zoom">
         <button id="closer" aria-label="放大" title="放大">+</button>
@@ -95,7 +145,7 @@
       </div>
     </section>
     <div class="map-brand">
-      <img src="assets/compass-rose.png" alt="" width="92" height="92">
+      <img src="assets/compass-rose.webp" alt="" width="92" height="92">
       <div><h1 data-i18n>霍格沃茨地图</h1>
         <a href="atlas.html"><span data-i18n>全境图谱</span><svg class="icon next"><use href="#i-next"/></svg></a>
       </div>
@@ -125,6 +175,9 @@
             </label>
             <a id="research"><span data-i18n>地点考据</span><svg class="icon next"><use href="#i-next"/></svg></a>
           </div>
+          <button id="linked-floor" hidden>
+            <span></span><strong></strong><svg class="icon next" aria-hidden="true"><use href="#i-next"/></svg>
+          </button>
         </div>
       </div>
     </aside>

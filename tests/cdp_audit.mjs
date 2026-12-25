@@ -2715,7 +2715,11 @@ async function runMapPass(cdp) {
     if (resources.some(url => /\/(story|walk|exploration|ambience|atmosphere)\.(js|css)$/.test(url))) {
       throw Error('The map requested the retired scene player');
     }
-    if (resources.some(url => url.endsWith('.webp'))) throw Error('Artwork downloaded before a place was selected');
+    const paper=['/assets/parchment-bg.webp','/assets/compass-rose.webp'];
+    if (resources.some(url => url.endsWith('.webp') && !paper.some(path=>url.endsWith(path)))) {
+      throw Error('Artwork downloaded before a place was selected');
+    }
+    if (resources.some(url=>url.endsWith('/castle-model.js'))) throw Error('Loaded the 3D renderer on the flat map');
   });
   await expect('#world:not([hidden]) [data-layer=world][aria-pressed=true]');
   await expect('#mode, #letter-form, #log', false);
@@ -2791,6 +2795,24 @@ async function runMapPass(cdp) {
   }
   await expectText(cdp, '#stop-name', '变形术教室');
   await decode();
+  const checkStairs = () => evalJs(cdp,async()=>{
+    const {stairPairs}=await import('./js/castle-plan.js');
+    const lower=document.querySelector('#map-sheet').dataset.region==='2f';
+    for(const {from,to,mark} of stairPairs.filter(s=>s.mark)) {
+      const room=document.querySelector('[data-room="'+(lower?from:to)+'"] .walls');
+      const sign=document.querySelector('[data-stair="'+mark+'"]');
+      const pos=new DOMPoint().matrixTransform(sign.getCTM()).matrixTransform(room.getCTM().inverse());
+      if (!room.isPointInFill(pos)) throw Error('Staff stair '+mark+' misses its room');
+    }
+  });
+  await checkStairs();
+  await expectText(cdp,'#linked-floor','楼梯 B');
+  await click('#linked-floor');
+  await expectText(cdp,'#stop-name','麦格教授办公室');
+  await expect('#map-sheet[data-region="3f"] [data-stair=B]');
+  await checkStairs();
+  await click('#linked-floor');
+  await expectText(cdp,'#stop-name','变形术教室');
   await click('#dismiss');
   // In relief the floor is raised and tipped. A tap must still land on the room drawn there.
   await click('#solid');
@@ -2801,6 +2823,8 @@ async function runMapPass(cdp) {
     while (document.querySelector('#map-model').hidden && performance.now() < end) await new Promise(r => setTimeout(r, 100));
   });
   await expect('#map-sheet.solid + #map-model:not([hidden])');
+  await expect('#solid[aria-pressed=true][aria-busy=false]');
+  await expect('#window-view:not([hidden])');
   await sleep(410);
   if (!/rotateX/.test(await camera())) throw Error('Relief view did not tip the map');
   const raised = await evalJs(cdp, async () => {
@@ -2853,6 +2877,165 @@ async function runMapPass(cdp) {
   await expect('#map-names[hidden]');
   await click('#labels');
   await expect('#map-names:not([hidden]) .landmark[data-pin=event-harry-patronus]');
+
+  // A zoom is not an invitation to cut open the model. Keep the last
+  // bearing and scale, even after turning to the opposite facade.
+  await cdp.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+  await click('#solid');
+  await click('[data-layer=world]');
+  for (let n=0;n<3;n++) await click('#closer');
+  await expect('#map-sheet.solid[data-region=grounds]');
+  await expect('.map-levels[hidden]');
+  await click('[data-view=lake]');
+  await expect('[data-view=lake][aria-pressed=true]');
+  const lakeCamera=await camera();
+  const north=()=>evalJs(cdp,()=>document.querySelector('#world').style.getPropertyValue('--north'));
+  const lakeNorth=await north();
+  await capturePng(cdp,path.join(screenshotDir,'map-lake-3d.png'));
+  await click('#cutaway');
+  await click('#upper-floor');
+  await click('#exterior');
+  if (lakeCamera!==await camera() || lakeNorth!==await north()) throw Error('Lost the lakeside camera when returning from the floor plan');
+  await click('[data-view=gate]');
+  if (lakeNorth===await north()) throw Error('North did not follow the model');
+  await capturePng(cdp,path.join(screenshotDir,'map-gate-3d.png'));
+  await click('[data-view=above]');
+  await expect('#viewpoints:not([hidden])');
+  await change('#window-pick','dormitory');
+  await expect('[data-pin=whomping-willow]:not(.outside)');
+  await expect('[data-pin=hagrids-hut]:not(.outside)');
+  await capturePng(cdp,path.join(screenshotDir,'map-window.png'));
+  await change('#window-pick','office');
+  await expect('[data-pin=quidditch-pitch]:not(.outside)');
+  await capturePng(cdp,path.join(screenshotDir,'map-office.png'));
+  await click('#recenter');
+  await click('[data-layer=world]');
+  await setViewport(cdp,390,844);
+  // With software WebGL the portrait resize can take more than one frame.
+  // Compare motion after the canvas has actually adopted its new dimensions.
+  await evalJs(cdp,async()=>{
+    const canvas=document.querySelector('#map-model'), end=performance.now()+10000;
+    do {
+      await new Promise(requestAnimationFrame);
+      if (canvas.width===390 && canvas.height===844) return;
+    } while (performance.now()<end);
+    throw Error('Relief canvas did not resize to the portrait viewport');
+  });
+  for (const relief of [true,false]) {
+    if (!relief) await click('#solid');
+    await click('[data-layer=world]');
+    const initial=await camera();
+    await dispatchMouseDrag(cdp,160,390,184,390,2);
+    if (initial===await camera()) throw Error('Portrait pan did not move the sheet in '+(relief?'3D':'2D'));
+    await expect('#map-sheet[data-region=world]');
+    await click('#recenter');
+    if (initial!==await camera()) throw Error('Portrait reset changed the overview extent');
+    await expect('[data-pin=hogsmeade-station]:not(.outside,.compact)');
+    for (let n=0;n<4;n++) await click('#closer');
+    await expect(relief?'#map-sheet.solid[data-region=grounds]':'#map-sheet[data-region="2f"]');
+    if (relief) {
+      await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
+      await click('[data-view=lake]');
+      const tool=await evalJs(cdp,()=>{
+        const box=document.querySelector('#cutaway').getBoundingClientRect();
+        return {x:box.left+box.width/2,y:box.top+box.height/2};
+      });
+      const touch=(type,...touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+      await touch('touchStart',{x:160,y:400});
+      await touch('touchMove',{x:186,y:418});
+      await touch('touchEnd');
+      const moved=await camera();
+      await touch('touchStart',tool);
+      await touch('touchEnd');
+      await expect('#map-sheet[data-region="2f"]');
+      await click('#exterior');
+      if (moved!==await camera()) throw Error('Lost the hand-panned view');
+      await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:false});
+    }
+  }
+  await click('[data-layer=world]');
+  const free=await camera();
+  await click('#arrive');
+  await expect('#journey:not([hidden]) #choose-stop option:nth-child(11)');
+  await expect('#map-route:not([hidden]) .water .ink');
+  await change('#choose-stop','4');
+  await expect('#map-route .tunnel.current');
+  await expectText(cdp,'#step-title','地下碎石滩');
+  await capturePng(cdp,path.join(screenshotDir,'map-harbour-mobile.png'));
+  const beforeDrag=await camera();
+  await dispatchMouseDrag(cdp,160,380,195,430);
+  if (beforeDrag===await camera()) throw Error('Route did not allow a pan');
+  await expectText(cdp,'#step-title','地下碎石滩');
+  await click('#read-stop');
+  await expectText(cdp,'#stop-name','地下码头');
+  await click('#dismiss');
+  await expect('#journey:not([hidden])');
+  await selectLanguage(cdp,'zh-TW');
+  await expectText(cdp,'#step-title','地下碎石灘');
+  await selectLanguage(cdp,'en');
+  await expectText(cdp,'#step-title','Underground landing');
+  await change('#choose-stop','7');
+  await expect('#map-sheet[data-region=grounds]');
+  await click('#next-stop');
+  await expect('#map-sheet[data-region="1f"] [data-room=entrance].waypoint');
+  await expect('#map-route .inside.current');
+  await click('#next-stop');
+  await expectText(cdp,'#step-title','Waiting Chamber');
+  await click('#next-stop');
+  await expect('#next-stop[disabled]');
+  await expectText(cdp,'#step-title','The Great Hall');
+  await click('#read-stop');
+  await expectText(cdp,'#linked-floor','Compare floors');
+  await click('#dismiss');
+  await click('[data-journey=r2]');
+  await expect('#map-route .coach .ink');
+  await expect('#map-route .water',false);
+  await change('#choose-stop','3');
+  await expectText(cdp,'#step-title','Winged Boar Gates');
+  await click('#previous-stop');
+  await expectText(cdp,'#step-title','Village approach');
+  await sendKey(cdp,'Escape','Escape',27);
+  await expect('#journey[hidden]');
+  await expect('#map-route[hidden]');
+  if (free!==await camera()) throw Error('Closing the route lost the map');
+  await selectLanguage(cdp,'zh-CN');
+  await setViewport(cdp,1440,900);
+  await click('[data-layer=film]');
+  await expect('[data-pin=cove]',false);
+  await click('[data-layer=grounds]');
+  await expect('[data-pin=cove]');
+  await click('#solid');
+  // A route may start and finish while WebGL is unavailable. In particular,
+  // restoring its saved camera must not compile shaders on the lost context.
+  await evalJs(cdp,async()=>{
+    const canvas=document.querySelector('#map-model');
+    const loss=canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
+    if (!loss) return;
+    const wait=async(hidden)=>{
+      const end=performance.now()+12000;
+      while(canvas.hidden!==hidden && performance.now()<end) await new Promise(requestAnimationFrame);
+      if(canvas.hidden!==hidden) throw Error('WebGL did not switch to '+(hidden?'paper':'the model'));
+    };
+    loss.loseContext();
+    await wait(true);
+    if (!document.querySelector('#window-view').hidden) throw Error('Lost WebGL still offers window views');
+    document.querySelector('#arrive').click();
+    if (!document.querySelector('#map-route .ink')) throw Error('Lost the route on the tilted map');
+    document.querySelector('#leave-route').click();
+    await new Promise(requestAnimationFrame);
+    loss.restoreContext();
+    await wait(false);
+  });
+  await expect('#solid[aria-busy=false]');
+  await expect('#window-view:not([hidden])');
+  await click('[data-view=above]');
+  await click('[data-pin=gryffindor-tower]');
+  await click('#solid');
+  await expect('#map-sheet[data-region=towers] [data-room=gryffindor-tower].chosen');
+  await expect('[data-pin=gryffindor-tower][aria-pressed=true]:not(.outside)');
+  await expect('#research[href="atlas.html?place=gryffindor-tower"]');
+  await cdp.send('Emulation.setEmulatedMedia',{features:[]});
+  console.log('  OK: 3D presets, both window views, compass, portrait pan and reset, both arrivals and route exit');
   await load('&place=great-hall&book=4&chapter=16');
   await decode();
   await expectText(cdp, '#stop-title', '第四张羊皮纸');

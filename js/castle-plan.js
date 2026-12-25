@@ -1,3 +1,5 @@
+import { campus, sites } from './survey.js';
+import { steps, surface } from './relief.js';
 
 // A single survey grid for the castle. Paths for doors, labels and footsteps
 // use the same units as the masonry, including on floors with few named rooms.
@@ -71,6 +73,11 @@ function stairs(x, y, w, h, angle = 0) {
     <path d="M0 ${h-5}V5m-6 9 6-9 6 9" stroke-width="2.2"/>`, angle);
 }
 
+function outsideStairs() {
+  return stairs((steps.x-campus.x)/campus.scale,(steps.top-campus.y)/campus.scale,
+    steps.width/campus.scale,(steps.foot-steps.top)/campus.scale);
+}
+
 function turret(x, y, r, angle, spiral = true) {
   solid.turrets.push([x, y, r]);
   return at(x, y, `
@@ -104,11 +111,40 @@ function quad(x, y, w, h) {
 // Rooms are placed after the floor plans by LukeGki (hogwartslukegki.wordpress.com):
 // the oak doors face down the page, with north to the left. The walls are our own.
 const box = (x, y, w, h) => `M${x} ${y}H${x+w}V${y+h}H${x}Z`;
-export const outline = 'M118 185H439V72H570V185H882V72H1105V123H1321V303H1105V407H882V501H1290V620H1321V750H1215V840H830V735H457V843H118Z';
+// Retire a range only above its highest occupied floor. In particular the
+// prefects' bath needs six floors over the hall, the common room eight over
+// the entrance. The same perimeter is used to build the outer wall.
+export function outlineAt(level) {
+  const north = level<=4 ? 'H439V72H570V185' : '';
+  const east = level<=4 ? 'V123H1321V303H1105' : '';
+  const chamber = level<=3 ? 'H1321V750H1215' : 'H1215';
+  const hall = level<=6 ? 'V501H1290V620'+chamber+'V840H830V735' : 'V735';
+  const west = level<=5 ? 'H457V843H118' : 'H530V652H118';
+  return 'M118 185'+north+'H882V72H1105'+east+'V407H882'+hall+west+'Z';
+}
+export const outline = outlineAt(1);
 // The garth inside the cloister, and the middle of the oak doors.
 export const court = [[261,298],[530,298],[530,612],[261,612]];
 export const doors = [708,735];
 const hallShape = 'M882 620H1215V840H830V735H882Z';
+// Matched stair ends, not guesses based on two rooms sharing a plan cell.
+// A and B distinguish the two inferred staff stairs in this drawing.
+export const stairPairs = [
+  {from:'dada-classroom',to:'dada-office',mark:'A',ends:[[375,698],[935,756]]},
+  {from:'transfiguration-classroom',to:'mcgonagall-office',mark:'B',ends:[[850,823],[1231,241]]},
+  {from:'headmaster-entrance',to:'headmaster-office'},
+  {from:'gryffindor-common-room',to:'gryffindor-tower'},
+];
+function stairEnd(key) {
+  const pair=stairPairs.find(s=>s.mark && (s.from===key || s.to===key));
+  if (!pair) return '';
+  const [x,y]=pair.ends[Number(key===pair.to)];
+  return at(x,y,`<g data-stair="${pair.mark}" stroke="#713d27">
+    <rect x="-10" y="-15" width="20" height="30" fill="#f1deac" stroke-width="1.8"/>
+    <path d="M-10-11H10M-10-7H10M-10 8H10M-10 12H10"/>
+    <text x="0" y="5" font-size="14" font-weight="700" text-anchor="middle" fill="#682d22" stroke="none">${pair.mark}</text>
+  </g>`);
+}
 // The tables in the kitchens line up with those in the hall above.
 const tableAisle = [900,730];
 
@@ -120,6 +156,29 @@ function refectory() {
     ${at(1180,730,line(rect(-84,-10,168,20))+row('seat',8,-70,-18,20,0,180),90)}
     ${line('M1152 628V832M1156 628V832')}
     ${[628,832].map(y=>row('pier',5,905,y,58,0)).join('')}`;
+}
+
+// Keep distant furniture inside the opening, especially beside the two
+// classrooms which overhang the short end of the Great Hall.
+function gallery(id,x,y,w,h,below) {
+  const edge=rect(x,y,w,h);
+  return `<g data-void="${id}">
+    <clipPath id="over-${id}"><path d="${edge}"/></clipPath>
+    <path d="${edge}" fill="#d3b88e"/>
+    <path d="${rect(x+10,y+11,w-10,h-11)}" fill="#ebd7b4"/>
+    <g clip-path="url(#over-${id})" opacity=".33">${below}</g>
+    ${line(edge+rect(x+4,y+4,w-8,h-8),'rail')}
+    ${row('pier',Math.floor(w/52)+1,x,y,w/Math.floor(w/52),0)}
+    ${row('pier',Math.floor(h/48),x,y+48,0,48)}
+  </g>`;
+}
+
+function library(level) {
+  const stacks=row('book',3,594,384,28,0)+row('book',3,764,384,28,0);
+  const shelves=row('book',2,690,384,36,0);
+  return level===4 ? stacks+shelves+stairs(816,312,26,74) :
+    row('book',2,594,384,28,0)+row('book',2,778,384,28,0)+
+    gallery('library',648,349,108,78,shelves)+row('desk',2,672,320,64,0)+stairs(816,312,26,74);
 }
 
 function classroom(x,y,cols,rows) {
@@ -204,6 +263,7 @@ function walks(start) {
 
 function storeyPlan(region) {
   const level = +region[0], ground = level === 1;
+  const shell = outlineAt(level);
   const way = walks(ground ? [708,815,708,678,611,678,611,490] : [708,490]);
   const pins = [], taken = new Set(), rooms = [];
   for (const [ids, key, kind] of named[region]) {
@@ -212,10 +272,13 @@ function storeyPlan(region) {
     for (const id of ids.split('+')) taken.add(id);
     rooms.push([ids,x,y,w,h,side,along,key,kind]);
   }
-  // Only the ground floor has the two halls, so the rooms over them are left out there. The great
-  // hall rises through two floors more, which have only a gallery along its north side.
+  // Galleries look down into the entrance and great halls. The lower
+  // stacks below the library are part of that place, not a second pin.
   Object.entries(cells).forEach(([id, cell], i) => {
-    if (taken.has(id) || ground && /^[FXHG]/.test(id) || level < 4 && /^H[12]/.test(id)) return;
+    if (taken.has(id) || ground && /^[FXHG]/.test(id) || level === 2 && id==='F' ||
+        level < 4 && /^H[12]/.test(id) || level === 4 && id.startsWith('M') ||
+        level > 3 && id==='H3' || level > 4 && /^(NB|A[23])$/.test(id) ||
+        level > 5 && /^[SG]/.test(id) || level > 6 && /^[EHX]/.test(id)) return;
     const small = cell[2] < 86 || cell[3] < 73;
     const kinds = small ? ['store','bare','store'] : ['class','study','bare','class','study'];
     rooms.push([id,...cell.slice(0,5),cell[5],null,kinds[(i+level*3)%kinds.length]]);
@@ -227,7 +290,7 @@ function storeyPlan(region) {
       : [side === 'W' ? x : x+w, y+t, side === 'W' ? 90 : -90];
     d += box(x,y,w,h);
     gates += use(w*h > 30000 ? 'portal' : 'door',dx,dy,turn);
-    art += fit(kind,x,y,w,h,side);
+    art += fit(kind,x,y,w,h,side)+stairEnd(key);
     if (!key) continue;
     // Leave the walk opposite the door, a step out from it.
     const out = flat ? [dx, dy+(side === 'N' ? -20 : 20)] : [dx+(side === 'W' ? -20 : 20), dy];
@@ -256,37 +319,46 @@ function storeyPlan(region) {
       ${repeat(4,i=>at(764+i*24,668,'<path d="M-7 -11H7L-7 11H7ZM-9 -13H9M-9 13H9" fill="#b37735" stroke-width="1.6"/>'))}
       ${line('M852 606l24-52M852 588l24-40M860 612l16-34')}${fit('bench',457,652,113,83)}
       ${row('cask',3,1247,640,21,0)}${refectory()}
-      ${stairs(708,741,126,56)}${line('M613 741V797H642M803 741V797H774M649 801L561 928M767 801L864 928','etch')}
+      ${outsideStairs()}${line('M613 741V797H642M803 741V797H774M649 801L561 928M767 801L864 928','etch')}
       ${row('pier',2,630,786,156,0)}${row('window',2,610,735,40,0)}${row('window',2,766,735,40,0)}
       <path d="${rect(578,80,296,97)}" fill="url(#plan-flag)" opacity=".6"/>${line(rect(578,80,296,97),'rail')}${row('pier',6,598,80,51,0)}`;
     gates += use('door',611,506)+use('door',805,506)+use('door',846,580,-90)+use('door',570,694,90)+
       use('portal',708,735)+use('portal',882,678,90)+use('door',1215,690,90);
   } else {
-    d += 'M570 506V620M846 506V620'+(level < 4 ? box(950,656,265,184) : '');
+    d += 'M570 506V620M846 506V620';
+    if (level===4) {
+      d += box(570,298,276,172);
+      gates += use('portal',708,470);
+    }
     hall = `${stairs(708,516,110,94)}${line('M653 516V610M763 516V610','rail')}${row('pier',2,653,614,110,0)}
-      ${level < 4 ? `<path d="${rect(950,656,265,184)}" fill="#ead7ad"/><g opacity=".3">${refectory()}</g>` : ''}
-      ${level === 5 ? row('book',3,594,384,29,0)+row('book',3,764,384,29,0)+row('desk',2,677,352,62,0)+row('desk',2,677,414,62,0) : ''}
+      ${level===2 ? gallery('entrance',577,620,262,107,
+        row('pier',3,600,640,0,36)+row('pier',4,760,660,21,0)+line('M680 724v-26M736 724v-26')) : ''}
+      ${level<4 ? gallery('hall',950,656,257,176,refectory()) : ''}
+      ${level===4 || level===5 ? library(level) : ''}
       ${level === 6 ? line('M900 266q40 26 75 3t76 5t40 16q-34 6-70 2t-121 0Z','marsh') : ''}
       ${row('window',5,300,298,50,0)}${row('window',5,300,612,50,0)}${row('window',5,261,340,0,56,90)}${row('window',5,530,340,0,56,90)}
       ${row('window',4,618,735,60,0)}${row('window',4,614,185,72,0)}`;
   }
-  const drawing = `<path d="${outline}" fill="url(#plan-flag)"/>
+  const drawing = `${level>3 ? `<g opacity=".36" class="lower-roofs">${roofs.filter(r=>r[5]<level).map(([x,y,w,h,a])=>
+    at(x,y,`<path d="${rect(0,0,w,h)}" fill="#93a19b"/>${line(`M0 0L${h/3} ${h/2}H${w-h/3}L${w} 0M0 ${h}L${h/3} ${h/2}M${w} ${h}L${w-h/3} ${h/2}`)}`,a)).join('')}</g>` : ''}
+    <path d="${shell}" fill="url(#plan-flag)"/>
     ${quad(261,298,269,314)}
     <path d="${rect(890,415,215,86)}" fill="#c2cda3" stroke="#798162"/>${line('M900 458H1095M962 425V491M1030 425V491','etch')}
-    ${hall}${art}${walls(outline,true)}${walls(d)}${gates}
-    ${row('window',6,118,300,0,62,90)}${row('window',3,300,185,50,0)}${row('window',2,480,72,50,0)}
-    ${row('window',3,930,72,60,0)}${row('window',3,1140,123,60,0)}
-    ${row('window',3,1140,303,60,0)}${row('window',2,1321,170,0,80,90)}${row('window',5,930,501,75,0)}
-    ${row('window',5,900,840,66,0)}${row('buttress',6,867,840,66,0,180)}${row('window',2,1321,655,0,60,90)}
-    ${row('window',4,160,843,62,0)}
-    ${turret(128,195,58,-45)}${turret(128,833,62,-135)}${turret(1321,123,48,45)}${turret(1321,750,48,135)}
-    ${turret(1215,840,48,135)}${turret(457,843,48,135)}${turret(1000,352,52,180,level !== 8)}`;
+    ${hall}${art}${walls(shell,true)}${walls(d)}${gates}
+    ${row('window',6,118,300,0,62,90)}${row('window',3,300,185,50,0)}${row('window',3,930,72,60,0)}
+    ${level<=4 ? row('window',2,480,72,50,0)+row('window',3,1140,123,60,0)+row('window',3,1140,303,60,0)+
+      row('window',2,1321,170,0,80,90)+turret(1321,123,48,45) : ''}
+    ${level<=6 ? row('window',5,930,501,75,0)+row('window',4,977,840,54,0)+
+      (level<=3 ? row('buttress',5,950,840,54,0,180) : '')+turret(1215,840,48,135) : ''}
+    ${level<=3 ? row('window',2,1321,655,0,60,90)+turret(1321,750,48,135) : ''}
+    ${level<=5 ? row('window',4,160,843,62,0)+turret(128,833,62,-135)+turret(457,843,48,135) : ''}
+    ${turret(128,195,58,-45)}${turret(1000,352,52,180,level !== 8)}`;
   return { pins, drawing };
 }
 
 export function castlePlan(region) {
   solid = { walls: [], turrets: [], doors: [] };
-  const { drawing, pins } = ({ deep: caverns, dungeon: cellars, towers }[region] ?? storeyPlan)(region);
+  const { drawing, pins } = ({ deep: caverns, dungeon: cellars, towers: towerPlan }[region] ?? storeyPlan)(region);
   const zones = pins.map(([key,,,shape]) =>
     `<g data-room="${key}"><path class="walls" d="${shape}"/></g>`).join('');
   return {
@@ -355,14 +427,14 @@ function caverns() {
     ${line(move('M1050 648V374L989 306M1116 648V374L1177 306',c),'etch')}` };
 }
 
-// The radius is that of the room drawn on the tower plan. The model takes each tower's height from it.
+// The radius is for the unfolded room, not the exterior shaft.
 export const towerSites = [
   ['gryffindor-tower',690,640,97,-135], ['ravenclaw-tower',392,690,103,45],
   ['tower',866,806,113,60], ['owlery',128,833,93,-40],
   ['north-tower-divination',128,195,102,12],
 ];
 
-function towers() {
+function towerPlan() {
   const pins = towerSites.map(([key,x,y,r])=>[key,x,y,ring(x,y,r),[]]);
   const below = `<g opacity=".34">
     <path d="${outline}" fill="url(#plan-flag)" stroke-width="6"/>${quad(261,298,269,314)}
@@ -375,16 +447,49 @@ function towers() {
   return { pins, drawing };
 }
 
-// x, y, length, depth and turn of each hipped roof, then x, y and radius of each spire.
+// x, y, length, depth, turn, last occupied storey and ridge rise.
 export const roofs = [
-  [261,185,658,143,90], [261,185,309,113], [570,72,113,131,90], [261,612,196,231],
-  [457,612,113,123], [882,185,550,352,90], [1105,72,335,223,90], [1105,123,216,180],
-  [882,501,408,119], [882,620,333,220], [830,735,120,105], [1215,620,106,130],
+  [261,185,467,143,90,8,66], [261,185,309,113,0,8,55], [570,72,113,131,90,4,53],
+  [261,612,269,40,0,8,18], [118,652,339,191,0,5,78], [457,652,73,83,0,5,36],
+  [882,185,550,352,90,8,110], [1105,72,335,223,90,8,85], [1105,123,216,180,0,4,74],
+  [882,501,408,119,0,6,54], [882,620,333,220,0,6,96], [830,735,120,105,0,6,46],
+  [1215,620,106,130,0,3,48],
 ];
 export const spires = [
   [128,195,58], [128,833,62], [1321,123,48], [1321,750,48], [1215,840,48], [457,843,48],
   [1000,352,52], [690,640,56], [392,690,60], [866,806,64],
 ];
+
+// The diameter of the unfolded tower plan is not a measure of its height.
+// Set the occupied drum, then give each summit its own profile.
+export const storey = 42;
+const crowns = { tower:14, 'gryffindor-tower':12, 'ravenclaw-tower':11, owlery:11, 'north-tower-divination':11 };
+export const towers = spires.map(([x,y,r]) => {
+  const key = towerSites.find(([,tx,ty])=>x===tx && y===ty)?.[0];
+  const courses = crowns[key] ?? (x===457 ? 5 : x===1000 ? 9 : x===1215 ? 7 : y===123 ? 6 : 4);
+  return [x,y,r,courses*storey,key];
+});
+export const towerTops=towers.filter(t=>t[4]).map(([x,y,,top,key])=>({
+  key,x:campus.x+(x-(key==='tower'?14:0))*campus.scale,y:campus.y+(y-(key==='tower'?13:0))*campus.scale,
+  altitude:(top+({tower:136,'gryffindor-tower':149,'ravenclaw-tower':149,owlery:69,'north-tower-divination':75})[key])*campus.scale,
+}));
+
+// The camera pivots on z=0. Intersect the window-to-subject ray with
+// that plane to recover the pivot and the lens distance, even when the
+// playing field is well below the sill. Coordinates returned in survey units.
+export function windowView(key) {
+  const office=key==='office';
+  const [u,v,r,h]=towers.find(t=>t[4]==='gryffindor-tower');
+  const angle=157.5*Math.PI/180;
+  const eye=office ? [940,842,storey*2.5] :
+    [u+(r+1)*Math.cos(angle),v+(r+1)*Math.sin(angle),h-storey/2];
+  const [x,y,z]=[campus.x+eye[0]*campus.scale,campus.y+eye[1]*campus.scale,eye[2]*campus.scale];
+  const [tx,ty]=sites[office?'quidditch-pitch':'whomping-willow'];
+  const focus=office ? [tx,ty,surface(tx,ty)+8] : [tx-100,ty+8,0];
+  const k=z/(z-focus[2]), dx=k*(x-focus[0]), dy=k*(y-focus[1]);
+  return {eye,x:x-dx,y:y-dy,distance:Math.hypot(dx,dy,z),
+    tilt:Math.atan2(Math.hypot(dx,dy),z)*180/Math.PI,bearing:Math.atan2(dx,dy)*180/Math.PI};
+}
 
 // Keep the same perimeter when the map crosses the indoor zoom threshold.
 export function castleRoof() {
@@ -399,7 +504,9 @@ export function castleRoof() {
     <circle r="${r}" fill="#89979a"/>
     <path d="M0 0L${-r} 0A${r} ${r} 0 0 0 ${r} 0Z" fill="#3e3732" opacity=".28"/>
     <path d="${repeat(16,i=>`M0 0L${Math.round(r*Math.cos(i*Math.PI/8))} ${Math.round(r*Math.sin(i*Math.PI/8))}`)}" stroke-width="1.8"/>
-    <circle r="9" fill="#dfb36f"/>`);
+    <circle r="9" fill="#dfb36f"/>
+    ${x===128 && y===833 || x===866 ? `<circle r="${r-6}" stroke-width="13" stroke-dasharray="14 9" stroke="#dfcea3"/>
+      <circle r="${r-14}" fill="${x===866?'#9c9c82':'#e1d1b3'}"/>${x===866?'<circle cx="15" r="22" fill="#687774"/>':row('pier',2,-20,0,40,0)}` : ''}`);
   return `<defs><pattern id="slates" patternUnits="userSpaceOnUse" width="12" height="9">
     <rect width="12" height="9" fill="#b3b5a4"/><path d="M0 1H12M6 1V9" stroke="#747b6e" stroke-width="1.7"/>
     </pattern></defs>
@@ -409,6 +516,6 @@ export function castleRoof() {
     <path d="${rect(890,415,215,86)}" fill="#c2cda3" stroke="#798162" stroke-width="3"/>
     <g fill="none" stroke="#543a25" stroke-width="5" stroke-linejoin="round">
       ${roofs.map(args=>ridge(...args)).join('')}${spires.map(args=>cone(...args)).join('')}
-      ${stairs(708,741,126,56)}
+      ${outsideStairs()}
     </g>`;
 }
