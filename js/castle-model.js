@@ -1,4 +1,4 @@
-import { outline, roofs, spires, towerSites } from './castle-plan.js';
+import { court, doors, outline, roofs, spires, towerSites } from './castle-plan.js';
 import { bank, campus, crops, fence, lawns, river, shore, standing, track } from './survey.js';
 
 // Lengths are in the units of the castle plan, with z rising from the lawn.
@@ -15,10 +15,8 @@ const [SCARLET, BLACK, GILT, SKY, STEEL, PUMPKIN, POT, LEAD, MAROON, CREAM, REED
 // The last two are cut-outs: a fir bough and a spray of leaves.
 const SKINS = ['ashlar','slate','rubble','plaster','brick','planks','tiles','shingle','thatch','bark',
   'grass','lawn','litter','gravel','cobble','rock','soil','pebble','bough','spray'];
-// Towards an afternoon sun in the west-south-west, so shadows fall where the reader can see them.
+// Towards an evening sun in the north-west, off the bottom left of the sheet, so shadows fall where the reader can see them.
 const sun = [-.72,.36,.6];
-// The garth inside the cloister stays open to the sky.
-const court = [[340,346],[536,346],[536,526],[340,526]];
 // The opening over the cellars. map.css clips the same rectangle out of the terrain.
 const pit = [[-120,-120],[1560,-120],[1560,1020],[-120,1020]];
 // The survey with its margins, as the page lays it under the model.
@@ -319,7 +317,7 @@ export function castle() {
   s.fill([shell,court],eaves,PLAIN);
   s.fill([court],1,LAWN);
   // The oak doors, with x across the arch in the bay count.
-  s.face(DOOR,[[692,739.5,0],[760,739.5,0],[760,739.5,92],[692,739.5,92]],[0,1,0],[-1,1,1,-1],34);
+  s.face(DOOR,[[-34,0],[34,0],[34,92],[-34,92]].map(([dx,z]) => [doors[0]+dx,doors[1]+4.5,z]),[0,1,0],[-1,1,1,-1],34);
   for (const roof of roofs) s.hip(...roof);
   for (const [x,y,r,top,named] of sites) {
     s.drum(x,y,r,0,top);

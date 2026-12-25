@@ -5,7 +5,7 @@ export const locationOf = key => walks[key].place ?? key;
 export const artOf = key => walks[key].art ?? key;
 
 // Bump when the map changes enough to invalidate a return route.
-export const MAP_VERSION = '2.1';
+export const MAP_VERSION = '2.2';
 
 export function visit({ path, visited }, key) {
   const place = locationOf(key);

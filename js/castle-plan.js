@@ -101,92 +101,192 @@ function quad(x, y, w, h) {
     ${arcade(w,5)}${at(w,h,arcade(w,5),180)}${at(w,0,arcade(h,5),90)}${at(0,h,arcade(h,5),270)}`);
 }
 
+// Rooms are placed after the floor plans by LukeGki (hogwartslukegki.wordpress.com):
+// the oak doors face down the page, with north to the left. The walls are our own.
+const box = (x, y, w, h) => `M${x} ${y}H${x+w}V${y+h}H${x}Z`;
+export const outline = 'M118 185H439V72H570V185H882V72H1105V123H1321V303H1105V407H882V501H1290V620H1321V750H1215V840H830V735H457V843H118Z';
+// The garth inside the cloister, and the middle of the oak doors.
+export const court = [[261,298],[530,298],[530,612],[261,612]];
+export const doors = [708,735];
+const hallShape = 'M882 620H1215V840H830V735H882Z';
+// The tables in the kitchens line up with those in the hall above.
+const tableAisle = [900,730];
+
 function refectory() {
-  return `${repeat(4,i=>at(1043+i*56,325,`
-    <path d="M-11 0H11V286H-11ZM-16 5H-21V280H-16ZM16 5H21V280H16Z" stroke-width="1.5" fill="#f1d7ac"/>
-    ${repeat(16,j=>`<circle cx="-6" cy="${8+j*18}" r="2.3"/><circle cx="6" cy="${8+j*18}" r="2.3"/>`)}
-    ${line('M0 8V280','etch')}`))}
-    ${at(1127,269,line(rect(-94,-10,188,20))+row('seat',9,-80,-18,20,0,180))}
-    ${line('M994 297H1260M994 301H1260')}
-    ${[989,1268].map(x=>row('pier',6,x,318,0,62)).join('')}`;
+  return `${[662,704,756,798].map(y=>at(925,y,`
+    <path d="M-11 0H11V212H-11ZM-16 5H-21V207H-16ZM16 5H21V207H16Z" stroke-width="1.5" fill="#f1d7ac"/>
+    ${repeat(12,j=>`<circle cx="-6" cy="${8+j*18}" r="2.3"/><circle cx="6" cy="${8+j*18}" r="2.3"/>`)}
+    ${line('M0 8V205','etch')}`,-90)).join('')}
+    ${at(1180,730,line(rect(-84,-10,168,20))+row('seat',8,-70,-18,20,0,180),90)}
+    ${line('M1152 628V832M1156 628V832')}
+    ${[628,832].map(y=>row('pier',5,905,y,58,0)).join('')}`;
 }
 
 function classroom(x,y,cols,rows) {
-  return at(x,y,`${repeat(rows,j=>row('desk',cols,0,j*47,62,0))}`);
+  return at(x,y,`${repeat(rows,j=>row('desk',cols,0,j*42,54,0))}`);
 }
 
-function study(x,y) {
-  return at(x,y,`${row('book',2,-55,-28,110,0)}${line(rect(-34,-53,68,24))}
-    ${use('seat',0,-66,180)}${use('seat',-17,-17)}${use('seat',17,-17)}
-    ${line('M-41 50H41V-5H-41ZM-38 47H38V-2H-38Z','etch')}`);
+// What a room is for shows in its furniture, set against the wall that faces the door.
+function fit(kind, x, y, w, h, side) {
+  const cx = x+w/2, cy = y+h/2, low = side === 'N', far = low ? y+h-15 : y+15, turn = low ? 180 : 0;
+  const count = gap => Math.floor((w-24)/gap);
+  const along = (id, gap) => row(id,count(gap),cx-(count(gap)-1)*gap/2,far,gap,0,turn);
+  const flat = side === 'N' || side === 'S', cols = Math.floor((w-10)/54), rows = Math.floor((h-20)/42);
+  return {
+    class: () => classroom(cx-(cols-1)*27,cy-(rows-1)*21-8,cols,rows),
+    study: () => use('desk',cx,cy-6)+(flat ? w >= 110 ? use('book',cx,far,90) : '' : h >= 110 ? use('book',side === 'E' ? x+15 : x+w-15,cy) : ''),
+    store: () => repeat(Math.min(2,Math.floor((h-16)/34)),j=>row('cask',count(32),cx-(count(32)-1)*16,y+22+j*34,32,0)),
+    wash: () => along('basin',36)+line(`M${x+8} ${far+(low ? -14 : 14)}H${x+w-8}`,'etch'),
+    ward: () => repeat(h > 130 ? 2 : 1,j=>row('bed',count(42),cx-(count(42)-1)*21,j ? y+h-32 : y+32,42,0,j*180)),
+    pool: () => `<path d="${rect(x+18,y+38,w-36,h-58)}" fill="#c5dcce" stroke-width="4"/>
+      ${line(rect(x+25,y+45,w-50,h-72),'etch')}${along('basin',34)}${row('pier',2,x+26,y+h-28,w-52,0)}`,
+    lounge: () => at(cx,cy,line(rect(-70,-15,140,30))+row('seat',6,-58,25,23,0)+row('seat',6,-58,-25,23,0,180))+
+      row('book',2,x+16,cy,w-32,0),
+    common: () => row('seat',5,cx-70,y+26,35,0,180)+row('seat',5,cx-70,y+h-22,35,0)+use('cask',cx+96,cy)+
+      line(`M${x+12} ${cy-22}v44h14v-44`,'rail'),
+    trophy: () => row('cask',Math.floor(h/42),x+24,y+24,0,42)+row('pier',Math.floor(h/60),x+w-22,y+34,0,60),
+    mirror: () => `<path d="${rect(cx-17,far-4,34,8)}" fill="#cfe0dc" stroke-width="2"/>`+use('desk',cx,cy),
+    stair: () => stairs(cx,y+9,Math.min(w-22,70),h-18),
+    statue: () => use('pier',cx,cy)+`<circle cx="${cx}" cy="${cy}" r="15"/>`,
+    trapdoor: () => line(rect(cx-17,cy-18,34,36)+`M${cx-17} ${cy-18}l34 36m0-36-34 36`,'rail')+row('pier',2,cx-28,y+26,56,0),
+    bench: () => row('seat',3,cx-26,y+18,26,0,180)+row('seat',3,cx-26,y+h-16,26,0),
+    room: () => line(rect(x+12,y+12,w-24,h-24),'etch'),
+    bare: () => '',
+  }[kind]();
 }
 
-// Enter from the south. The long east wall of the entrance hall is shared
-// with the passage to the refectory. The four hourglasses sit in the hall.
-export const outline = 'M148 148H311V114H578V102H784V145H904V224H986V210H1020V108L1050 78H1204L1234 108V210H1270V670H1190V697H986V682H914V702H804V738H648V702H548V714H364V670H226V636H148Z';
-const forecourt = `${stairs(726,741,126,56)}
-  ${line('M631 703V793H660M815 703V793H794M667 797L579 924M785 797L882 924','etch')}
-  ${row('pier',2,648,782,156,0)}`;
-const groundWalls = 'M148 245H903M330 148V245M578 111V245M290 308V568H148M148 308H914V682M587 308V701M364 575H587M364 575V670M548 575V702M986 211V683M986 211H1270M914 577H986';
-const entries = [
-  ['portal',726,738], ['portal',914,485,-90], ['portal',986,485,90], ['door',1127,210,180],
-  ['door',914,638,90], ['door',587,481,-90], ['door',290,456,90], ['portal',436,575,180],
-  ['door',236,245], ['door',444,245], ['door',686,245], ['door',726,308,180],
-  ['door',314,308], ['door',562,308,180],
-];
-const grandStair = `${stairs(726,365,116,96)}${stairs(629,312,45,117,0)}${stairs(823,312,45,117,0)}
-  ${line('M666 366H607M786 366H845M666 460V352H786V460','rail')}
-  ${row('pier',2,664,463,124,0)}`;
-// The tables in the kitchens line up with those in the hall above.
-const tableAisle = [1007,636,1127,636];
-const groundFit = `${classroom(185,338,2,4)}
-  ${row('basin',3,222,168,40,0)}${line('M166 150V204H205V150M180 150V199')}
-  ${at(445,172,line(rect(-70,-17,140,34))+row('seat',6,-58,28,23,0)+row('seat',6,-58,-28,23,0,180))}
-  ${row('book',2,366,178,158,0)}${row('book',2,610,179,146,0)}${use('desk',682,145)}
-  ${row('pier',3,621,500,0,72)}${row('pier',3,872,500,0,72)}
-  ${row('seat',5,392,684,31,0)}${row('seat',5,392,614,31,0,180)}
-  ${row('cask',3,1084,109,42,0)}
-  ${repeat(4,i=>at(764+i*24,653,'<path d="M-7 -11H7L-7 11H7ZM-9 -13H9M-9 13H9" fill="#b37735" stroke-width="1.6"/>'))}
-  ${line('M930 665l42-69M946 667l29-59M939 665l32-62')}
-  ${row('window',6,148,302,0,51,90)}${row('window',3,395,114,50,0)}
-  ${row('window',3,634,102,50,0)}${row('window',5,1270,312,0,63,90)}
-  ${row('buttress',6,1270,281,0,63,90)}${row('buttress',5,150,281,0,58,-90)}
-  ${row('window',4,1044,697,45,0)}${row('window',3,409,714,45,0)}`;
+// The rooms that stand in the same place on every floor: x, y, width, depth,
+// the wall with the door, and how far along it the door is if not half way.
+const cells = {
+  N0:[118,185,152,73,'S',123], N1:[270,185,90,73,'S'], N2:[360,185,79,73,'S'], L0:[439,185,70,73,'E'], NB:[439,72,131,113,'S',101],
+  W0:[118,258,103,102,'E'], W1:[118,360,103,95,'E'], W2:[118,455,103,100,'E'], W3:[118,555,103,97,'E'],
+  S0:[118,652,144,191,'N',123], S1:[262,652,98,191,'N'], S2:[360,652,97,191,'N'], G:[457,652,113,83,'N',83],
+  T0:[570,185,80,73,'S'], T1:[650,185,75,73,'S'], T2:[725,185,78,73,'S'], T3:[803,185,79,73,'S'],
+  M0:[570,298,138,86,'N'], M1:[708,298,138,86,'N'], M2:[570,384,138,86,'S'], M3:[708,384,138,86,'S'],
+  A0:[882,72,93,186,'S'], A1:[975,72,130,186,'S'], A2:[1105,123,108,135,'S'], A3:[1213,123,108,180,'W',155],
+  B0:[882,298,58,109,'N'], B1:[1058,298,47,109,'N'],
+  E0:[882,537,58,83,'N'], E1:[940,537,90,83,'N'], E2:[1030,537,90,83,'N'], E3:[1120,537,85,83,'N'], E4:[1205,537,85,83,'N'],
+  F:[570,620,276,115,'N',41], X:[830,735,120,105,'N',34],
+  H0:[882,656,68,79,'N'], H1:[950,656,200,184,'N'], H2:[1150,656,65,184,'N'], H3:[1215,620,106,130,'W',18],
+};
+// The rooms each named place takes up, floor by floor, and how it is furnished.
+const named = {
+  '1f': [['NB','classroom-11','class'],['T1','girls-bathroom-1f','wash'],['M2+M3','staffroom','lounge'],['S2','filchs-office','study']],
+  '2f': [['NB','muggle-studies-classroom','class'],['S1','history-of-magic-classroom','class'],['S2','dada-classroom','class'],
+    ['X','transfiguration-classroom','class'],['A3','hospital-wing','ward'],['E1','moaning-myrtle-bathroom','wash']],
+  '3f': [['A3','mcgonagall-office','study'],['X','dada-office','study']],
+  '4f': [['F','charms-classroom','class'],['E0','one-eyed-witch','statue'],['T2','gryffindor-shortcut-4f','stair'],
+    ['W0+W1','trophy-room','trophy'],['X','umbridge-office','study'],['A0','forbidden-corridor-4f','trapdoor']],
+  '5f': [['M0+M1+M2+M3','library','bare'],['G','tapestry-shortcut-5f','stair'],['L0','gryffindor-shortcut-5f','stair'],
+    ['N0','mirror-of-erised-room','mirror'],['T1','student-bathroom-5f','wash'],['S0','collapsed-hogsmeade-passage','mirror']],
+  '6f': [['H1','prefects-bathroom','pool']],
+  '7f': [['N1','slughorn-office','study'],['L0','boys-bathroom-7f','wash']],
+  '8f': [['F','gryffindor-common-room','common'],['M0','flitwick-office','study'],['W0','room','room']],
+};
+// Lengths of corridor that are places in their own right, and the gargoyle's tower:
+// name, x, y, outline, the walk that leads there and where to leave it.
+const passages = {
+  '2f': [['petrified-corridor',1001,519,rect(882,501,238,36),'E']],
+  '3f': [['headmaster-entrance',1000,352,ring(1000,352,52),'A',1000,278]],
+  '6f': [['gregory-corridor',993,278,rect(882,258,223,40),'A']],
+  '8f': [['headmaster-office',1000,352,ring(1000,352,52)]],
+};
 
-function groundFloor() {
-  const lobby = [726,815, 726,540];
-  const arch = [...lobby, 659,540, 649,481, 562,481];
-  const west = [...arch, 562,550, 314,550];
-  const north = [...arch, 562,276];
-  const east = [...lobby, 815,540, 845,485, 1007,485];
-  const pins = [
-    ['doors',726,738,rect(649,702,155,96),[726,815]],
-    ['entrance',726,540,'M587 308H914V702H587Z',lobby],
-    ['stairs',726,395,rect(607,313,238,152),lobby],
-    ['house-hourglasses',812,630,rect(760,589,133,99),[726,815,726,635]],
-    ['hall',1127,453,rect(986,211,284,486),[...east,...tableAisle]],
-    ['violet-rear-chamber',1127,155,'M1020 211V108L1050 78H1204L1234 108V211Z',[...east,1007,236,1127,236]],
-    ['broom-cupboard',950,614,rect(914,577,72,105),[726,815,726,605,889,605,889,638,943,638]],
-    ['waiting-chamber',456,642,rect(364,575,184,139),[...arch,562,550,436,550,436,610]],
-    ['classroom-11',219,421,rect(148,308,142,260),[...west,314,456,260,456]],
-    ['girls-bathroom-1f',248,206,rect(166,148,164,97),[...north,236,276]],
-    ['staffroom',454,195,rect(330,114,248,131),[...north,444,276]],
-    ['filchs-office',683,192,rect(578,102,222,143),[...north,686,276]],
-  ];
+// Every walk starts on the landing corridor over the stair. A room opens on the
+// cloister, the north walk, the east corridor or one of the two walks beyond it.
+// The keys are the first letters of the rooms that open there.
+function walks(start) {
+  const west = [...start,550,490], north = [...west,550,278], east = [...start,864,490];
+  return { N:north, L:north, T:north, M:north, W:[...north,241,278], S:[...west,550,632], G:[...west,550,632],
+    A:[...east,864,278], B:[...east,864,278], E:[...east,864,517], H:[...east,864,636], X:east,
+    F:[...start,611,490], landing:start };
+}
+
+function storeyPlan(region) {
+  const level = +region[0], ground = level === 1;
+  const way = walks(ground ? [708,815,708,678,611,678,611,490] : [708,490]);
+  const pins = [], taken = new Set(), rooms = [];
+  for (const [ids, key, kind] of named[region]) {
+    const parts = ids.split('+').map(id => cells[id]), [x,y,,,side,along] = parts[0];
+    const w = Math.max(...parts.map(c => c[0]+c[2]))-x, h = Math.max(...parts.map(c => c[1]+c[3]))-y;
+    for (const id of ids.split('+')) taken.add(id);
+    rooms.push([ids,x,y,w,h,side,along,key,kind]);
+  }
+  // Only the ground floor has the two halls, so the rooms over them are left out there. The great
+  // hall rises through two floors more, which have only a gallery along its north side.
+  Object.entries(cells).forEach(([id, cell], i) => {
+    if (taken.has(id) || ground && /^[FXHG]/.test(id) || level < 4 && /^H[12]/.test(id)) return;
+    const small = cell[2] < 86 || cell[3] < 73;
+    const kinds = small ? ['store','bare','store'] : ['class','study','bare','class','study'];
+    rooms.push([id,...cell.slice(0,5),cell[5],null,kinds[(i+level*3)%kinds.length]]);
+  });
+  let d = '', gates = '', art = '';
+  for (const [id,x,y,w,h,side,along,key,kind] of rooms) {
+    const flat = side === 'N' || side === 'S', t = along ?? (flat ? w : h)/2;
+    const [dx,dy,turn] = flat ? [x+t, side === 'N' ? y : y+h, side === 'N' ? 180 : 0]
+      : [side === 'W' ? x : x+w, y+t, side === 'W' ? 90 : -90];
+    d += box(x,y,w,h);
+    gates += use(w*h > 30000 ? 'portal' : 'door',dx,dy,turn);
+    art += fit(kind,x,y,w,h,side);
+    if (!key) continue;
+    // Leave the walk opposite the door, a step out from it.
+    const out = flat ? [dx, dy+(side === 'N' ? -20 : 20)] : [dx+(side === 'W' ? -20 : 20), dy];
+    // Two names side by side in the south range are set at different heights so both can be read.
+    pins.push([key,x+w/2,y+h*({ S1: .32, S2: .68 }[id] ?? .5),rect(x,y,w,h),[...(id[0] === 'M' && side === 'S' ? way.landing : way[id[0]]),...out,dx,dy]]);
+  }
+  for (const [key,x,y,shape,walk,...last] of passages[region] ?? []) pins.push([key,x,y,shape,walk ? [...way[walk],...last] : []]);
+
+  let hall;
+  if (ground) {
+    const east = [708,815,708,678,900,678];
+    pins.push(
+      ['doors',708,738,rect(630,700,156,98),[708,815]],
+      ['entrance',646,662,'M570 506H846V620H882V735H570Z',[708,815]],
+      ['stairs',708,560,rect(653,512,110,100),[708,815,708,640]],
+      ['house-hourglasses',800,640,rect(748,622,104,62),[708,815,708,640]],
+      ['hall',1022.5,730,hallShape,[...east,...tableAisle]],
+      ['violet-rear-chamber',1268,685,rect(1215,620,106,130),[...east,900,638,1196,638,1196,690,1215,690]],
+      ['broom-cupboard',864,580,rect(846,540,36,80),[708,815,708,678,820,678,820,580,846,580]],
+      ['waiting-chamber',513,694,rect(457,652,113,83),[708,815,708,694,570,694]]);
+    d += 'M570 506H846V540M570 506V735M882 620V735M830 735H882'+box(846,540,36,80)+box(1215,620,106,130)+box(457,652,113,83);
+    hall = `<path d="M570 506H846V620H882V735H570Z ${hallShape}" fill="url(#plan-tile)"/>
+      ${stairs(708,516,110,94)}${stairs(590,524,30,70)}${stairs(826,524,30,70)}
+      ${line('M653 516V610M763 516V610','rail')}${row('pier',2,653,614,110,0)}
+      ${row('pier',3,600,640,0,36)}
+      ${repeat(4,i=>at(764+i*24,668,'<path d="M-7 -11H7L-7 11H7ZM-9 -13H9M-9 13H9" fill="#b37735" stroke-width="1.6"/>'))}
+      ${line('M852 606l24-52M852 588l24-40M860 612l16-34')}${fit('bench',457,652,113,83)}
+      ${row('cask',3,1247,640,21,0)}${refectory()}
+      ${stairs(708,741,126,56)}${line('M613 741V797H642M803 741V797H774M649 801L561 928M767 801L864 928','etch')}
+      ${row('pier',2,630,786,156,0)}${row('window',2,610,735,40,0)}${row('window',2,766,735,40,0)}
+      <path d="${rect(578,80,296,97)}" fill="url(#plan-flag)" opacity=".6"/>${line(rect(578,80,296,97),'rail')}${row('pier',6,598,80,51,0)}`;
+    gates += use('door',611,506)+use('door',805,506)+use('door',846,580,-90)+use('door',570,694,90)+
+      use('portal',708,735)+use('portal',882,678,90)+use('door',1215,690,90);
+  } else {
+    d += 'M570 506V620M846 506V620'+(level < 4 ? box(950,656,265,184) : '');
+    hall = `${stairs(708,516,110,94)}${line('M653 516V610M763 516V610','rail')}${row('pier',2,653,614,110,0)}
+      ${level < 4 ? `<path d="${rect(950,656,265,184)}" fill="#ead7ad"/><g opacity=".3">${refectory()}</g>` : ''}
+      ${level === 5 ? row('book',3,594,384,29,0)+row('book',3,764,384,29,0)+row('desk',2,677,352,62,0)+row('desk',2,677,414,62,0) : ''}
+      ${level === 6 ? line('M900 266q40 26 75 3t76 5t40 16q-34 6-70 2t-121 0Z','marsh') : ''}
+      ${row('window',5,300,298,50,0)}${row('window',5,300,612,50,0)}${row('window',5,261,340,0,56,90)}${row('window',5,530,340,0,56,90)}
+      ${row('window',4,618,735,60,0)}${row('window',4,614,185,72,0)}`;
+  }
   const drawing = `<path d="${outline}" fill="url(#plan-flag)"/>
-    <path d="M588 310H913V702H588Z M989 211H1267V694H989Z" fill="url(#plan-tile)"/>
-    ${forecourt}${quad(340,346,196,180)}${walls(outline,true)}${walls(groundWalls)}
-    ${grandStair}${refectory()}${groundFit}
-    ${turret(149,150,64,-35)}${turret(149,635,72,-135)}${turret(867,148,75,13,false)}
-    ${turret(1270,210,49,50)}${turret(1271,669,62,135)}
-    ${turret(608,710,47,-120)}${turret(844,710,47,120)}
-    ${entries.map(args=>use(...args)).join('')}`;
+    ${quad(261,298,269,314)}
+    <path d="${rect(890,415,215,86)}" fill="#c2cda3" stroke="#798162"/>${line('M900 458H1095M962 425V491M1030 425V491','etch')}
+    ${hall}${art}${walls(outline,true)}${walls(d)}${gates}
+    ${row('window',6,118,300,0,62,90)}${row('window',3,300,185,50,0)}${row('window',2,480,72,50,0)}
+    ${row('window',3,930,72,60,0)}${row('window',3,1140,123,60,0)}
+    ${row('window',3,1140,303,60,0)}${row('window',2,1321,170,0,80,90)}${row('window',5,930,501,75,0)}
+    ${row('window',5,900,840,66,0)}${row('buttress',6,867,840,66,0,180)}${row('window',2,1321,655,0,60,90)}
+    ${row('window',4,160,843,62,0)}
+    ${turret(128,195,58,-45)}${turret(128,833,62,-135)}${turret(1321,123,48,45)}${turret(1321,750,48,135)}
+    ${turret(1215,840,48,135)}${turret(457,843,48,135)}${turret(1000,352,52,180,level !== 8)}`;
   return { pins, drawing };
 }
 
 export function castlePlan(region) {
   solid = { walls: [], turrets: [], doors: [] };
-  const { drawing, pins } = region === '1f' ? groundFloor() : upperFloor(region);
+  const { drawing, pins } = ({ deep: caverns, dungeon: cellars, towers }[region] ?? storeyPlan)(region);
   const zones = pins.map(([key,,,shape]) =>
     `<g data-room="${key}"><path class="walls" d="${shape}"/></g>`).join('');
   return {
@@ -197,201 +297,77 @@ export function castlePlan(region) {
   };
 }
 
-// The landing and the two cloisters stay aligned as the reader changes floors.
-const landing = [726,470];
-const westArch = [...landing,562,481];
-const northWalk = [...westArch,562,275];
-const southWalk = [...westArch,562,550,436,550];
-const eastWalk = [...landing,810,481,950,481];
-const westWing = rect(148,308,142,260), southWing = rect(364,575,184,139);
-const westRoute = [...westArch,562,550,314,550,314,456,260,456];
-const northRooms = [rect(148,113,318,132),rect(466,113,318,132)];
-const northLeft = [...northWalk,315,275], northRight = [...northWalk,637,275];
-const eastRooms = [rect(986,210,284,211),rect(986,538,284,143)];
-const teaching = {
-  '2f': [
-    ['dada-classroom',307,184,northRooms[0],northLeft],
-    ['transfiguration-classroom',625,181,northRooms[1],northRight],
-    ['history-of-magic-classroom',219,421,westWing,westRoute],
-    ['muggle-studies-classroom',456,643,southWing,southWalk],
-    ['hospital-wing',1125,313,eastRooms[0],[...eastWalk,950,350]],
-    ['petrified-corridor',1094,481,rect(915,421,348,117),eastWalk],
-    ['moaning-myrtle-bathroom',1126,610,eastRooms[1],[...eastWalk,1126,481]],
-  ],
-  '3f': [
-    ['dada-office',312,185,northRooms[0],northLeft],
-    ['mcgonagall-office',633,185,northRooms[1],northRight],
-    ['headmaster-entrance',726,584,ring(726,596,87),landing],
-  ],
-  '4f': [
-    ['charms-classroom',218,410,westWing,westRoute],
-    ['trophy-room',372,275,rect(158,245,405,64),northWalk],
-    ['umbridge-office',630,185,northRooms[1],northRight],
-    ['forbidden-corridor-4f',1143,478,rect(986,421,284,117),eastWalk],
-    ['one-eyed-witch',834,595,rect(779,533,124,142),[...landing,834,481]],
-    ['gryffindor-shortcut-4f',443,649,southWing,southWalk],
-  ],
-  '5f': [
-    ['library',1125,460,rect(986,210,284,487),eastWalk],
-    ['mirror-of-erised-room',866,169,ring(866,169,76),[...northWalk,866,275]],
-    ['student-bathroom-5f',310,186,northRooms[0],northLeft],
-    ['tapestry-shortcut-5f',454,639,southWing,southWalk],
-    ['collapsed-hogsmeade-passage',628,183,northRooms[1],northRight],
-    ['gryffindor-shortcut-5f',221,417,westWing,westRoute],
-  ],
-  '6f': [
-    ['prefects-bathroom',325,184,northRooms[0],northLeft],
-    ['gregory-corridor',1104,480,rect(915,421,348,117),eastWalk],
-  ],
-  '7f': [
-    ['slughorn-office',312,186,northRooms[0],northLeft],
-    ['boys-bathroom-7f',1127,609,eastRooms[1],[...eastWalk,1127,481]],
-  ],
-  '8f': [
-    ['gryffindor-common-room',219,425,westWing,westRoute],
-    ['flitwick-office',307,190,northRooms[0],northLeft],
-    ['headmaster-office',866,157,ring(866,157,90),[]],
-    ['room',1121,314,eastRooms[0],[...eastWalk,1121,481]],
-  ],
-};
-
-function stacks(x,y,cols,rows) {
-  return repeat(rows,i=>row('book',cols,x,y+113*i,29,0));
-}
-
-function bath(x,y) {
-  return at(x,y,`<path d="${rect(-96,-44,192,87)}" fill="#c5dcce" stroke-width="4"/>
-    ${line(rect(-90,-38,180,75),'etch')}${row('basin',5,-68,-39,34,0)}
-    ${row('pier',2,-89,36,178,0)}${line('M-49 43V28H49V43M-49 35H49')}`);
-}
-
-function library() {
-  return [1022,1178].map(x=>stacks(x,293,3,1)+stacks(x,574,3,1)).join('') +
-    row('desk',3,1054,382,72,0) + row('desk',3,1054,634,72,0) +
-    row('pier',3,1004,257,0,73) + row('pier',2,1004,549,0,73) +
-    row('pier',6,1251,257,0,73) + row('book',2,1090,105,76,0,90);
-}
-
-function upperFloor(region) {
-  if (region === 'deep') return caverns();
-  if (region === 'dungeon') return cellars();
-  if (region === 'towers') return towers();
-  const pins = teaching[region];
-  const split = region !== '5f';
-  // Each wing has a fixed stair core. Fixtures identify the use of a room.
-  const left = {
-    '2f': classroom(248,152,3,2),
-    '5f': row('basin',6,233,171,36,0)+line('M365 244v-42h90M411 244v-42'),
-    '6f': bath(328,185),
-  }[region] ?? study(322,195);
-  const right = {
-    '2f': classroom(511,152,4,2),
-    '4f': study(625,196),
-    '5f': stairs(636,133,78,91)+line('M599 133l76 91m0-91-76 91'),
-  }[region] ?? row('book',6,515,178,43,0);
-  const classroomWing = {
-    '2f': classroom(184,337,2,4),
-    '4f': classroom(184,337,2,4),
-    '5f': stairs(215,353,77,143),
-    '8f': row('seat',6,184,351,0,35,90)+row('seat',6,260,351,0,35,-90)+
-      line('M161 312v19h55v-19M212 331v23h-34v-23')+use('cask',219,430),
-  }[region] ?? row('book',4,221,340,0,61,90);
-  const south = region === '2f' ? classroom(394,603,3,2)
-    : ['4f','5f'].includes(region) ? stairs(443,589,110,104) : use('desk',457,636)+row('book',2,394,648,123,0);
-  const east = split ? `
-    ${walls('M986 210V421H1270M986 538V682M986 538H1270M986 210H1271')}
-    ${use('door',986,350,-90)}${use('door',1127,538,180)}${use('door',1127,210,180)}
-    ${region === '2f' ? row('bed',5,1024,256,47,0)+row('bed',5,1047,385,44,0,180) :
-      region === '8f' ? row('book',2,1014,317,228,0)+row('seat',4,1066,243,38,0,180) : quad(1030,251,192,130)}
-    ${row('basin',6,1027,654,39,0,180)}${row('pier',4,1000,454,74,0)}
-    ${region === '4f' ? line(rect(1215,471,34,36)+'M1215 471l34 36m0-36-34 36','rail') : ''}
-    ${region === '6f' ? line('M1004 489q40-42 75-3t86-3t83 30q-34-16-80-6t-112 1Z','marsh') : ''}
-    ${region === '8f' ? use('portal',1121,421)+line('M1060 538v-11h118v11','rail') : ''}`
-    : walls('M986 211V683')+use('portal',986,485,-90)+library();
-  const drawing = `<path d="${outline}" fill="url(#plan-flag)"/>
-    <path d="${rect(587,308,327,394)}" fill="url(#plan-tile)"/>
-    ${quad(340,346,196,180)}${walls(outline,true)}
-    ${walls('M148 245H903M466 115V245M290 308V568H148M148 308H914V682M587 308V701M364 575H587M364 575V670M548 575V702')}
-    ${left}${right}${classroomWing}${south}${east}${grandStair}
-    ${row('window',5,148,310,0,56,90)}${row('window',3,352,114,46,0)}
-    ${row('window',3,618,102,58,0)}${row('window',5,1270,286,0,68,90)}
-    ${row('buttress',6,1270,252,0,68,90)}${row('window',4,644,702,51,0)}
-    ${row('pier',6,628,499,0,33)}${row('pier',6,867,499,0,33)}
-    ${turret(149,150,64,-52)}${turret(149,635,72,-135)}${turret(866,region==='8f'?157:169,region==='8f'?90:76,0,false)}
-    ${turret(1270,210,51,65)}${turret(1271,669,61,124)}
-    ${use('portal',914,481,90)}${use('door',587,481,-90)}${use('door',290,456,90)}
-    ${use('door',436,575,180)}${use('door',315,245)}${use('door',637,245)}
-    ${use('door',562,308,180)}${use('door',314,308)}${use('door',726,308,180)}
-    ${region === '3f' ? turret(726,596,83,180) : ''}
-    ${region === '4f' ? row('cask',7,213,257,44,0)+use('pier',834,580) : ''}
-    ${region === '8f' ? turret(866,157,60,180) : ''}`;
-  return { pins, drawing };
-}
-
+// The dungeons lie under the lake side and the cloister, the basement under the
+// hall. Each has its own stair from the entrance hall and there is no way between them.
 function cellars() {
-  const left = [611,363,544,363,544,398];
-  const right = [845,363,954,363,954,482];
-  const d = 'M134 140H472L531 197V328H662V439H524V520H582V708H329L219 659V440H134Z' +
-    'M791 309H913V203H1271V692H968V761H667V576H913V422H791Z';
+  const dungeon = 'M330 506H570V72H882V236H708V735H330Z';
+  const basement = 'M708 236H882V407H1290V620H1321V750H1215V840H830V735H708Z';
+  const down = [590,600,590,526], below = [826,600,826,526,864,526];
   const pins = [
-    ['potions-classroom',326,258,'M134 140H472L471 345H134Z',[...left,334,398]],
-    ['snapes-office',307,492,rect(219,440,186,110),[...left,307,398]],
-    ['slytherin-common-room',407,625,'M219 550H582V708H329L219 659Z',[...left,475,398,475,613]],
-    ['kitchen',1127,453,rect(986,203,285,489),[...right,1007,482,...tableAisle]],
-    ['hufflepuff-common-room',813,680,rect(667,621,301,140),[...right,954,596,807,596]],
+    ['potions-classroom',495,640,rect(420,545,150,190),[...down,495,526,495,545]],
+    ['snapes-office',375,640,rect(330,545,90,190),[...down,375,526,375,545]],
+    ['slytherin-common-room',720,136,rect(640,72,160,128),[...down,588,218,720,218,720,200]],
+    ['kitchen',1022.5,730,hallShape,[...below,864,678,900,678,...tableAisle]],
+    ['hufflepuff-common-room',1000,500,ring(1000,500,78),[...below,864,500,925,500]],
   ];
+  const rooms = box(420,545,150,190)+box(330,545,90,190)+box(570,72,70,128)+box(640,72,160,128)+box(800,72,82,128)+
+    repeat(3,i=>box(606,236+i*90,102,90)+box(708,236+i*78,138,78))+box(1100,440,95,120)+box(1195,440,95,120)+
+    box(1215,620,106,130)+'M882 620V735M830 735H882M882 620H1215';
   return { pins, drawing: `
-    <path d="${d}" fill="url(#plan-flag)"/>${walls(d,true)}
-    ${walls('M136 344H471V142M219 440H405V550H219M405 550H582M986 203V692M667 621H968')}
-    ${stairs(572,379,67,80,-90)}${stairs(802,362,66,83,-90)}
-    ${use('portal',334,344)}${use('door',307,440,180)}${use('door',475,550,180)}
-    ${use('portal',986,482,-90)}${use('door',807,621,180)}
-    ${repeat(3,i=>row('cask',4,192,184+i*56,70,0))}
-    ${row('book',2,249,492,123,0)}${use('desk',308,474)}
-    ${row('pier',4,283,585,66,0)}${row('seat',6,363,672,32,0)}
-    ${row('cask',3,690,598,41,0)}${row('seat',5,739,734,38,0)}
-    ${row('cask',4,935,248,0,37)}${refectory()}
-    ${turret(134,140,58,-45)}${turret(327,676,55,-155,false)}
-    ${turret(681,734,58,-125)}${turret(1257,211,67,58)}
-    ${turret(1263,682,50,126)}${row('window',4,1030,692,51,0)}
-    ${row('window',3,214,140,59,0)}${row('buttress',6,1271,282,0,60,90)}` };
+    <path d="${dungeon}${basement}" fill="url(#plan-flag)"/><path d="${hallShape}" fill="url(#plan-tile)"/>
+    ${stairs(590,524,30,70)}${stairs(826,524,30,70)}
+    ${repeat(3,i=>row('cask',4,444,584+i*52,34,0))}${fit('study',330,545,90,190,'N')}
+    ${row('seat',4,672,96,32,0,180)}${row('seat',4,672,176,32,0)}${use('cask',720,136)}
+    ${row('bed',2,592,112,26,0)}${row('bed',2,828,112,26,0)}
+    ${repeat(3,i=>fit('store',606,236+i*90,102,90)+fit(i%2 ? 'bare' : 'store',708,236+i*78,138,78))}
+    ${row('bed',3,1123,476,24,0)}${row('bed',3,1218,476,24,0)}${row('cask',4,902,596,36,0)}${row('cask',3,1247,640,21,0)}
+    ${refectory()}${walls(dungeon,true)}${walls(basement,true)}${walls(rooms)}
+    ${use('portal',495,545,180)}${use('door',375,545,180)}${use('portal',720,200)}${use('door',640,136,-90)}${use('door',800,136,90)}
+    ${repeat(3,i=>use('door',606,281+i*90,90)+use('door',846,275+i*78,-90))}
+    ${use('portal',882,678,90)}${use('door',882,500,90)}${use('door',1100,500,90)}${use('door',1195,500,90)}${use('door',1215,690,90)}
+    ${turret(1000,500,78,90,false)}
+    ${turret(330,735,48,-135)}${turret(1215,840,48,135)}${turret(1321,750,48,135)}
+    ${row('window',4,620,72,62,0)}` };
 }
 
+// The chamber lies out under the lake. The guarded vaults are below the forbidden corridor.
 function caverns() {
-  const vaults = 'M132 143H317V208H381V127H576V279H497V366H603V502H438V585H571V757H195V622H126V476H212V338H131Z';
-  const cistern = 'M865 648V354L952 285V185L1010 115H1161L1215 185V285L1294 354V648L1180 717H984Z';
+  const move = (d, dx) => d.replace(/([MHL])(-?[\d.]+)/g, (_, c, x) => c+(+x+dx));
+  const v = 740, c = -600;
+  const vaults = move('M132 143H317V208H381V127H576V279H497V366H603V502H438V585H571V757H195V622H126V476H212V338H131Z',v);
+  const cistern = move('M865 648V354L952 285V185L1010 115H1161L1215 185V285L1294 354V648L1180 717H984Z',c);
   const pins = [
-    ['philosophers-stone-chambers',365,681,vaults,[193,195,228,256,440,256,440,405,302,405,302,681]],
-    ['chamber-of-secrets',1083,420,cistern,[1083,819,1083,652]],
+    ['philosophers-stone-chambers',365+v,681,vaults,[193+v,195,228+v,256,440+v,256,440+v,405,302+v,405,302+v,681]],
+    ['chamber-of-secrets',1083+c,420,cistern,[1083+c,819,1083+c,652]],
   ];
   return { pins, drawing: `
-    ${line('M484 88Q745 96 698 327T746 683T840 933 M511 61Q766 84 714 329T764 675T856 927','rift')}
+    ${line('M734 88Q795 296 748 427T776 683T820 933 M761 61Q816 284 764 429T794 675T836 927','rift')}
     <path d="${vaults}" fill="url(#plan-flag)"/>${walls(vaults,true)}
-    ${walls('M131 336H362V207M362 336H497M212 466H436V502M130 559H437M335 560V620H564')}
-    ${use('door',362,256,90)}${use('door',440,336)}${use('door',302,466)}
-    ${use('door',302,559)}${use('door',335,597,90)}
-    ${stairs(200,160,66,71)}${row('pier',3,420,162,53,0)}${turret(521,674,55,59)}
-    ${line(rect(442,387,115,91),'etch')}${repeat(6,i=>line(`M${458+i*17} 387v91M443 ${401+i*13}h114`,'etch'))}
+    ${walls(move('M131 336H362V207M362 336H497M212 466H436V502M130 559H437M335 560V620H564',v))}
+    ${use('door',362+v,256,90)}${use('door',440+v,336)}${use('door',302+v,466)}
+    ${use('door',302+v,559)}${use('door',335+v,597,90)}
+    ${stairs(200+v,160,66,71)}${row('pier',3,420+v,162,53,0)}${turret(521+v,674,55,59)}
+    ${line(rect(442+v,387,115,91),'etch')}${repeat(6,i=>line(`M${458+v+i*17} 387v91M${443+v} ${401+i*13}h114`,'etch'))}
     <path d="${cistern}" fill="#bfd4bd"/>${walls(cistern,true)}
-    <path d="M1026 826V365L956 297V180H1210V297L1141 365V826" fill="url(#plan-tile)" stroke-width="4"/>
-    ${[940,1220].map(x=>repeat(5,i=>at(x,367+i*60,'<circle r="19" stroke-width="5" fill="#dfd3ac"/><circle r="12"/>'))).join('')}
-    ${stairs(1083,708,108,100)}${use('portal',1083,717,180)}${turret(1084,196,83,0,false)}
-    ${line('M1050 648V374L989 306M1116 648V374L1177 306','etch')}` };
+    <path d="${move('M1026 826V365L956 297V180H1210V297L1141 365V826',c)}" fill="url(#plan-tile)" stroke-width="4"/>
+    ${[940,1220].map(x=>repeat(5,i=>at(x+c,367+i*60,'<circle r="19" stroke-width="5" fill="#dfd3ac"/><circle r="12"/>'))).join('')}
+    ${stairs(1083+c,708,108,100)}${use('portal',1083+c,717,180)}${turret(1084+c,196,83,0,false)}
+    ${line(move('M1050 648V374L989 306M1116 648V374L1177 306',c),'etch')}` };
 }
 
+// The radius is that of the room drawn on the tower plan. The model takes each tower's height from it.
 export const towerSites = [
-  ['gryffindor-tower',149,635,97,-135], ['ravenclaw-tower',433,336,103,45],
-  ['tower',1270,210,113,60], ['owlery',149,150,93,-40],
-  ['north-tower-divination',867,148,102,12],
+  ['gryffindor-tower',690,640,97,-135], ['ravenclaw-tower',392,690,103,45],
+  ['tower',866,806,113,60], ['owlery',128,833,93,-40],
+  ['north-tower-divination',128,195,102,12],
 ];
 
 function towers() {
   const pins = towerSites.map(([key,x,y,r])=>[key,x,y,ring(x,y,r),[]]);
   const below = `<g opacity=".34">
-    <path d="${outline}" fill="url(#plan-flag)" stroke-width="6"/>
-    ${line(groundWalls,'rail')}${quad(340,346,196,180)}${grandStair}
-    ${line('M986 210L1128 300L1270 210M986 670L1128 580L1270 670M1128 300V580M298 158L541 268L785 146M148 470L299 379M289 574L158 472')}
-    ${turret(1271,669,62,135)}${turret(608,710,47,-120)}${turret(844,710,47,120)}
+    <path d="${outline}" fill="url(#plan-flag)" stroke-width="6"/>${quad(261,298,269,314)}
+    ${line('M261 185V843M118 241H882M261 612H570V735M570 185V735M882 185V735M882 240H1321M993 72V407M882 560H1290M830 730H1215','rail')}
+    ${turret(1321,123,48,45)}${turret(1215,840,48,135)}${turret(457,843,48,135)}${turret(1000,352,52,180)}
   </g>`;
   // The faint turrets end below this level.
   solid.turrets = [];
@@ -401,13 +377,13 @@ function towers() {
 
 // x, y, length, depth and turn of each hipped roof, then x, y and radius of each spire.
 export const roofs = [
-  [290,148,510,142,90], [149,148,755,104], [311,114,270,131], [579,102,205,143],
-  [150,575,438,95], [364,575,184,138], [914,145,556,327,90], [614,464,300,209],
-  [889,225,128,390], [1020,104,215,108], [1270,210,480,284,90], [649,615,155,122],
+  [261,185,658,143,90], [261,185,309,113], [570,72,113,131,90], [261,612,196,231],
+  [457,612,113,123], [882,185,550,352,90], [1105,72,335,223,90], [1105,123,216,180],
+  [882,501,408,119], [882,620,333,220], [830,735,120,105], [1215,620,106,130],
 ];
 export const spires = [
-  [149,150,64], [149,635,72], [867,148,79], [1270,210,49],
-  [1271,669,62], [608,710,47], [844,710,47], [730,374,104],
+  [128,195,58], [128,833,62], [1321,123,48], [1321,750,48], [1215,840,48], [457,843,48],
+  [1000,352,52], [690,640,56], [392,690,60], [866,806,64],
 ];
 
 // Keep the same perimeter when the map crosses the indoor zoom threshold.
@@ -428,9 +404,11 @@ export function castleRoof() {
     <rect width="12" height="9" fill="#b3b5a4"/><path d="M0 1H12M6 1V9" stroke="#747b6e" stroke-width="1.7"/>
     </pattern></defs>
     <path d="${outline}" fill="#ead9b3" stroke="#57391f" stroke-width="15"/>
-    ${quad(339,346,196,180)}
+    ${quad(261,298,269,314)}
+    <path d="${rect(578,80,296,97)}" fill="#ead9b3" stroke="#57391f" stroke-width="5"/>
+    <path d="${rect(890,415,215,86)}" fill="#c2cda3" stroke="#798162" stroke-width="3"/>
     <g fill="none" stroke="#543a25" stroke-width="5" stroke-linejoin="round">
       ${roofs.map(args=>ridge(...args)).join('')}${spires.map(args=>cone(...args)).join('')}
-      ${stairs(726,741,126,56)}
+      ${stairs(708,741,126,56)}
     </g>`;
 }

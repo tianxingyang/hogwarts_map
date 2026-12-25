@@ -495,8 +495,9 @@ export function createMap({ walk, enter, cancelPending }) {
     }
     if (nearest) return nearest;
     if (sheet.querySelector('[data-water]').isPointInFill(new DOMPoint(px,py))) return 'lake';
-    if (Math.hypot((px-2580)/232,(py-465)/148)<1) return 'quidditch-pitch';
-    if (region!=='film' && !isFloor(region) && px>1225 && px<1865 && py>545 && py<910) return 'castle';
+    const [pitchX,pitchY] = sites['quidditch-pitch'];
+    if (Math.hypot((px-pitchX)/232,(py-pitchY)/148)<1) return 'quidditch-pitch';
+    if (region!=='film' && !isFloor(region) && px>1225 && px<1865 && py>545 && py<945) return 'castle';
   }
 
   for (const tab of tabs) tab.onclick = () => {

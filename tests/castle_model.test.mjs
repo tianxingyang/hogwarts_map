@@ -66,10 +66,10 @@ for (const kind of ['pitch','patch','paddock','arena','platform','bridge','cave'
 assert.equal(all.house.filter(house => house[5]).length, 29);
 assert.deepEqual(all.road.map(road => Boolean(road[2])), [false,false,false,false,false,true,true,false]);
 // A house set out about a turned group stands where the group puts it.
-assert.ok(all.house.some(([x,y,turn]) => Math.abs(x-839.56)<.01 && Math.abs(y-322.9)<.01 && turn===-32));
-// The pumpkins lie inside their bed, which is turned 17 degrees about 2113, 809.
+assert.ok(all.house.some(([x,y,turn]) => Math.abs(x-1370.16)<.01 && Math.abs(y-1501.86)<.01 && turn===6));
+// The pumpkins lie inside their bed, which is turned 6 degrees about 1310, 1090.
 for (const [x,y] of all.pumpkin) {
-  const c = Math.cos(17*Math.PI/180), sn = Math.sin(17*Math.PI/180), lx = (x-2113)*c+(y-809)*sn, ly = (y-809)*c-(x-2113)*sn;
+  const c = Math.cos(6*Math.PI/180), sn = Math.sin(6*Math.PI/180), lx = (x-1310)*c+(y-1090)*sn, ly = (y-1090)*c-(x-1310)*sn;
   assert.ok(Math.abs(lx) < 114 && Math.abs(ly) < 68, 'pumpkin in the patch');
 }
 const onFilm = standing(true);

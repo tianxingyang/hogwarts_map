@@ -1,30 +1,34 @@
 
-// Coordinates are in the same north-up survey at every zoom level. The castle
-// is a half-scale architectural drawing inside the school grounds.
+// Coordinates are in the same survey at every zoom level. The castle is a
+// half-scale architectural drawing inside the school grounds. The grounds are
+// laid out after the map by LukeGki (hogwartslukegki.wordpress.com) with north
+// to the left: the oak doors face west down the page, the lake lies under the
+// cliff behind the castle and to the south, and the station is across the water.
 export const campus = { x: 1190, y: 510, scale: .5 };
 export const bounds = {
   world: [0,0,3200,2000],
-  grounds: [490,240,2000,1300],
+  grounds: [520,240,2420,1370],
   hogsmeade: [1950,974,1170,800],
   castle: [1190,510,720,450],
   film: [1030,428,1050,650],
 };
 
 // The last value is how far in a name first becomes legible on the survey.
+// The lake is named near its west shore, which a phone's overview still shows.
 export const sites = {
-  lake: [1290,1330,0], 'forbidden-forest': [516,608,0],
-  'hogsmeade-village': [2512,1457,0], 'quidditch-pitch': [2580,465,0],
-  'hogsmeade-station': [1578,1811,0], 'hagrids-hut': [899,788,0],
-  greenhouses: [2104,549,0], 'main-gates': [865,307,0],
-  'black-lake-landing': [1448,1639,0], cove: [1533,1033,1],
-  'carriage-road': [498,1192,0], 'great-lawn': [1518,386,1],
-  'flying-lawn': [2411,776,1], 'vegetable-pumpkin-patch': [2113,809,1],
-  'whomping-willow': [1127,559,1], 'dragon-pavilion': [347,287,1],
-  'stables-paddock': [898,536,1], 'gatehouse-img02': [679,1467,1],
-  'beauxbatons-carriage': [1057,898,1], 'durmstrang-ship': [966,1266,1],
-  'event-snape-quirrell': [357,810,2], 'event-crouch-discovered': [606,722,2],
-  'event-harry-patronus': [788,1067,2], 'event-dementors-kiss': [1792,1196,2],
-  'event-lupin-transforms': [1184,397,2],
+  lake: [2160,680,0], 'forbidden-forest': [560,640,0],
+  'hogsmeade-village': [2512,1457,0], 'quidditch-pitch': [1760,1340,0],
+  'hogsmeade-station': [2798,279,0], 'hagrids-hut': [940,1250,0],
+  greenhouses: [1090,950,0], 'main-gates': [1400,1505,0],
+  'black-lake-landing': [2566,268,0], cove: [1355,462,1],
+  'carriage-road': [1690,1600,0], 'great-lawn': [1690,1010,1],
+  'flying-lawn': [1838,1100,1], 'vegetable-pumpkin-patch': [1310,1090,1],
+  'whomping-willow': [1070,1180,1], 'dragon-pavilion': [640,1560,1],
+  'stables-paddock': [1040,1400,1], 'gatehouse-img02': [1924,1667,1],
+  'beauxbatons-carriage': [1330,1390,1], 'durmstrang-ship': [2300,960,1],
+  'event-snape-quirrell': [610,1005,2], 'event-crouch-discovered': [880,1340,2],
+  'event-harry-patronus': [2690,876,2], 'event-dementors-kiss': [1972,742,2],
+  'event-lupin-transforms': [1150,1120,2],
   'shrieking-shack': [2151,1182,0], 'sirius-cavern': [2615,1032,1],
   honeydukes: [2401,1378,2], zonkos: [2542,1378,2], 'madam-puddifoots': [2660,1383,2],
   'three-broomsticks': [2287,1410,2], scrivenshafts: [2393,1559,2],
@@ -122,19 +126,24 @@ function roads(d, size=16, paved) {
   </g>`;
 }
 
-export const shore = `M692 1278C761 1207 829 1253 876 1192S838 1121 931 1104Q997 1092 1015 1049
-  C1123 976 1165 1056 1252 1004S1395 930 1470 973Q1498 1001 1570 1018
-  C1650 1030 1731 995 1799 1064S1711 1152 1838 1194Q1960 1241 1923 1302
-  C1908 1340 1842 1353 1875 1396Q1896 1460 1799 1515C1713 1557 1692 1621 1591 1618
-  S1487 1677 1375 1645Q1290 1609 1206 1636C1103 1679 1044 1598 969 1584S856 1578 821 1518
-  Q797 1485 726 1460C641 1413 615 1344 692 1278Z`;
-export const track = 'M-176 2210C222 2172 369 1952 660 1899S1103 1799 1592 1855S2158 1801 2438 1882S2821 2220 3388 1741';
-export const lawns = 'M1108 287Q1484 181 1811 353L1784 505L1202 546Z M1937 620L2227 679L2398 921L2151 916Z';
-export const crops = 'M1817 335L2000 355L2212 391L2198 474L1804 481Z M1900 610L1993 633L1957 779L1897 758Z';
-export const bank = 'M958 941Q1060 879 1168 932Q1321 978 1396 937T1613 965Q1847 918 1928 991';
-export const fence = 'M921 980Q1091 942 1188 981M1639 988Q1810 947 1901 996';
-export const river = 'M-430 2080C-202 1840 13 1922 153 1669S489 1532 692 1399' +
-  'M1870 1317Q1944 1395 1999 1384C2105 1353 2070 1482 2198 1498S2257 1691 2477 1736S2547 1838 2507 1951T2866 2290';
+// The castle stands at the head of a cliff. The water runs under it and opens out to the south.
+export const shore = `M1160 512C1131 512 1128 487 1128 470C1128 453 1133 430 1160 410C1187 390 1237 368 1290 352C1343 336 1412 318 1480 312
+  C1548 306 1630 320 1700 318C1770 316 1833 309 1900 300C1967 291 2028 272 2100 262C2172 252 2253 241 2330 240
+  C2407 239 2488 240 2560 255C2632 270 2707 294 2760 330C2813 366 2852 417 2880 470C2908 523 2923 597 2930 650
+  C2937 703 2928 757 2920 790C2912 823 2913 840 2880 850C2847 860 2773 845 2720 850C2667 855 2608 862 2560 880
+  C2512 898 2473 932 2430 960C2387 988 2340 1037 2300 1050C2260 1063 2220 1055 2190 1040C2160 1025 2142 993 2120 960
+  C2098 927 2082 880 2060 840C2038 800 2013 757 1990 720C1968 683 1943 652 1925 620C1907 588 1898 553 1880 530
+  C1863 507 1850 490 1820 480C1790 470 1753 470 1700 468C1647 466 1567 465 1500 466C1433 467 1357 464 1300 472
+  C1243 480 1189 512 1160 512Z`;
+// The line ends at the station.
+export const track = 'M2540 193L2960 258C3140 286 3270 130 3300 -460';
+export const lawns = 'M1575 965L1880 950Q2040 1020 2080 1150L1560 1280Q1500 1110 1575 965Z M1740 1040L1935 1048L1950 1150L1730 1158Z';
+export const crops = 'M1196 1168L1420 1162L1424 1215L1200 1225Z M1002 1066L1178 1066L1170 1108L1010 1112Z';
+// The wall of the grounds, open at the gates.
+export const bank = 'M905 1490Q1130 1462 1368 1506M1432 1506Q1620 1548 1800 1568T2045 1562';
+export const fence = 'M852 1195Q890 1150 968 1128M1195 1012Q1183 1090 1196 1160';
+export const river = 'M-430 60C-150 180 100 80 330 240S720 330 880 420S1060 470 1140 492' +
+  'M2170 1040Q2060 1130 2065 1290T2198 1498S2257 1691 2477 1736S2547 1838 2507 1951T2866 2290';
 
 function lake() {
   const water = '#accccb';
@@ -142,13 +151,13 @@ function lake() {
     <path d="${shore}" fill="${water}" stroke-width="4"/>
     <path d="${river}" stroke-width="32"/><path d="${river}" stroke="${water}" stroke-width="26"/>
     ${repeat(4,i=>`<path d="${shore}" stroke-width="${i<2?1.9:1.2}" opacity="${.91-.17*i}"
-      transform="translate(1300 1300) scale(${.986-i*.014} ${.979-i*.023}) translate(-1300 -1300)"/>`)}
+      transform="translate(2250 560) scale(${.986-i*.014} ${.979-i*.023}) translate(-2250 -560)"/>`)}
     <path d="${shore}" fill="url(#land-waves)" opacity=".54"/>
-    <path d="M1430 1659L1448 1639Q1436 1598 1351 1562T1290 1330Q1300 1173 1533 1033"
+    <path d="M2570 285Q2450 400 2200 392T1700 398Q1480 404 1372 452"
       stroke-dasharray="4 13" stroke-linecap="round" stroke-width="4"/>
-    ${[[1303,1472,-27],[1403,1127,54],[1137,1187,124]].map(([x,y,a])=>mark('boat',x,y,a) ?? at(x,y,a,
+    ${[[2440,378,-100],[1930,388,-92],[1520,404,-96]].map(([x,y,a])=>mark('boat',x,y,a) ?? at(x,y,a,
       '<path d="M0-25Q17-8 9 19H-9Q-17-8 0-25ZM-9-4H9M-10 5H10M0-18V14" fill="#f4dfb1" stroke="#735237" stroke-width="2.4"/>')).join('')}
-    ${mark('ship',966,1266,34) ?? at(966,1266,34,'<path d="M0-73C36-54 33 14 23 62H-23C-33 14-36-54 0-73ZM-18-30H18M-22 40H22M0-74V63M-43-34H43M-52 3H52M-39 38H39" fill="#cdab87" stroke="#67412c" stroke-width="4"/>')}
+    ${mark('ship',2300,960,-25) ?? at(2300,960,-25,'<path d="M0-73C36-54 33 14 23 62H-23C-33 14-36-54 0-73ZM-18-30H18M-22 40H22M0-74V63M-43-34H43M-52 3H52M-39 38H39" fill="#cdab87" stroke="#67412c" stroke-width="4"/>')}
   </g>`;
 }
 
@@ -171,9 +180,9 @@ function highlands() {
   }
   const trees = [
     [285,615,422,293,360],[481,546,310,231,210],[440,850,241,125,106],
-    [161,998,185,358,158],[940,119,310,136,130],[1139,460,94,96,22],
-    [2087,245,243,107,62],[3048,516,187,371,154],[2837,879,296,97,83],
-    [1942,1087,98,145,41],[675,1016,110,141,25],[889,1666,205,51,28],
+    [161,998,185,358,158],[940,119,310,136,130],[910,790,100,240,75],
+    [960,335,150,100,55],[3140,620,95,330,110],[3090,1130,110,100,45],
+    [850,1100,115,150,45],[675,1016,110,141,25],[889,1666,205,51,28],
     [1266,1967,263,119,68],[3134,1732,315,301,157],[2360,2001,193,118,57],
   ];
   return [
@@ -183,8 +192,8 @@ function highlands() {
     [413,2104,606,414,-12,18],[2845,2110,636,474,28,14],[1733,2240,601,247,-10,11],
     [1096,690,190,318,26,7],[1772,911,240,102,4,6],[1463,915,220,82,-8,6],
   ].map(args=>contours(...args)).join('') +
-    ridge(-130,240,960,-14,13)+ridge(1000,41,1420,-3,16)+ridge(2376,44,1000,13,16)+
-    ridge(2527,982,520,-11,7)+ridge(78,1864,1036,4,14)+ridge(2549,2055,740,-16,13)+
+    ridge(-130,240,960,-14,13)+ridge(1000,41,1420,-3,16)+ridge(2420,-30,640,-4,10)+
+    ridge(2540,1010,500,-7,7)+ridge(78,1864,1036,4,14)+ridge(2549,2055,740,-16,13)+
     trees.map(args=>wood(...args)).join('')+
     repeat(385,i=>stamp('reed',random()*3330,random()*2025,(.45+random()*.68).toFixed(2)));
 }
@@ -192,15 +201,15 @@ function highlands() {
 function woodlandEdge() {
   return `<g stroke="#896849" stroke-width="2" fill="none">
     <path d="${bank}"/><path d="${bank}" transform="translate(0 7)"/>
-    <path d="M925 979Q1091 942 1188 981M1639 988Q1810 947 1901 996"/>
+    <path d="${fence}"/>
     <path d="${fence}" stroke-width="18" stroke-dasharray="2 6"/>
-    ${repeat(18,i=>stamp('reed',782+i*17,1532+Math.sin(i*.4)*11,.9))}
-    ${repeat(16,i=>stamp('reed',1567+i*17,1043+Math.sin(i*.7)*9,.72))}
+    ${repeat(18,i=>stamp('reed',2195+i*13,1068+Math.sin(i*.4)*8,.9))}
+    ${repeat(16,i=>stamp('reed',1948+i*8.5,702+i*16,.72))}
   </g>`;
 }
 
 function pitch() {
-  return group(2580,465,-21,()=>`<g stroke="#5a5136" fill="#e9d9b1" stroke-width="2.5">
+  return group(1760,1340,-15,()=>`<g stroke="#5a5136" fill="#e9d9b1" stroke-width="2.5">
     <ellipse rx="263" ry="155"/>${mark('pitch',0,0,0) ?? ''}
     <ellipse rx="240" ry="131" stroke-width="25" stroke="#9d8761" stroke-dasharray="2.8 4.4"/>
     ${repeat(12,i=>{
@@ -221,31 +230,31 @@ function pitch() {
 
 function farms() {
   return `${pitch()}
-    ${group(2104,549,18,()=>`<g fill="#cbd9b5" stroke="#516c50" stroke-width="2">
+    ${group(1090,950,96,()=>`<g fill="#cbd9b5" stroke="#516c50" stroke-width="2">
       ${repeat(4,i=>mark('glass',0,i*42-63,0,196,30) ?? at(0,i*42-63,0,`<path d="M-98 -15H98V15H-98ZM-98 0H98${repeat(12,j=>`M${j*16-88} -15v30`)}"/>`))}
     </g>`)}
-    ${group(2113,809,17,()=>`<g stroke="#896e3d" stroke-width="2">
+    ${group(1310,1090,6,()=>`<g stroke="#896e3d" stroke-width="2">
       <path d="M-114 -68H114V68H-114Z" fill="url(#land-field)"/>${mark('patch',0,0,0,228,136) ?? ''}
       ${repeat(6,i=>repeat(5,j=>mark('pumpkin',-84+i*33+j%2*9,-48+j*24,0,5+(i+j)%5) ??
         `<circle cx="${-84+i*33+j%2*9}" cy="${-48+j*24}" r="${5+(i+j)%5}" fill="#dfa969"/>`))}
     </g>`)}
-    ${group(898,536,-12,()=>mark('paddock',3.5,0,0,163,128) ??
+    ${group(1040,1400,-8,()=>mark('paddock',3.5,0,0,163,128) ??
       '<path d="M-78 -64H85V64H-78ZM-78 32H85" stroke="#957349" stroke-width="5" stroke-dasharray="12 3" fill="#dfe1bc"/>')}
-    ${house(871,481,108,36,-12,'stable')}
-    ${house(899,788,79,57,19,'hut')}${house(862,796,37,30,-7,'hut')}${stamp('oak',846,742,1.42)}
-    ${mark('arena',347,287,32,53) ?? at(347,287,32,'<path d="M-53 -18L-18 -53H18L53 -18V18L18 53H-18L-53 18ZM-53 -18L53 18M-18-53L18 53M-53 18L53-18M-18 53L18-53" stroke="#793729" stroke-width="3" fill="#e3b796"/>')}
-    ${stamp('oak',1127,559,2.95,28)}
-    ${group(1057,898,-5,()=>`${house(0,0,61,43,0,'coach')}${stamp('wheel',-16,-22)}${stamp('wheel',-16,22)}`)}
-    ${house(661,1451,48,38,-31,'lodge')}${house(699,1484,48,38,-31,'lodge')}`;
+    ${house(1017,1344,108,36,-8,'stable')}
+    ${house(940,1250,79,57,19,'hut')}${house(903,1258,37,30,-7,'hut')}${stamp('oak',887,1204,1.42)}
+    ${mark('arena',640,1560,32,53) ?? at(640,1560,32,'<path d="M-53 -18L-18 -53H18L53 -18V18L18 53H-18L-53 18ZM-53 -18L53 18M-18-53L18 53M-53 18L53-18M-18 53L18-53" stroke="#793729" stroke-width="3" fill="#e3b796"/>')}
+    ${stamp('oak',1070,1180,2.95,28)}
+    ${group(1330,1390,-5,()=>`${house(0,0,61,43,0,'coach')}${stamp('wheel',-16,-22)}${stamp('wheel',-16,22)}`)}
+    ${house(1905,1650,48,38,-31,'lodge')}${house(1943,1683,48,38,-31,'lodge')}`;
 }
 
 function railway() {
   return `<g fill="none" stroke="#4f4333">
     <path d="${track}" stroke-width="25" stroke-dasharray="3 8"/>
     <path d="${track}" stroke-width="14"/><path d="${track}" stroke="#fff8dc" stroke-width="8"/>
-    ${mark('platform',1581,1835.5,6.5,276,23) ?? ''}<path d="M1444 1820l274 31" stroke-width="23"/><path d="M1444 1820l274 31" stroke="#edce99" stroke-width="16"/>
-  </g>${house(1578,1811,148,41,6,'station')}${house(1583,1802,47,52,6,'station')}
-    ${repeat(4,i=>house(1254+i*61,1834+i*2,56,21,1,'train'))}`;
+    ${mark('platform',2800,253,8.8,276,23) ?? ''}<path d="M2664 232l272 42" stroke-width="23"/><path d="M2664 232l272 42" stroke="#edce99" stroke-width="16"/>
+  </g>${house(2798,279,148,41,8.8,'station')}${house(2804,270,47,52,8.8,'station')}
+    ${repeat(4,i=>house(2600+i*61,202.3+i*9.44,56,21,8.8,'train'))}`;
 }
 
 function village() {
@@ -262,7 +271,7 @@ function village() {
     [2842,1500,-25],[2338,1687,-12],[2425,1655,5],[2616,1640,-16],[2690,1628,-6],[2780,1613,-19],
   ];
   return `${roads(street,27,true)}${roads(lanes,11,true)}
-    ${roads('M2942 1316Q2954 1180 2780 1166T2615 1032M2151 1182Q2062 1252 1989 1379',7)}
+    ${roads('M2942 1316Q2954 1180 2780 1166T2615 1032',7)}
     ${facades.map(([x,y,a],i)=>house(x,y,30+i%3*6,21+i%4*3,a)).join('')}
     ${[['honeydukes',60,46,-9],['zonkos',54,47,12],['three-broomsticks',69,41,-29],
       ['madam-puddifoots',57,41,-12],['scrivenshafts',46,33,-26],['gladrags',56,31,-9],
@@ -276,25 +285,24 @@ function village() {
 }
 
 export function renderSurvey() {
-  const carriage = 'M1578 1811C1360 1778 792 1775 679 1467S487 1314 498 1192Q538 914 657 842T728 536Q720 413 865 307T1157 275C1377 264 1369 341 1518 386Q1632 421 1600 507L1595 582';
-  const drive = 'M865 307Q1030 374 1037 537T1072 785Q1120 864 1258 900Q1338 939 1460 930L1553 910Q1710 949 1882 905T2120 922Q2215 1036 2138 1408';
-  const path = 'M512 956Q661 841 899 788Q992 717 1072 785L1142 717L1251 708' +
-    'M757 842Q779 691 866 638T897 527M1038 500L1127 559L1229 553M679 1467Q774 1522 800 1600' +
-    'M1057 898Q1010 843 899 788M1555 908Q1462 955 1533 1033M1578 1811L1448 1639' +
-    'M1900 901Q1935 779 1985 687T2104 549L2219 572Q2311 664 2411 776Q2534 838 2570 936' +
-    'M1518 386Q1708 291 1975 341T2393 551M2081 572Q1938 745 1994 852T2120 922M1994 852Q2325 960 2411 776T2646 600';
+  // The carriages come round the lake from the station, through the village and along the wall to the gates.
+  const carriage = 'M2015 1592C1900 1612 1750 1615 1640 1590S1410 1570 1400 1515';
+  const drive = 'M1400 1500C1400 1380 1450 1250 1500 1130S1544 1010 1544 945';
+  const path = 'M1520 992Q1400 962 1250 968L1180 955M1500 1100Q1300 1200 1150 1215T960 1250' +
+    'M950 1262Q1010 1320 1035 1370M1520 1085Q1650 1080 1740 1100T1790 1180M1600 1020Q1850 990 2085 955' +
+    'M1478 962Q1300 978 1198 905T1198 650L1225 545L1335 492M2740 268L2600 258M1403 1390L1350 1390';
   return `${legend}<g class="survey">${highlands()}
     <path d="${lawns}" fill="#d9dfb5" opacity=".65"/>
     <path d="${crops}" fill="url(#land-field)"/>
     ${lake()}${woodlandEdge()}
     ${roads(carriage,19)}${roads(drive,19)}
-    ${roads('M1566 1782C1804 1720 1843 1619 2015 1592',18)}
+    ${roads('M2830 285C2960 330 3020 430 3015 600S3080 1000 3000 1180T2942 1316',18)}
     ${roads(path,9)}
-    ${roads('M912 776Q808 650 606 722T357 810Q235 561 347 287M898 536Q720 556 600 551T341 472',6)}
+    ${roads('M925 1245Q800 1090 610 1005T380 860Q300 700 420 520M930 1262Q820 1400 650 1545',6)}
     ${village()}${farms()}${railway()}
-    ${group(865,307,-32,()=>house(-30,0,26,43,0,'gate')+house(30,0,26,43,0,'gate'))}
-    ${group(1448,1639,20,()=>house(10,10,72,34,0,'boathouse')+house(-16,-12,12,50,0,'pier'))}
-    ${group(1533,1033,20,()=>house(0,0,63,29,0,'boathouse')+house(15,17,12,40,0,'pier'))}
+    ${group(1400,1505,6,()=>house(-30,0,26,43,0,'gate')+house(30,0,26,43,0,'gate'))}
+    ${group(2566,262,196,()=>house(10,10,72,34,0,'boathouse')+house(-16,-12,12,50,0,'pier'))}
+    ${group(1355,478,186,()=>house(0,0,63,29,0,'boathouse')+house(15,17,12,40,0,'pier'))}
   </g>`;
 }
 

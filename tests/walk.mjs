@@ -37,6 +37,8 @@ assert.deepEqual(mapped, new Set(byKey.keys()));
 for (const floor of CASTLE_FLOOR_ORDER) {
   const { drawing, pins } = castlePlan(floor);
   const projected = mapLayout(floor);
+  // No room is given to two places.
+  assert.equal(new Set(pins.map(pin => pin.x + ' ' + pin.y)).size, pins.length, floor);
   assert.doesNotMatch(drawing, /NaN|undefined|<image/);
   for (const {key, x, y, route} of pins) {
     const mapPoint = projected.pins.find(mark => mark.key === key);

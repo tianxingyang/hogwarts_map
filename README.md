@@ -4,7 +4,7 @@
 
 ![城堡、黑湖、禁林、铁路和霍格莫德的俯视地图](docs/screenshots/map.webp)
 
-运行 `./start.sh`，打开[地图首页](http://127.0.0.1:8000/)。从车站沿铁路和湖岸找城堡，放大到屋顶下的房间，或向东拖到霍格莫德。地图上共有 **103 处地点**。
+运行 `./start.sh`，打开[地图首页](http://127.0.0.1:8000/)。从湖对岸的车站渡过黑湖，找到崖顶的城堡，放大到屋顶下的房间，或沿马车路去右下角的霍格莫德。地图上共有 **103 处地点**。
 
 ### 在地图和场景之间切换
 
@@ -21,6 +21,8 @@
 ![从橡木大门穿过门厅，沿大礼堂的过道走到长桌之间](docs/screenshots/map-hall.webp)
 
 地图沿用项目收录的地点与方位线索。地形、房间轮廓、门洞、家具和脚印路线为本项目绘制的示意，不能据此推算实际距离或认定原著、电影中的精确布局。塔楼和地下独立入口之间不画穿墙连线。
+
+v2.2 起，场地的方位和城堡各层房间的位置参照 [LukeGki 的霍格沃茨场地图与楼层平面图](https://hogwartslukegki.wordpress.com/floor-plan-maps/)重排。图上北在左：橡木大门朝西，对着车道和校门。黑湖在城堡背后的崖下，向南展开，车站在湖对岸。城堡里门厅居中，大楼梯在门厅北端，大礼堂横在门厅右侧，回廊庭院在左，其余房间落在该图给出的位置，各翼补上了成排的房间和走廊。墙体、家具和画法仍是本项目的示意，没有照搬该图。房间所在的楼层仍按本项目的楼层校订：例如该图把校医院画在 Second Floor、变形课教室画在 Sixth Floor，这里仍都在二楼（First Floor）。
 
 [手机地图](docs/screenshots/map-mobile.webp) · [城堡一楼](docs/screenshots/map-castle.webp) · [霍格莫德](docs/screenshots/map-village.webp) · [图书馆定位](docs/screenshots/map-library.webp) · [地图搜索](docs/screenshots/map-search.webp) · [绕路后返回](docs/screenshots/return-after-loop.webp) · [八楼走廊](docs/screenshots/walk-passage-mobile.webp) · [望远镜](docs/screenshots/walk-telescope.webp)
 

@@ -212,7 +212,8 @@ html[lang=en] .map-pin.area-name span { letter-spacing: .03em }
   pointer-events: none;
 }
 .map-brand h1 { font-size: 22px; letter-spacing: .06em; line-height: 1.3 }
-.map-brand img { width: 92px; height: 92px; mix-blend-mode: multiply; filter: grayscale(1) contrast(1.28); clip-path: circle(41%) }
+/* North is to the left of the sheet. The lily of the rose points there. */
+.map-brand img { width: 92px; height: 92px; mix-blend-mode: multiply; filter: grayscale(1) contrast(1.28); clip-path: circle(41%); rotate: -90deg }
 .map-brand a, #map-version { display: inline-flex; vertical-align: middle; align-items: center; min-height: 32px; font-size: 14px }
 .map-brand a { text-decoration: none; gap: 5px; pointer-events: auto; color: var(--seal) }
 #map-version { margin-right: 10px; font-family: Georgia,serif }
