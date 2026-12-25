@@ -4,7 +4,9 @@ import { LOCATIONS } from '../data/hogwarts_data.js';
 import { approaches, secretPlaces, walks } from '../data/walk.js';
 import { scenes } from '../data/exploration.js';
 import { places } from '../data/story.js';
-import { arrival, byKey, countVisited, destinations, regions } from '../js/destinations.js';
+import { byId, byKey, destinations, findPlaces, regions } from '../js/destinations.js';
+import { books, descriptions, episodes, highlights, illustrations } from '../data/landmarks.js';
+import { drawings } from '../data/drawings.js';
 import { mapLayout } from '../js/map.js';
 import { castlePlan } from '../js/castle-plan.js';
 import { CASTLE_FLOOR_ORDER } from '../data/castle_spatial.js';
@@ -49,12 +51,57 @@ for (const floor of CASTLE_FLOOR_ORDER) {
     assert.ok(drawing.includes(`data-room="${key}"`), key);
   }
 }
-for (const { id, key, name, floor, summary, note, region } of destinations) {
+// Every label must lead to a unique painted place. Chapter links identify
+// a real event at that place, even after switching languages or reordering.
+assert.deepEqual(new Set(Object.keys(drawings)), new Set(byId.keys()));
+assert.equal(findPlaces().length, 103);
+assert.equal(findPlaces({ landmarks: true }).length, 81);
+assert.equal(Object.values(episodes).flat().length, 100);
+assert.equal(new Set(highlights).size, highlights.length);
+assert.ok(highlights.every(key => byKey.get(key)?.items.length));
+assert.ok(Object.keys(episodes).every(key => byKey.has(key)));
+assert.deepEqual(new Set(Object.keys(descriptions)), new Set(destinations.filter(d => !d.items.length).map(d => d.key)));
+assert.deepEqual(new Set(Object.values(episodes).flat().map(event => event.art).filter(Boolean)),
+  new Set(Object.keys(illustrations)));
+const chapterCounts = [0, 17, 18, 22, 37, 38, 30, 36];
+function checkImage({ src, thumb, alt }) {
+  assert.ok(existsSync(src) && alt && !src.includes('undefined'), src);
+  assert.ok(readFileSync(thumb).length < 35_000, thumb);
+}
+for (const key of Object.keys(books)) {
+  const matches = findPlaces({ book: key, landmarks: true });
+  assert.ok(matches.length && matches.every(({ stop, index }) => stop.items[index].book === +key));
+}
+for (const [query, key, index] of [
+  ['飞车', 'whomping-willow', 0], ['鳃囊草', 'lake', 1], ['黎明时分', 'hall', 2],
+  ['守護神', 'event-harry-patronus', 0], ['room of requirement', 'room', 0],
+  ['The Sorting Hat', 'hall', 0], ['厨房', 'kitchen', 0], ['黑湖', 'lake', 0],
+  ['飛車', 'whomping-willow', 0], ['flying car', 'whomping-willow', 0], ['火焰杯', 'hall', 1],
+]) {
+  const first = findPlaces({ query })[0];
+  assert.equal(first?.stop.key, key, query);
+  assert.equal(first.index, index, query);
+}
+assert.equal(findPlaces({ region: 'film', landmarks: true }).length, 0);
+assert.equal(findPlaces({ region: 'film' }).length, 12);
+assert.equal(findPlaces({ query: 'nonexistent-123' }).length, 0);
+for (const stop of destinations) {
+  const { id, key, name, floor, summary, region, items } = stop;
+  assert.equal(byId.get(id), stop);
+  assert.equal(byKey.get(key), stop);
+  checkImage(stop.image());
+  const links = new Set();
+  for (const event of items) {
+    const { book, chapter, title, text, titleEn, textEn } = event;
+    assert.ok(books[book] && chapter >= 1 && chapter <= chapterCounts[book], key);
+    assert.ok(title && text && titleEn && textEn && !/\p{Script=Han}/u.test(titleEn + textEn), key);
+    assert.ok(!links.has(book + '-' + chapter), 'Ambiguous chapter at ' + key);
+    links.add(book + '-' + chapter);
+    checkImage(stop.image(event));
+  }
   assert.ok(walks[key] && all[key] && regions[region], id);
-  assert.ok(name && floor && summary && note, id);
+  assert.ok(name && floor && summary, id);
   assert.equal(locationOf(key), key);
-  assert.equal(arrival(key, new Set()), approaches[key] ?? key);
-  assert.equal(arrival(key, new Set([key])), key);
   assert.ok(!files.has(artOf(key)), 'Reused painting for ' + id);
   files.add(artOf(key));
 }
@@ -75,8 +122,8 @@ for (const [key, step] of Object.entries(walks)) {
   }
 }
 
-// Walking from the opening and returning without relying on the map or
-// browser history must be possible, including the pear interaction.
+// Check the legacy data independently. The map never loads or updates it.
+const countVisited = visited => destinations.filter(stop => visited.has(stop.key)).length;
 function reachable(start) {
   const seen = new Set([start]);
   for (const key of seen) {
@@ -91,8 +138,6 @@ for (const key of reachableKeys) assert.ok(reachable(key).has('lake'), 'No retur
 assert.equal(countVisited(reachableKeys), LOCATIONS.length);
 const old = readWalk({ path: ['lake', 'cove', 'doors', 'entrance', 'pear', 'handle'], visited: ['passage', 'missing'] });
 assert.equal(countVisited(old.visited), 4);
-assert.equal(arrival('kitchen', old.visited), 'pear');
-assert.equal(arrival('room', old.visited), 'passage');
 assert.deepEqual(old.path, []);
 assert.deepEqual(readWalk(null).visited, new Set());
 assert.deepEqual(readWalk({ path: ['toString'] }, MAP_VERSION).path, []);
@@ -108,8 +153,6 @@ assert.equal(countVisited(trip.visited), 8);
 const upgraded = readWalk({ ...trip, visited: [...trip.visited] }, '1.0');
 assert.deepEqual(upgraded.path, []);
 assert.deepEqual(upgraded.visited, trip.visited);
-assert.equal(arrival('kitchen', upgraded.visited), 'kitchen');
-assert.equal(arrival('room', upgraded.visited), 'room');
 
 for (const name of Object.keys(all)) {
   const art = `assets/${scenes[name] ? 'walk' : 'story'}/${name}.webp`;
@@ -117,4 +160,4 @@ for (const name of Object.keys(all)) {
   const thumbnail = `assets/thumbnails/${name}.webp`;
   assert.ok(readFileSync(thumbnail).length < 35_000, thumbnail);
 }
-console.log(`  OK: ${files.size} atlas destinations, ${reachableKeys.size} walk states, returns and previous saves`);
+console.log(`  OK: ${files.size} illustrated map locations, 100 chapter references, artwork and legacy data`);

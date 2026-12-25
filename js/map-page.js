@@ -1,0 +1,112 @@
+import { register, installLanguages, t } from './i18n.js';
+import { ui } from '../data/locales/en-ui.js';
+import { byId, sourceOf, textOf, titleOf } from './destinations.js';
+import { createMap } from './map.js';
+import { installDirectory } from './directory.js';
+
+register(ui);
+const $ = id => document.getElementById(id);
+const card = $('map-place'), art = $('stop-art'), picker = $('episode');
+const picture = $('picture'), full = $('full');
+let place, index = 0;
+
+// A shared URL names a location and, optionally, a chapter. Changing what
+// is open on the same map should not create a stack of navigation steps.
+function updateLink(stop, event) {
+  const url = new URL(location.href);
+  if (stop) url.searchParams.set('place', stop.id);
+  else url.searchParams.delete('place');
+  if (event && index) {
+    url.searchParams.set('book', event.book);
+    url.searchParams.set('chapter', event.chapter);
+  } else {
+    url.searchParams.delete('book');
+    url.searchParams.delete('chapter');
+  }
+  if (location.href !== url.href) history.replaceState(history.state, '', url);
+}
+
+function showEvent(selected) {
+  index = selected;
+  const event = place.items[index];
+  const image = place.image(event);
+  picker.value = index;
+  art.alt = image.alt;
+  art.classList.toggle('wash', !event?.art);
+  if (art.getAttribute('src') !== image.src) art.src = image.src;
+  $('stop-source').textContent = event ? sourceOf(event) : t('地点介绍');
+  $('stop-title').hidden = !event;
+  $('stop-title').textContent = event ? titleOf(event) : '';
+  $('stop-summary').textContent = event ? textOf(event) : place.summary;
+  card.querySelector('.place-content').scrollTop = 0;
+  updateLink(place, event);
+}
+
+function showPlace(stop, selected = 0) {
+  place = stop;
+  card.hidden = !stop;
+  document.title = stop ? stop.name + ' · ' + t('霍格沃茨地图') : t('霍格沃茨地图');
+  if (!stop) return updateLink();
+  $('stop-name').textContent = stop.name;
+  $('stop-floor').textContent = stop.floor;
+  $('research').href = 'atlas.html?place=' + encodeURIComponent(stop.id);
+  $('other-events').hidden = stop.items.length < 2;
+  $('other-events').querySelector('span').textContent = t('此处有 {0} 个情节', stop.items.length);
+  picker.replaceChildren(...stop.items.map((event, i) =>
+    new Option(titleOf(event) + ' · ' + sourceOf(event), i)));
+  showEvent(selected);
+}
+
+picker.onchange = () => {
+  showEvent(Number(picker.value));
+  map.refreshCard();
+};
+$('enlarge').onclick = () => {
+  const image = picture.querySelector('img');
+  image.src = art.getAttribute('src');
+  image.alt = art.alt;
+  image.className = art.className;
+  picture.showModal();
+};
+picture.onclick = () => picture.close();
+
+function syncFullScreen() {
+  const active = !!document.fullscreenElement;
+  full.title = t(active ? '退出全屏' : '全屏');
+  full.setAttribute('aria-label', full.title);
+  full.querySelector('use').setAttribute('href', active ? '#i-shrink' : '#i-full');
+}
+full.hidden = !document.fullscreenEnabled;
+full.onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    $('notice').textContent = t('当前窗口无法切换全屏');
+    setTimeout(() => { $('notice').textContent = ''; }, 3200);
+  }
+};
+document.addEventListener('fullscreenchange', syncFullScreen);
+
+installLanguages(() => {
+  showPlace(place, index);
+  syncFullScreen();
+  map.translate();
+});
+const map = createMap(showPlace);
+installDirectory(map.locate);
+const params = new URL(location.href).searchParams;
+const requested = byId.get(params.get('place'));
+const chapterIndex = requested?.items.findIndex(event =>
+  event.book === Number(params.get('book')) && event.chapter === Number(params.get('chapter')));
+map.show(requested, Math.max(0, chapterIndex ?? 0));
+
+document.addEventListener('keydown', event => {
+  if (event.defaultPrevented || document.querySelector('dialog[open]') ||
+      event.altKey || event.ctrlKey || event.metaKey ||
+      (event.key !== 'Escape' && event.target.matches('input, select'))) return;
+  if (event.key === '/') {
+    event.preventDefault();
+    $('find').click();
+  } else map.keydown(event);
+});

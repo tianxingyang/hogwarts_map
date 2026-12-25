@@ -9,6 +9,8 @@ import { story } from '../data/locales/en-story.js';
 import { exploration } from '../data/locales/en-exploration.js';
 import { scenes } from '../data/exploration.js';
 import { regions } from '../js/destinations.js';
+import { drawings } from '../data/drawings.js';
+import { books, descriptions, episodes, illustrations } from '../data/landmarks.js';
 import { ui } from '../data/locales/en-ui.js';
 import { atlas } from '../data/locales/en-atlas.js';
 import { app } from '../data/locales/en-app.js';
@@ -51,6 +53,17 @@ for (const tables of [[app, atlas, svg], [story, exploration, ui]]) {
 }
 visit({ narrative, walk, scenes }, { ...story, ...exploration });
 visit(regions, ui);
+for (const collection of [books, descriptions, illustrations]) {
+  for (const [zh, en] of Object.values(collection)) check(zh, en);
+}
+for (const [, name, en, alt, altEn] of Object.values(drawings)) {
+  check(name, en);
+  check(alt, altEn);
+}
+for (const event of Object.values(episodes).flat()) {
+  check(event.title, event.titleEn);
+  check(event.text, event.textEn);
+}
 visit({ catalogue, spatial }, atlas);
 const records = { ...first, ...second };
 assert.equal(Object.keys(records).length, LOCATIONS.length);
@@ -61,4 +74,5 @@ for (const [tag, expected] of Object.entries({
 })) assert.equal(resolveLocale(tag), expected);
 assert.equal(traditional('头发里有一只猫头鹰'), '頭髮裡有一隻貓頭鷹');
 assert.equal(traditional('有求必应屋'), '有求必應屋');
+assert.equal(traditional('飞车跃过树梢，鳃囊草，复方汤剂'), '飛車躍過樹梢，鰓囊草，複方湯劑');
 console.log('  OK: language resolution, source coverage, place records and text placeholders');

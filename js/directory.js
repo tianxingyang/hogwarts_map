@@ -1,119 +1,103 @@
 import { t } from './i18n.js';
-import { approachHint, arrival, countVisited, destinations, normalize, regions } from './destinations.js';
-import { approaches } from '../data/walk.js';
+import { books } from '../data/landmarks.js';
+import { bilingual, findPlaces, regions, titleOf } from './destinations.js';
 
-// A location listed before discovery leads to its approach. The two corridors
-// are revisitable from Footsteps but never add points to the atlas total.
-export function openDirectory({ openPanel, contents, icon, places, visited, here, filter, onMap }) {
-  const count = countVisited(visited);
-  const filters = [['all', '全部地点'], ['new', '未到访'], ['visited', '我的足迹']];
-  const groups = [['', '全部区域'], ...Object.entries(regions)];
-  const groupButtons = groups.map(([group, label]) =>
-    `<button data-region="${group}" aria-pressed="${!group}">${t(label)}<span></span></button>`).join('');
-  const options = groups.map(([group, label]) =>
-    `<option value="${group}">${t(label)}</option>`).join('');
-  const tabs = filters.map(([id, label]) =>
-    `<button data-filter="${id}" aria-pressed="${id === filter}">${t(label)}</button>`).join('');
-  openPanel(onMap ? 'directory on-map' : 'directory', t(onMap ? '地图定位' : '前往地点'), `
-    <div class="directory-body">
-      <aside class="region-list" aria-label="${t('全部区域')}">
-        <a class="map-link" href="atlas.html">
-          <img src="assets/thumbnails/atlas.webp" alt="">
-          <span>${t('展开全境图谱')}${icon('next')}</span>
-        </a>
-        ${groupButtons}
-      </aside>
-      <div class="directory-main">
-        <div class="directory-tabs">
-          ${tabs}
-          <span class="travel-total">${t('已到访 {0} / {1}', count, destinations.length)}</span>
-        </div>
-        <div class="directory-tools">
-          <input type="search" aria-label="${t('搜索地点')}" placeholder="${t('搜索地点或楼层')}" autocomplete="off">
-          <select aria-label="${t('全部区域')}">${options}</select>
-          <span role="status" class="result-total"></span>
-          <a class="atlas-mobile" href="atlas.html">${icon('map')}${t('图谱')}</a>
-        </div>
-        <div class="directory-results"></div>
-      </div>
-    </div>`);
-  const search = contents.querySelector('input');
-  const region = contents.querySelector('select');
-  const results = contents.querySelector('.directory-results');
-  const total = contents.querySelector('.result-total');
-  const list = destinations.map(({ id, key, name, floor, region, aliases }) => ({
-    id, key, name, floor, region, seen: visited.has(key),
-    target: arrival(key, visited),
-    aliases: [...aliases, normalize(places[key].name)],
-  }));
+export function installDirectory(locate) {
+  const $ = id => document.getElementById(id);
+  const panel = $('panel'), results = $('results'), search = $('query');
+  const area = $('area'), book = $('book');
+  const tabs = panel.querySelectorAll('[data-filter]');
+  let landmarks;
 
-  function row(stop) {
-    const { name, key, seen, target } = stop;
-    const current = here === key;
-    const status = current ? t('当前位置') : seen ? t('已到访') : t('未到访');
-    const hint = target === key ? stop.floor : approachHint(target);
-    return `<button data-go="${target}" data-place="${stop.id}" class="destination"
-        ${current ? 'aria-current="location"' : ''}>
-      <img loading="lazy" decoding="async" width="96" height="60"
-           src="assets/thumbnails/${target}.webp" alt="">
-      <span class="dest-info"><strong>${name}</strong><span>${hint}</span></span>
-      <span class="dest-state">${seen ? icon(current ? 'star' : 'log') : ''}${status}</span>
-    </button>`;
+  // Retain access to handwritten notes without ever resuming or updating a walk.
+  try {
+    const notes = JSON.parse(localStorage.getItem('hogwarts.walk.1'))?.notes;
+    for (const [index, text] of Object.entries(notes && typeof notes === 'object' ? notes : {})) {
+      if (!/^\d+$/.test(index) || typeof text !== 'string' || !text.trim()) continue;
+      const line = document.createElement('p');
+      line.textContent = text;
+      $('saved-notes').append(line);
+      $('saved-notes').hidden = false;
+    }
+  } catch { /* Map use doesn't depend on storage. */ }
+
+  function row({ stop, index }) {
+    const event = stop.items[index];
+    const button = document.createElement('button');
+    button.className = 'destination';
+    button.dataset.place = stop.id;
+    button.innerHTML = `<img loading="lazy" alt="" width="86" height="54">
+      <span><strong></strong><small></small></span><span class="dest-region"></span>`;
+    const image = button.querySelector('img');
+    image.src = stop.image(event).thumb;
+    image.classList.toggle('wash', !event?.art);
+    button.querySelector('strong').textContent = stop.name;
+    button.querySelector('small').textContent = event ? titleOf(event) : t('地点介绍');
+    button.querySelector('.dest-region').textContent = stop.floor;
+    button.onclick = () => {
+      panel.close();
+      locate(stop.key, index);
+    };
+    return button;
   }
 
   function render() {
-    const query = normalize(search.value);
-    const matches = list.filter(stop =>
-      (filter === 'all' || stop.seen === (filter === 'visited')) &&
-      (!query || stop.aliases.some(alias => alias.includes(query))));
-    const shown = matches.filter(stop => !region.value || stop.region === region.value);
-    contents.querySelectorAll('[data-region]').forEach(button => {
-      const group = button.dataset.region;
-      button.setAttribute('aria-pressed', group === region.value);
-      button.querySelector('span').textContent = matches.filter(s => !group || s.region === group).length;
-    });
-    total.textContent = shown.length === 1 ? t('共 1 处') : t('共 {0} 处', shown.length);
-    const extras = Object.values(approaches).filter(key => filter === 'visited' && visited.has(key) &&
-      !region.value && normalize(places[key].name).includes(query));
-    const extraLinks = extras.map(key =>
-      `<button data-go="${key}" ${here === key ? 'aria-current="location"' : ''}>${places[key].name}${icon('next')}</button>`).join('');
-    results.innerHTML = shown.map(row).join('') + (extras.length ?
-      `<div class="approach-list">${t('沿途走廊')}${extraLinks}</div>` : '');
-    if (!shown.length && !extras.length) {
-      const message = !query && !region.value && filter === 'new' ? t('全部地点都已到访。') : t('这里没有符合条件的地点。');
-      results.innerHTML = `<div class="directory-empty">${message}<button data-reset>${t('显示全部地点')}</button></div>`;
+    const matches = findPlaces({ query: search.value, region: area.value, book: book.value, landmarks });
+    $('result-total').textContent = matches.length === 1 ? t('共 1 处') : t('共 {0} 处', matches.length);
+    results.replaceChildren(...matches.map(row));
+    if (!matches.length) {
+      const empty = document.createElement('p');
+      empty.textContent = t('这里没有符合条件的地点。');
+      const reset = document.createElement('button');
+      reset.textContent = t('显示全部地点');
+      reset.onclick = () => {
+        search.value = area.value = book.value = '';
+        filter(false);
+        search.focus();
+      };
+      empty.append(reset);
+      results.append(empty);
     }
     results.scrollTop = 0;
   }
 
-  function chooseFilter(value) {
-    filter = value;
-    contents.querySelectorAll('[data-filter]').forEach(btn =>
-      btn.setAttribute('aria-pressed', btn.dataset.filter === value));
+  function filter(onlyBooks) {
+    landmarks = onlyBooks;
+    for (const tab of tabs) tab.setAttribute('aria-pressed', (tab.dataset.filter === 'books') === landmarks);
+    book.hidden = !landmarks;
+    if (!landmarks) book.value = '';
+    if (landmarks && area.value === 'film') area.value = '';
+    area.querySelector('[value=film]').hidden = landmarks;
+    render();
   }
 
-  search.oninput = render;
+  function open(onlyBooks) {
+    area.replaceChildren(new Option(t('全部区域'), ''),
+      ...Object.entries(regions).map(([id, name]) => new Option(t(name), id)));
+    book.replaceChildren(new Option(t('全部七部'), ''),
+      ...Object.entries(books).map(([id, name]) => new Option(bilingual(name), id)));
+    search.value = '';
+    filter(onlyBooks);
+    panel.showModal();
+    if (!onlyBooks) search.focus();
+    else panel.querySelector('[aria-pressed=true]').focus();
+  }
+
+  $('find').onclick = () => open(false);
+  $('landmarks').onclick = () => open(true);
+  $('close').onclick = () => panel.close();
+  panel.onclick = event => {
+    if (event.target !== panel) return;
+    const box = panel.getBoundingClientRect();
+    if (event.clientX < box.left || event.clientX > box.right ||
+        event.clientY < box.top || event.clientY > box.bottom) panel.close();
+  };
+  for (const tab of tabs) tab.onclick = () => filter(tab.dataset.filter === 'books');
+  area.onchange = book.onchange = search.oninput = render;
   search.onkeydown = event => {
-    if (event.key === 'Enter' && !event.isComposing && results.children.length === 1) {
-      // Don't forward this same Enter to the newly focused control.
+    if (event.key === 'Enter' && !event.isComposing) {
       event.preventDefault();
-      results.querySelector('button.destination')?.click();
+      results.querySelector('.destination')?.click();
     }
   };
-  region.onchange = render;
-  contents.querySelector('.directory-body').onclick = event => {
-    const button = event.target.closest('button');
-    if (!button || button.dataset.go) return;
-    event.stopPropagation();
-    if (button.hasAttribute('data-reset')) {
-      region.value = search.value = '';
-      chooseFilter('all');
-      search.focus();
-    } else if (button.dataset.filter) chooseFilter(button.dataset.filter);
-    else region.value = button.dataset.region;
-    render();
-  };
-  render();
-  if (filter === 'all' && matchMedia('(pointer: fine)').matches) search.focus();
-  results.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
 }

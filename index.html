@@ -6,8 +6,6 @@
   <meta name="theme-color" content="#f7f2df">
   <title>霍格沃茨地图</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="story.css">
-  <link rel="stylesheet" href="walk.css">
   <link rel="stylesheet" href="language.css">
   <link rel="stylesheet" href="directory.css">
   <link rel="stylesheet" href="map.css">
@@ -28,18 +26,8 @@
         <feColorMatrix values=".64 0 0 0 .36  0 .71 0 0 .29  0 0 .78 0 .22  0 0 0 1 0" result="ink"/>
         <feBlend in="ink" in2="wash" mode="multiply"/>
       </filter>
-      <symbol id="i-map" viewBox="0 0 28 28">
-        <path d="M2 6l8-3 8 3 8-3v19l-8 3-8-3-8 3zM10 3v19m8-16v19"/>
-        <path d="M5 17q2-6 6-4t8 0l3-3" stroke-dasharray="1 3"/>
-      </symbol>
       <symbol id="i-book" viewBox="0 0 28 28">
         <path d="M14 7Q10 3 2 4.5v18Q9 21 14 24q5-3 12-1.5v-18Q18 3 14 7v17M5 8q4-.6 6 1m6 0q2-1.6 6-1M5 11q4-.6 6 1m6 0q2-1.6 6-1"/>
-      </symbol>
-      <symbol id="i-mute" viewBox="0 0 28 28">
-        <path d="M3 10h5l6-6v20l-6-6H3ZM19 11l6 6m0-6-6 6"/>
-      </symbol>
-      <symbol id="i-sound" viewBox="0 0 28 28">
-        <path d="M3 10h5l6-6v20l-6-6H3ZM18 9q4 5 0 10m4-14q8 9 0 18"/>
       </symbol>
       <symbol id="i-full" viewBox="0 0 28 28">
         <path d="M4 10V4h6m8 0h6v6m0 8v6h-6m-8 0H4v-6"/>
@@ -54,33 +42,21 @@
       <symbol id="i-search" viewBox="0 0 28 28">
         <circle cx="12" cy="12" r="8.5"/><path d="m18 18 7 7"/>
       </symbol>
-      <symbol id="i-log" viewBox="0 0 28 28">
-        <path fill="currentColor" stroke="none" d="M5 14c-2-5-4-12 1-13s7 8 5 12l-6 1Zm1 2 6-1v4q-4 3-6 0ZM17 20c-1-5 0-14 5-13s4 8 1 14Zm-1 2 6 1v3q-4 3-6 0Z"/>
-      </symbol>
       <symbol id="i-close" viewBox="0 0 28 28"><path d="M6 6l16 16M22 6 6 22"/></symbol>
       <symbol id="i-back" viewBox="0 0 28 28"><path d="M25 14H3m9-8-9 8 9 8"/></symbol>
       <symbol id="i-next" viewBox="0 0 40 18">
         <path d="M1 9h36M27 3l10 6-10 6M8 6l5 3-5 3"/>
       </symbol>
-      <symbol id="i-star" viewBox="0 0 44 44">
-        <circle cx="22" cy="22" r="17" stroke-width=".9" stroke-dasharray="21 5.7" transform="rotate(10 22 22)"/>
-        <path d="m22 5 3 14 10 3-10 3-3 14-3-14-10-3 10-3z" fill="currentColor" stroke="none"/>
-      </symbol>
-      <symbol id="flourish" viewBox="0 0 180 24">
-        <path d="m0 12 135-.8 13 .8-13 .8Z" fill="currentColor"/>
-        <path d="M98 12q30-1 38-6 9-5 15 6-6 11-15 6-8-5-38-6m47 0 12-5 11 5-11 5z" fill="none" stroke="currentColor" stroke-width=".85"/>
-        <path fill="currentColor" d="m157 8 3 4-3 4-3-4zm17-3q.5 6 6 7-5.5 1-6 7-.5-6-6-7 5.5-1 6-7"/>
-      </symbol>
     </defs>
   </svg>
-  <main id="world" hidden>
+  <main id="world">
     <div class="map-bar">
       <div class="map-search">
         <button id="find" aria-label="查找地点" aria-haspopup="dialog">
-          <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n>搜索地点或楼层</span>
+          <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n>搜索地点或情节</span>
         </button>
-        <button id="footsteps" aria-haspopup="dialog" title="我的足迹">
-          <svg class="icon" aria-hidden="true"><use href="#i-log"/></svg><span></span>
+        <button id="landmarks" aria-haspopup="dialog">
+          <svg class="icon bookmark" aria-hidden="true"><use href="#i-book"/></svg><span data-i18n>原著景点</span>
         </button>
       </div>
       <div class="map-layers" role="group" aria-label="切换地图">
@@ -90,7 +66,14 @@
         <button data-layer="hogsmeade" data-i18n>霍格莫德</button>
         <button data-layer="film" data-i18n>电影建筑</button>
       </div>
-      <div id="map-tools"></div>
+      <div id="map-tools">
+        <div id="language"></div>
+        <span class="separator"></span>
+        <button id="labels" aria-label="显示地名" title="显示地名" aria-pressed="true">
+          <svg class="icon"><use href="#i-eye"/></svg>
+        </button>
+        <button id="full" title="全屏" aria-label="全屏"><svg class="icon"><use href="#i-full"/></svg></button>
+      </div>
     </div>
     <section id="terrain" aria-label="交互地图">
       <div id="map-camera">
@@ -110,92 +93,70 @@
         <button id="recenter" aria-label="重置视图" title="重置视图"><svg class="icon"><use href="#i-compass"/></svg></button>
         <button id="solid" aria-label="立体视图" title="立体视图" aria-pressed="false">3D</button>
       </div>
-      <button id="resume" hidden><svg class="icon"><use href="#i-back"/></svg><span></span></button>
     </section>
     <div class="map-brand">
       <img src="assets/compass-rose.png" alt="" width="92" height="92">
       <div><h1 data-i18n>霍格沃茨地图</h1>
-        <span id="map-version"></span>
         <a href="atlas.html"><span data-i18n>全境图谱</span><svg class="icon next"><use href="#i-next"/></svg></a>
       </div>
     </div>
     <aside id="map-place" aria-labelledby="stop-name" hidden>
-      <button id="dismiss" aria-label="收起地点详情"><svg class="icon"><use href="#i-close"/></svg></button>
-      <div id="stop-more" hidden>
-        <p id="stop-summary"></p>
-        <div id="nearby"></div>
+      <div class="place-header">
+        <h2 id="stop-name"></h2>
+        <span id="stop-floor"></span>
+        <button id="dismiss" aria-label="收起地点详情"><svg class="icon"><use href="#i-close"/></svg></button>
       </div>
-      <div class="map-preview">
-        <button id="stop-info" aria-expanded="false" aria-controls="stop-more" title="地点详情">
-          <img id="stop-art" alt="" width="64" height="52">
-          <span aria-live="polite" aria-atomic="true"><strong id="stop-name"></strong><span id="stop-floor"></span></span>
-          <svg class="icon" aria-hidden="true"><path d="m4 13 6-6 6 6"/></svg>
+      <div class="place-content">
+        <button id="enlarge" aria-label="放大插画" aria-haspopup="dialog">
+          <img id="stop-art" alt="">
+          <svg class="icon"><use href="#i-full"/></svg>
         </button>
-        <button id="enter" aria-describedby="stop-name"><span></span><svg class="icon next"><use href="#i-next"/></svg></button>
+        <div class="place-copy">
+          <div id="chapter" aria-live="polite" aria-atomic="true">
+            <p id="stop-source"></p>
+            <h3 id="stop-title"></h3>
+            <p id="stop-summary"></p>
+          </div>
+          <div class="place-links">
+            <label id="other-events" hidden>
+              <svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>
+              <span></span>
+              <select id="episode" aria-label="切换此处的原著情节"></select>
+            </label>
+            <a id="research"><span data-i18n>地点考据</span><svg class="icon next"><use href="#i-next"/></svg></a>
+          </div>
+        </div>
       </div>
     </aside>
   </main>
-  <main id="story" data-walking hidden>
-    <div id="stage"></div>
-    <canvas id="motes" aria-hidden="true"></canvas>
-    <div id="lens" hidden aria-hidden="true"></div>
-    <header>
-      <div class="location">
-        <svg class="dial" viewBox="0 0 72 72" aria-hidden="true">
-          <g fill="none" stroke="currentColor" stroke-width=".85">
-            <circle cx="36" cy="36" r="28" stroke-dasharray="36 8" transform="rotate(8 36 36)"/>
-            <circle cx="36" cy="36" r="25"/>
-            <circle cx="36" cy="36" r="31" stroke-dasharray=".8 3.26"/>
-            <path d="M36 1l3 9-3 5-3-5zM36 71l3-9-3-5-3 5zM1 36l9-3 5 3-5 3zM71 36l-9-3-5 3 5 3z"/>
-          </g>
-          <g fill="currentColor">
-            <path id="moon" d="M38 19a17 17 0 1 0 14 24A15 15 0 0 1 38 19"/>
-            <path id="sun" d="M36 18 39 28 49 23 44 33 54 36 44 39 49 49 39 44 36 54 33 44 23 49 28 39 18 36 28 33 23 23 33 28Z"/>
-            <path id="stars" d="M44 22q1 7 6 8-5 1-6 8-1-7-6-8 5-1 6-8M35 32q.4 3 3 4-2.6 1-3 4-.4-3-3-4 2.6-1 3-4"/>
-          </g>
-        </svg>
-        <div><h1 id="place"></h1><span id="english" lang="en"></span></div>
-      </div>
-      <nav aria-label="漫游工具">
-        <button id="map" aria-label="地图" title="地图 (M)" aria-keyshortcuts="M"><svg class="icon"><use href="#i-map"/></svg><span data-i18n>地图</span><span id="map-total" aria-hidden="true"></span></button>
-        <button id="journal" aria-label="手记" aria-haspopup="dialog"><svg class="icon"><use href="#i-book"/></svg><span data-i18n>手记</span></button>
-        <div id="utilities">
-          <div id="language"></div>
-          <span class="separator"></span>
-          <button id="sound" title="开启环境声" aria-label="开启环境声" aria-pressed="false"><svg class="icon"><use href="#i-mute"/></svg></button>
-          <button id="full" title="全屏" aria-label="全屏"><svg class="icon"><use href="#i-full"/></svg></button>
-        </div>
-      </nav>
-    </header>
-    <div id="ways" role="group" aria-label="沿路探索"></div>
-    <div id="sights" role="group" aria-label="观察场景"></div>
-    <section id="reading" aria-label="沿途见闻">
-      <div id="page" aria-live="polite" aria-atomic="true">
-        <h2>
-          <svg aria-hidden="true"><use href="#flourish"/></svg>
-          <span id="caption"></span>
-          <svg aria-hidden="true"><use href="#flourish"/></svg>
-        </h2>
-        <p id="lines"></p>
-      </div>
-      <label id="finder" hidden><span data-i18n>调焦</span><input type="range" id="focal" min="0" max="100" step="1" value="10" aria-label="调节望远镜焦距"></label>
-      <div id="choices"></div>
-    </section>
-    <footer>
-      <button id="lookup" aria-label="查找地点" aria-haspopup="dialog"><svg class="icon"><use href="#i-search"/></svg><span data-i18n>查找地点</span></button>
-      <button id="backtrack" hidden><svg class="icon"><use href="#i-back"/></svg><span></span></button>
-      <button id="hide" aria-label="隐藏界面" title="隐藏界面 (H)"><svg class="icon"><use href="#i-eye"/></svg><span data-i18n>隐藏界面</span></button>
-    </footer>
-    <button id="restore" hidden aria-label="显示界面"></button>
-  </main>
-  <div id="notice" role="status"><noscript>请开启 JavaScript 继续漫游，或查阅<a href="docs/scene-sources.md">书影依据</a>。</noscript></div>
-  <dialog id="panel" aria-labelledby="panel-title">
-    <div class="panel-head">
-      <h2 id="panel-title"></h2>
-      <button id="close" aria-label="关闭" autofocus><svg class="icon"><use href="#i-close"/></svg></button>
+  <dialog id="panel" aria-label="查找地点">
+    <div class="directory-head">
+      <button data-filter="all" data-i18n>全部地点</button>
+      <button data-filter="books">
+        <svg class="icon bookmark" aria-hidden="true"><use href="#i-book"/></svg><span data-i18n>原著景点</span>
+      </button>
+      <button id="close" aria-label="关闭"><svg class="icon"><use href="#i-close"/></svg></button>
     </div>
-    <div id="contents"></div>
+    <div class="directory-tools">
+      <label>
+        <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+        <input type="search" id="query" aria-label="搜索地点或情节" placeholder="搜索地点或情节" autocomplete="off">
+      </label>
+      <div>
+        <select id="area" aria-label="全部区域"></select>
+        <select id="book" aria-label="按原著筛选"></select>
+        <span id="result-total" role="status"></span>
+      </div>
+    </div>
+    <div id="results"></div>
+    <details id="saved-notes" hidden><summary data-i18n>旧版附言</summary></details>
   </dialog>
-  <script type="module" src="js/story.js"></script>
+  <dialog id="picture" aria-label="查看插画">
+    <img alt="">
+    <button aria-label="关闭" autofocus><svg class="icon"><use href="#i-close"/></svg></button>
+  </dialog>
+  <noscript>请开启 JavaScript 查看地图。</noscript>
+  <div id="notice" role="status"></div>
+  <script type="module" src="js/map-page.js"></script>
 </body>
 </html>

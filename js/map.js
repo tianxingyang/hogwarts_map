@@ -1,13 +1,10 @@
-import { approachHint, arrival, byKey, countVisited, destinations, regions } from './destinations.js';
-import { approaches, walks } from '../data/walk.js';
+import { byKey, regions } from './destinations.js';
 import { CASTLE_FLOOR_ORDER, getAdjacentFloors } from '../data/castle_spatial.js';
 import { t, locale } from './i18n.js';
-import { MAP_VERSION } from './walk.js';
 import { castlePlan, castleRoof } from './castle-plan.js';
 import { createModel, storey } from './castle-model.js';
 import { bounds, campus, filmPlan, filmSites, renderSurvey, shore, sites } from './survey.js';
 
-const roomAt = key => Object.keys(approaches).find(room => approaches[room] === key) ?? key;
 const clamp = (n,min,max) => Math.min(max, Math.max(min,n));
 const isFloor = id => CASTLE_FLOOR_ORDER.includes(id);
 const district = id => isFloor(id) ? 'castle' : id;
@@ -30,62 +27,21 @@ export function mapLayout(region) {
   return { width:3200, height:2000, pins };
 }
 
-// Paths with a common landing can meet at their last shared turn. The two
-// entrances underground are independent, so never draw a line between them.
-function routeTo(pin, from) {
-  const full = p => [...p.route,(p.x-campus.x)/campus.scale,(p.y-campus.y)/campus.scale];
-  if (!pin?.route?.length) return [];
-  const route = full(pin);
-  if (!from?.route?.length || from===pin) return route;
-  const start = full(from);
-  let i = 0;
-  while (i < start.length && start[i]===route[i] && start[i+1]===route[i+1]) i+=2;
-  if (!i) return route;
-  const points = [];
-  for (let j=start.length-2; j>=i; j-=2) points.push(start[j],start[j+1]);
-  points.push(...route.slice(i-2));
-  // Skip a detour back to the landing when both doors share a straight hall.
-  for (let j=points.length-6; j>=0; j-=2) {
-    if (points[j]===points[j+2] && points[j]===points[j+4] ||
-        points[j+1]===points[j+3] && points[j+1]===points[j+5]) points.splice(j+2,2);
-  }
-  return points;
-}
-
-function footprints(route) {
-  let along = 6, side = 1;
-  const marks = [];
-  for (let i=2; i<route.length; i+=2) {
-    const x=route[i-2], y=route[i-1], dx=route[i]-x, dy=route[i+1]-y;
-    const length=Math.hypot(dx,dy);
-    const angle=Math.atan2(dy,dx);
-    while (along<length) {
-      const px=x+along*Math.cos(angle)-side*4*Math.sin(angle);
-      const py=y+along*Math.sin(angle)+side*4*Math.cos(angle);
-      marks.push(`translate(${px.toFixed(1)} ${py.toFixed(1)}) rotate(${Math.round(angle*180/Math.PI)+90+side*8}) scale(${side} 1)`);
-      side=-side;
-      along+=18;
-    }
-    along-=length;
-  }
-  return marks.map((transform,i)=>`<path transform="${transform}" style="--step:${(i/marks.length).toFixed(3)}"
-    d="M-3 2C-2-1-5-7 0-8S4-1 2 2ZM-3 4H2V7Q-1 9-3 7Z"/>`).join('');
-}
-export function createMap({ walk, enter, cancelPending }) {
+export function createMap(showPlace) {
   const $ = id => document.getElementById(id);
   const camera = $('map-camera'), sheet = $('map-sheet'), names = $('map-names');
   const floor = $('map-floor'), card = $('map-place');
   const tabs = document.querySelectorAll('[data-layer]');
   const pointers = new Map();
-  let places, here, selected, region, plan, building;
-  let pins = [], controls = [], width, height, scale, fit, x, y;
+  let selected, region, plan, building, returnView;
+  let showLabels = true;
+  let pins = [], controls = [], width, height, scale, fit, x, y, viewport;
   let start, dragged, settle;
   // In relief the flat view is tipped about the middle of the screen.
   let solid = false, orbit, tilt = 54, bearing = -18, optics = '', lens, reach, drop = 0;
   let model, built, tween = 0, shown = [];
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const navTime = parseFloat(getComputedStyle(camera).getPropertyValue('--t-nav'));
-  $('map-version').textContent = 'v' + MAP_VERSION;
 
   function init() {
     sheet.innerHTML = `<svg class="land" viewBox="0 0 3200 2000" aria-hidden="true">
@@ -94,7 +50,7 @@ export function createMap({ walk, enter, cancelPending }) {
          transform="translate(${campus.x} ${campus.y}) scale(${campus.scale})">${castleRoof()}</g></svg>`;
     building = $('building');
     // Let the browser cache terrain as one scalable image. Only the school,
-    // lettering and the route change while panning and moving between floors.
+    // lettering and the active room change while panning and moving between floors.
     const image = new Image(4080,2880);
     const terrain = renderSurvey();
     const svg = `<svg xmlns="${building.namespaceURI}" viewBox="-440 -440 4080 2880">${terrain}</svg>`;
@@ -124,7 +80,7 @@ export function createMap({ walk, enter, cancelPending }) {
       $('upper-floor').disabled = !above;
       $('lower-floor').disabled = !below;
     }
-    building.innerHTML = plan.drawing + '<g id="ink-steps" fill="#8d261c" pointer-events="none"></g>';
+    building.innerHTML = plan.drawing;
     lettering();
   }
 
@@ -165,11 +121,12 @@ export function createMap({ walk, enter, cancelPending }) {
   }
 
   function namePin(key, button) {
-    let title = key==='castle' ? t('霍格沃茨城堡') : places[key].name;
-    if (key==='hogsmeade-village' && region!=='hogsmeade') title = t('霍格莫德村');
-    button.firstChild.textContent = title;
-    button.setAttribute('aria-label',key==='castle' ? title :
-      title+' · '+t(walk.visited.has(key)?'已到访':'未到访'));
+    const stop = byKey.get(key);
+    let title = key === 'castle' ? t('霍格沃茨城堡') : stop.name;
+    if (key === 'hogsmeade-village' && region !== 'hogsmeade') title = t('霍格莫德村');
+    button.querySelector('span').textContent = title;
+    button.setAttribute('aria-label', stop?.featured ? title + ' · ' + t('原著景点') : title);
+    if (stop) button.setAttribute('aria-pressed', key === selected);
   }
 
   function lettering() {
@@ -191,15 +148,20 @@ export function createMap({ walk, enter, cancelPending }) {
       pin.area = area;
       button.classList.toggle('area-name',area);
       button.classList.toggle('inside',pin.level === undefined);
-      const seen = walk.visited.has(key);
-      button.classList.toggle('visited',seen);
-      if (!isCastle && arrival(key,walk.visited) === here) button.setAttribute('aria-current','location');
-      button.append(document.createElement('span'));
+      pin.featured = byKey.get(key)?.featured;
+      const title = document.createElement('b');
+      title.className = 'pin-title';
+      if (pin.featured) {
+        button.classList.add('landmark');
+        title.innerHTML = '<svg class="icon bookmark" aria-hidden="true"><use href="#i-book"/></svg>';
+      }
+      title.append(document.createElement('span'));
+      button.append(title);
       namePin(key,button);
       if (area && locale !== 'en') {
         const english = document.createElement('small');
         english.lang = 'en';
-        english.textContent = isCastle ? 'Hogwarts Castle' : key==='hogsmeade-village' ? 'Hogsmeade' : places[key].en;
+        english.textContent = isCastle ? 'Hogwarts Castle' : key==='hogsmeade-village' ? 'Hogsmeade' : byKey.get(key).en;
         button.append(english);
       }
       button.onfocus = () => { if (button.matches(':focus-visible')) reveal(pin); };
@@ -232,9 +194,21 @@ export function createMap({ walk, enter, cancelPending }) {
 
   function reserveControls() {
     const view = camera.getBoundingClientRect();
-    controls = [...document.querySelectorAll('.map-layers, .map-search, #map-tools, .map-zoom, .map-levels, .map-levels span, #resume, .map-brand, #map-place')]
+    controls = [...document.querySelectorAll('.map-layers, .map-search, #map-tools, .map-zoom, .map-levels, .map-levels span, .map-brand, #map-place')]
       .map(el=>el.getBoundingClientRect()).filter(r=>r.width)
       .map(r=>({ x:r.left-view.left+r.width/2, y:r.top-view.top+r.height/2, w:r.width/2+4, h:r.height/2+4 }));
+    // When a card covers part of the sheet, pinch, zoom and automatic floor
+    // selection use the same visible centre that we used to locate its pin.
+    let left = 12, right = width - 60, bottom = height - 32;
+    const top = (floor.parentElement.hidden ? document.querySelector('.map-bar') :
+      floor.parentElement).getBoundingClientRect().bottom + 8;
+    if (!card.hidden) {
+      const box = card.getBoundingClientRect();
+      if (box.width > width * .7) bottom = box.top - 8;
+      else if (box.left < width/2) left = box.right + 8;
+      else right = box.left - 8;
+    }
+    viewport = { left, right, top, bottom, cx: (left+right)/2, cy: (top+bottom)/2 };
   }
 
   function underControl(cx, cy, w, h) {
@@ -267,17 +241,22 @@ export function createMap({ walk, enter, cancelPending }) {
     const indoor = isFloor(region) || region === 'film';
     const boxes = [];
     const level = scale>1.05 || region==='hogsmeade' ? 2 : scale>.57 || region==='grounds' ? 1 : 0;
-    for (const pin of pins) {
+    // Reserve the chosen label first. Show a few illustrated landmarks even
+    // at overview scale, then use collision detection for the smaller names.
+    const priority = selected && pins.find(pin => pin.key === selected);
+    const ordered = priority ? [priority, ...pins.filter(p => p !== priority)] : pins;
+    for (const pin of ordered) {
       const {key,button} = pin;
       const focus = selected === key;
       const room = pin.level === undefined;
-      const visible = room ? indoor : key==='castle' ? !indoor : focus || pin.level <= level;
+      const overview = key === 'event-harry-patronus' || key === 'whomping-willow';
+      const visible = room ? indoor : key==='castle' ? !indoor : focus || overview || pin.level <= level;
       const [px,py] = spot(pin);
       const off = !visible || px<5 || px>width-5 || py<5 || py>height-5 ||
         !room && !focus && key!=='castle' && (drop>0 ? eclipsed(px,py) :
           solid && model && !indoor && [.2,.4,.6].some(part=>eclipsed(px,py,part*roof)));
       button.classList.toggle('outside',off);
-      button.tabIndex = visible ? 0 : -1;
+      button.tabIndex = visible && showLabels ? 0 : -1;
       // A newly visible name must start at its old geographic position.
       if (off) {
         button.style.transform = `translate3d(${px}px,${py}px,0)`;
@@ -291,7 +270,7 @@ export function createMap({ walk, enter, cancelPending }) {
         boxes.some(b=>Math.abs(b.x-cx)<b.w+w && Math.abs(b.y-cy)<b.h+h-5);
       let cy = py+shift;
       if (shift && blocked(cy)) cy = py-shift;
-      const compact = !focus && blocked(cy);
+      const compact = blocked(cy);
       if (compact && (underControl(px,py,14,14) ||
           boxes.some(b=>Math.abs(b.x-px)<b.w+9 && Math.abs(b.y-py)<b.h+9))) {
         button.classList.add('outside');
@@ -322,7 +301,7 @@ export function createMap({ walk, enter, cancelPending }) {
       settle = setTimeout(settleCamera, navTime);
     }
     // Leave room to move a station at the edge clear of the place preview.
-    const margin = Math.min(160,410*scale);
+    const margin = selected ? Math.max(width,height)/2 : Math.min(160,410*scale);
     const bound = (v,size,span) => {
       const edge = Math.min(0,(size-span)/2);
       return clamp(v,(size-span)/2+edge-margin,(size-span)/2-edge+margin);
@@ -330,16 +309,17 @@ export function createMap({ walk, enter, cancelPending }) {
     x = bound(x,width,3200*scale);
     y = bound(y,height,2000*scale);
     if (follow) {
-      const cx = (width/2-x)/scale, cy = (height/2-y)/scale;
+      const [fx,fy] = selected ? flat(viewport.cx,viewport.cy) : [width/2, height/2];
+      const cx = (fx-x)/scale, cy = (fy-y)/scale;
       const close = scale>=Math.max(.65,Math.min(width/1200,height/780));
       const overSchool = cx>1090 && cx<2010 && cy>428 && cy<1050;
       let next = 'world';
-      if (close && overSchool) next = plan.id;
-      else if (scale>fit*1.24) next = cx>1950 && cy>916 ? 'hogsmeade' : 'grounds';
+      if (close && overSchool && (!solid || isFloor(region) || region==='film')) next = plan.id;
+      else if (scale>overviewScale()*1.15) next = cx>1950 && cy>916 ? 'hogsmeade' : 'grounds';
       if (next!==region) {
+        const previousLayer = byKey.get(selected)?.region;
         setRegion(next);
-        if (selected && !pins.some(pin=>pin.key===selected)) preview(null);
-        else trace();
+        if ((isFloor(previousLayer) || previousLayer === 'film') && previousLayer !== region) preview(null);
       }
     }
     camera.classList.toggle('glide',animate && !solid);
@@ -377,18 +357,23 @@ export function createMap({ walk, enter, cancelPending }) {
     })(began);
   }
 
+  function overviewScale() {
+    return Math.max(fit,Math.min(width/1600,height/2050));
+  }
+
   function frame(animate) {
     const [left,top,w,h] = bounds[district(region)];
     const phone = width<=860 && height>530;
     const available = height-(height<460 ? 74 : phone ? 224 : 118);
     scale = Math.max(fit,Math.min(available/h,width/w*(width<520?2:1.2)));
-    if (region==='world') scale = Math.max(fit,Math.min(width/1600,height/2050));
+    if (region==='world') scale = overviewScale();
     x = width/2-(left+w/2)*scale;
     y = height/2-(top+h/2)*scale+(phone && isFloor(region) ? 48 : 0);
     project(animate);
   }
 
-  function zoom(value,cx=width/2,cy=height/2,animate=true) {
+  function zoom(value,cx=selected ? viewport.cx : width/2,cy=selected ? viewport.cy : height/2,animate=true) {
+    returnView = null;
     const next = clamp(value,fit,5);
     [cx,cy] = flat(cx,cy);
     x = cx+(x-cx)*next/scale;
@@ -411,69 +396,62 @@ export function createMap({ walk, enter, cancelPending }) {
     scale = matrix.a;
   }
 
-  function reveal(pin) {
+  function reserveCard() {
+    $('terrain').style.setProperty('--preview-height',card.offsetHeight+'px');
+    reserveControls();
+  }
+
+  // Keep the selected location in the unobstructed part of the map.
+  // Only a move made for the card is undone on dismissal. User pans stay put.
+  function reveal(pin, center = false, animate = true) {
     if (!pin) return;
+    const { left, right, top, bottom, cx, cy } = viewport;
     const [px,py] = spot(pin);
-    if (px>pin.w/2+16 && px<width-pin.w/2-54 && py>115 && py<height-134 &&
-        !underControl(px,py,pin.w/2,pin.h/2)) return;
-    x = width/2-pin.x*scale;
-    y = height/2-pin.y*scale;
-    project(true);
+    const pad = pin.w/2+5, gap = pin.h/2+8;
+    if (!center && px>left+pad && px<right-pad && py>top+gap && py<bottom-gap &&
+        !underControl(px,py,pad,gap)) return;
+    if (!center && selected && !returnView) returnView = [x,y];
+    const plane = pin.level === undefined ? 0 : -drop * scale;
+    const [fx,fy] = flat(cx, cy, plane);
+    x = fx-pin.x*scale;
+    y = fy-pin.y*scale;
+    project(animate);
   }
 
-  function expand(value) {
-    $('stop-info').setAttribute('aria-expanded',value);
-    $('stop-more').hidden = !value;
-  }
-
-  function trace() {
-    if (!isFloor(region)) return;
-    const trail = plan.pins.find(pin=>pin.key===(selected ?? 'stairs'));
-    const origin = plan.pins.find(pin=>pin.key===here);
-    $('ink-steps').innerHTML = footprints(routeTo(trail,origin));
-  }
-
-  function preview(key) {
-    cancelPending();
-    selected = key;
+  function preview(key, index = 0, center = false, animate = true) {
+    const pin = pins.find(pin => pin.key === key);
     const stop = byKey.get(key);
-    const target = stop && arrival(key,walk.visited);
-    $('resume').hidden = !here || target===here;
-    for (const pin of pins) {
-      pin.button.setAttribute('aria-pressed',pin.key===key);
-      pin.zone?.classList.toggle('chosen',pin.key===key);
+    selected = key;
+    for (const marker of pins) {
+      if (marker.key !== 'castle') marker.button.setAttribute('aria-pressed',marker === pin);
+      marker.zone?.classList.toggle('chosen',marker === pin);
     }
-    trace();
-    card.hidden = !stop;
-    expand(false);
-    if (!stop) return labels();
-    const current = target===here;
-    $('stop-art').src = `assets/thumbnails/${target}.webp`;
-    $('stop-name').textContent = places[current?target:key].name;
-    $('stop-floor').textContent = `${t(regions[stop.region])} · ${t(current?'当前位置':walk.visited.has(key)?'已到访':'未到访')}`;
-    $('stop-summary').textContent = target!==key ? approachHint(target) : stop.summary;
-    $('enter').querySelector('span').textContent = t(current?'继续漫游':key!==target?'前往走廊':'进入场景');
-    $('enter').onclick = () => enter(target);
-    $('nearby').innerHTML = walks[key].paths.map(route=>{
-      const to = roomAt(route.to);
-      return `<button data-preview="${to}">${places[to].name}</button>`;
-    }).join('');
-    reveal(pins.find(pin=>pin.key===key));
+    if (pin) card.dataset.side = spot(pin)[0] < width/2 ? 'right' : 'left';
+    showPlace(stop, index);
+    reserveCard();
+    if (stop) reveal(pin, center, animate);
+    else if (returnView) {
+      [x,y] = returnView;
+      returnView = null;
+      project(animate);
+    }
     labels();
   }
 
-  function browse(layer,key,animate=true) {
+  function browse(layer, animate = true) {
+    returnView = null;
     setRegion(layer);
-    selected = key;
+    preview(null);
     frame(animate);
-    preview(key);
   }
 
-  function locate(key) {
+  function locate(key, index = 0, animate = true) {
     const layer = byKey.get(key).region;
-    if (region===layer) preview(key);
-    else browse(layer,key);
-    $('enter').focus({preventScroll:true});
+    returnView = null;
+    setRegion(layer);
+    frame(false);
+    preview(key, index, true, animate);
+    if (animate) $('dismiss').focus({preventScroll:true});
   }
 
   // Labels are offset from the thing they name. A tap on the roof or shore
@@ -506,9 +484,10 @@ export function createMap({ walk, enter, cancelPending }) {
   };
   // Floors share one footprint. Keep the spot under the reader's finger.
   function changeFloor(layer) {
+    returnView = null;
     setRegion(layer);
-    if (solid) project(true);
     preview(null);
+    if (solid) project(true);
   }
   floor.onchange = () => changeFloor(floor.value);
   $('upper-floor').onclick = () => changeFloor(getAdjacentFloors(region).above);
@@ -524,28 +503,44 @@ export function createMap({ walk, enter, cancelPending }) {
     const key = marker?.dataset.pin ?? marker?.dataset.room ?? (raised ? 'castle' : featureAt(event));
     if (key==='castle') return browse(floor.value);
     if (!key) return preview(null);
-    if (key===selected) return $('enter').click();
-    const area = byKey.get(key).region;
-    if (area==='hogsmeade' && region!=='hogsmeade' || isFloor(area)&&!isFloor(region)) return locate(key);
+    if (key === selected) return;
     preview(key);
+    if (!event.detail && event.type === 'click') $('dismiss').focus({ preventScroll:true });
   }
   // A tap after a pan need not produce a synthetic click. Handle pointing
   // at release, and leave click for keyboards and assistive activation.
   camera.onclick = event => { if (!event.detail) selectAt(event); };
-  $('dismiss').onclick = () => preview(null);
-  $('stop-info').onclick = () => expand($('stop-more').hidden);
-  $('nearby').onclick = event => {
-    const key = event.target.closest('button')?.dataset.preview;
-    if (key) locate(key);
+  // A touch release can put the new card under that very finger. Suppress
+  // the browser's later compatibility click on the illustration or its links.
+  camera.addEventListener('touchend', event => {
+    if (event.cancelable) event.preventDefault();
+  }, { passive: false });
+  function dismiss() {
+    const button = pins.find(pin => pin.key === selected)?.button;
+    const keyboard = card.contains(document.activeElement);
+    preview(null);
+    if (keyboard) (button && showLabels && !button.classList.contains('outside') ? button : $('find')).focus({preventScroll:true});
+  }
+  $('dismiss').onclick = dismiss;
+  $('labels').onclick = () => {
+    showLabels = !showLabels;
+    names.hidden = !showLabels;
+    $('labels').setAttribute('aria-pressed', showLabels);
+    if (showLabels) {
+      measure();
+      labels();
+    }
   };
   $('closer').onclick = () => zoom(scale*1.4);
   $('farther').onclick = () => zoom(scale/1.4);
   $('recenter').onclick = () => {
+    returnView = null;
     [tilt,bearing] = [54,-18];
     aim();
     frame(true);
   };
   $('solid').onclick = () => {
+    returnView = null;
     solid = !solid;
     $('solid').setAttribute('aria-pressed',solid);
     // The sheet tips at once. The model stands up on it when its photographs have arrived.
@@ -593,6 +588,7 @@ export function createMap({ walk, enter, cancelPending }) {
     const next = gesture();
     if (!dragged && pointers.size === 1 && Math.hypot(next.x - start.x, next.y - start.y) < 5) return;
     if (!dragged) takeControl();
+    returnView = null;
     dragged = true;
     if (orbit) {
       bearing += (next.x - start.x) * .3;
@@ -624,54 +620,41 @@ export function createMap({ walk, enter, cancelPending }) {
 
   new ResizeObserver(() => {
     if (plan && camera.clientWidth && (width!==camera.clientWidth || height!==camera.clientHeight)) {
+      returnView = null;
       measure();
       frame(false);
-      if (selected) reveal(pins.find(pin=>pin.key===selected));
+      if (selected) reveal(pins.find(pin=>pin.key===selected), true, false);
     }
   }).observe(camera);
   const clearance = new ResizeObserver(() => {
     if (!plan || !camera.clientWidth) return;
-    $('terrain').style.setProperty('--preview-height',card.offsetHeight+'px');
-    reserveControls();
+    reserveCard();
     labels();
   });
-  for (const el of [card, $('resume'), floor.parentElement, $('map-tools')]) clearance.observe(el);
+  for (const el of [card, floor.parentElement, $('map-tools')]) clearance.observe(el);
 
-  function translate(data) {
-    places = data;
-    if (!building) init();
-    else {
-      for (const option of floor.options) option.textContent=t(regions[option.value]);
-      lettering();
-    }
-    if (here) $('resume').querySelector('span').textContent = t('返回{0}',places[here].name);
-    const count = countVisited(walk.visited);
-    $('footsteps').querySelector('span').textContent = `${count} / ${destinations.length}`;
-    $('footsteps').setAttribute('aria-label',t('已到访 {0} / {1}',count,destinations.length));
-  }
   return {
     locate,
-    show(data, location, overview) {
-      here = location;
-      translate(data);
-      const key = roomAt(here);
-      if (overview || !key) return browse('world',null,false);
-      const target = byKey.get(key).region;
-      if (region===target || (region==='world' && sites[key])) {
-        project();
-        preview(key);
-      } else browse(target,key,false);
+    refreshCard() {
+      reserveCard();
+      labels();
     },
-    translate(data) {
-      translate(data);
+    show(stop, index) {
+      init();
+      if (stop) locate(stop.key, index, false);
+      else browse('world', false);
+    },
+    translate() {
+      for (const option of floor.options) option.textContent = t(regions[option.value]);
+      lettering();
+      reserveCard();
       project();
-      preview(selected);
     },
     keydown(event) {
       if (event.key==='+' || event.key==='=') $('closer').click();
       if (event.key==='-') $('farther').click();
       if (event.key==='0') $('recenter').click();
-      if (event.key==='Escape' && selected) preview(null);
+      if (event.key==='Escape' && selected) dismiss();
     },
   };
 }

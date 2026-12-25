@@ -1,12 +1,12 @@
 export const app = {
-  '在自由探索中前往': 'Visit in free exploration',
+  '在地图上查看': 'View on map',
   '精选导览与全部地点': 'Highlights and all places',
   '精选导览': 'Highlights',
   '全部地点': 'All places',
   // Atlas shell
   '霍格沃茨全境立体图卷 · 空间考据与建筑图谱': 'Hogwarts Atlas · The Castle and Its Grounds',
   '霍格沃茨图谱': 'Hogwarts Atlas',
-  '返回漫游': 'Back to the story',
+  '返回地图': 'Back to map',
   '搜索地点、楼层或密道…': 'Find a place, floor or passage…',
   '搜索霍格沃茨地点或路线': 'Search Hogwarts places and routes',
   '方位与图例': 'Map key',

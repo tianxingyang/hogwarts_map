@@ -1,55 +1,43 @@
 # 霍格沃茨地图
 
-**[展开全境](https://tianxingyang.github.io/hogwarts_map/#map)** · [从黑湖出发](https://tianxingyang.github.io/hogwarts_map/?place=black-lake) · [全境图谱](https://tianxingyang.github.io/hogwarts_map/atlas.html)
+**[展开地图](https://tianxingyang.github.io/hogwarts_map/)** · [守护神湖岸](https://tianxingyang.github.io/hogwarts_map/?place=event-harry-patronus) · [大礼堂](https://tianxingyang.github.io/hogwarts_map/?place=great-hall) · [全境图谱](https://tianxingyang.github.io/hogwarts_map/atlas.html)
 
-![城堡、黑湖、禁林、铁路和霍格莫德的俯视地图](docs/screenshots/map.webp)
+![俯瞰城堡、黑湖、禁林、铁路和霍格莫德，红色书签标出精选景点](docs/screenshots/map.webp)
 
-运行 `./start.sh`，打开[地图首页](http://127.0.0.1:8000/)。从湖对岸的车站渡过黑湖，找到崖顶的城堡，放大到屋顶下的房间，或沿马车路去右下角的霍格莫德。地图上共有 **103 处地点**。
+运行 `./start.sh`，打开[本地地图](http://127.0.0.1:8000/)。拖动、缩放，点地名或房间就能在地图上看图。全图有 **103 处地点**，其中 **81 处**收录了七卷小说中的 **100 条情节**。每个地点都能直接打开。
 
-### 在地图和场景之间切换
+### 在地图上看原著景点
 
-- **看地图**。拖动平移，用滚轮、双指或加减按钮缩放。上方的区域按钮会把视野移到相应位置。地名随比例尺展开，缩放栏的罗盘可恢复视野。
-- **看城堡**。点城堡屋顶或放大到城堡，左上角可以换楼层。上下楼保留视野，可以对照大礼堂和下方厨房的位置。选中房间后，墨迹脚印从这一层的入口或同层的当前位置引路。
-- **看立体**。点缩放栏的「3D」，地图先倾斜，模型随后立在图上。地面、水面和图上画的每样东西都换成模型，只在图幅边缘淡出，露出原来的地图。表面用实拍贴图：石墙、灰泥、木板、瓦、茅草、草地、碎石等 20 张，存在 `assets/textures/`。城堡是石砌的：砌块、石板瓦、带窗棂的尖拱窗、城垛、橡木门和塔尖。黑湖有卵石滩和浅水，两条河有河岸。禁林和各处树林是高瘦的冷杉和阔叶树：冷杉露出树干，枝条一轮一轮地由下垂到上扬，阔叶树的树冠由一簇簇叶片组成，枝叶都是从实拍图上抠出来的。林下是落叶，四周是积雪的山峰。霍格莫德的房子各不相同：石墙茅草的矮屋、上层出挑的木骨架房、抹灰的两层小楼和山墙朝街的窄楼，墙色、屋顶、烟囱、老虎窗和门的颜色随房子变化，有的略微歪斜。三把扫帚、蜂蜜公爵、佐科等店铺各有自己颜色的门面，尖叫棚屋的窗户钉着木板。海格的小屋是两间茅草顶的圆石屋。另有校门的塔楼和铁门、马厩和围场、车站和站台、铁轨上的霍格沃茨特快、布斯巴顿的马车、船屋和栈桥、玻璃温室、南瓜地、田垄、条纹帐篷和山洞。魁地奇球场有草皮、白线、挂着四个学院颜色的看台和金色球门。湖上是德姆斯特朗大船和三条划艇。校内是碎石路，村里是卵石路。电影场景图层的城堡也立起来，带石桥、铺石的庭院和立石。午后的太阳在墙面、屋顶、水面和地面上投下影子。点城堡进入。进入后模型在所选楼层剖开，下方楼层是实墙，所选楼层露出平面图和半高的隔墙，门洞照图纸留空，隔墙的影子落在平面图上。地下两层从地面的开口往下看，塔楼层俯视屋顶。按住右键或 Shift 拖动可以旋转和俯仰，触屏用双指旋转，罗盘恢复默认视角。模型和阴影由浏览器自带的 WebGL 2 实时绘制，不依赖外部库。浏览器不支持或贴图没有载入时只倾斜地图。
-- **看地点**。点地名或房间预览。点下方的地名可以展开介绍，点空白处可以收起。点「进入场景」或再点选中的地标就能到达。仅预览不会增加到访数。
-- **查找地点**。用放大镜按分区、楼层、到访状态筛选，或输入简体、繁體和英文名称。在地图上选搜索结果会定位到对应的区域和楼层，在场景里选结果会直接前往。只有一个搜索结果时可按回车选中。
-- **回到地图**。点场景右上角的「地图」或按 `M`。在地图上按 `M` 或 `Esc` 可以回到刚才的场景，继续观察或解开机关。
-- **沿路走**。点菱形路标或按数字键前进，点星光细看，拖动环顾四周，按 `H` 隐藏或恢复界面。返回按钮写明下一站，也可按 `←`。例如从门厅上大楼梯，去图书馆再走回大楼梯，返回会直接到门厅。图书馆仍在「我的足迹」里。
-- **找入口**。初次选择厨房或有求必应屋会先到走廊。试试挠一挠画上的绿梨，或在挂毯对面的墙前走三趟。机关的几步算作一次停留。两条走廊可在足迹中重访，不计入 103 处地点。
-- **看手记**。手记收录场景细节和[书影依据](docs/scene-sources.md)，也可前往对应的图谱条目。全境图谱另有立体楼层、路线与密道、书影对照和导览。
+- **看景点**　红色书签标出部分精选地点。点「原著景点」可以按书名、区域或楼层筛选，也可以直接搜索「守护神」「飞车」或「分院帽」。
+- **看插画**　点图片放大，再点一次或按 `Esc` 收起。关闭卡片就能接着看地图。为避让卡片临时移开的视野会还原，自己拖动或缩放过的视野会保留。
+- **看同一地点的不同章节**　例如大礼堂收录分院、火焰杯选出哈利和最后的决斗。用卡片左下方的菜单切换，地图保持原位。复制地址栏里的链接可以分享当前地点和选中的章节。
+- **查地点**　点击放大镜或按 `/`，支持简体、繁體、英文和情节关键词。选中结果会定位到对应区域或楼层。按回车可打开首项。「地点考据」会打开独立的全境图谱，里面有房间方位、书影对照、路线与密道等资料。
 
-![从橡木大门穿过门厅，沿大礼堂的过道走到长桌之间](docs/screenshots/map-hall.webp)
+![在地图上点开守护神湖岸，查看《阿兹卡班的囚徒》第 21 章的插画和情节](docs/screenshots/map-patronus.webp)
 
-地图沿用项目收录的地点与方位线索。地形、房间轮廓、门洞、家具和脚印路线为本项目绘制的示意，不能据此推算实际距离或认定原著、电影中的精确布局。塔楼和地下独立入口之间不画穿墙连线。
+[大礼堂](docs/screenshots/map-hall.webp) · [手机上的打人柳](docs/screenshots/map-willow-mobile.webp) · [手机上的分院仪式](docs/screenshots/map-hall-mobile.webp) · [原著景点列表](docs/screenshots/map-search.webp)
+
+六幅[事件插画](docs/landmark-illustrations.md)分别描绘牡鹿守护神、飞车撞树、分院帽、日记本与蛇怪毒牙、金色飞贼和巴克比克。其余卡片配有[地点插画](docs/illustrations.md)或[校园与村庄插画](docs/walk-illustrations.md)。各条文字是情节转述。没有明确章节的地点提供插画和地点简介，电影建筑单列。参见[原著依据和位置说明](docs/landmark-sources.md)。
+
+### 自由浏览地图
+
+- 用滚轮、双指或 `+`、`−` 缩放。上方按钮切换全境、校园、城堡、霍格莫德和电影建筑。右上角的眼睛按钮用来隐藏或恢复地名，罗盘或 `0` 键用来重置视图。
+- 点城堡屋顶或在平面地图上放大到城堡，可以逐层查看房间。上下楼时保留视野，方便对照大礼堂和下方厨房的位置。
+- 点「3D」查看立体地形。按住鼠标右键或 `Shift` 拖动可旋转和调整俯仰，触屏可用双指旋转。立体视图中点城堡可剖开模型，查看所选楼层。模型使用 WebGL 2 和本地贴图。无法加载模型时仍可查看倾斜地图。
+
+[手机地图](docs/screenshots/map-mobile.webp) · [城堡一楼](docs/screenshots/map-castle.webp) · [霍格莫德](docs/screenshots/map-village.webp) · [图书馆定位](docs/screenshots/map-library.webp)
 
 v2.2 起，场地的方位和城堡各层房间的位置参照 [LukeGki 的霍格沃茨场地图与楼层平面图](https://hogwartslukegki.wordpress.com/floor-plan-maps/)重排。图上北在左：橡木大门朝西，对着车道和校门。黑湖在城堡背后的崖下，向南展开，车站在湖对岸。城堡里门厅居中，大楼梯在门厅北端，大礼堂横在门厅右侧，回廊庭院在左，其余房间落在该图给出的位置，各翼补上了成排的房间和走廊。墙体、家具和画法仍是本项目的示意，没有照搬该图。房间所在的楼层仍按本项目的楼层校订：例如该图把校医院画在 Second Floor、变形课教室画在 Sixth Floor，这里仍都在二楼（First Floor）。
 
-[手机地图](docs/screenshots/map-mobile.webp) · [城堡一楼](docs/screenshots/map-castle.webp) · [霍格莫德](docs/screenshots/map-village.webp) · [图书馆定位](docs/screenshots/map-library.webp) · [地图搜索](docs/screenshots/map-search.webp) · [绕路后返回](docs/screenshots/return-after-loop.webp) · [八楼走廊](docs/screenshots/walk-passage-mobile.webp) · [望远镜](docs/screenshots/walk-telescope.webp)
+### 链接与语言
 
-![黑湖入夜，远处的城堡亮着灯](docs/screenshots/walk-moonrise.webp)
+- 首页和 `#map` 打开全境。`?place=great-hall&book=4&chapter=16` 打开大礼堂的火焰杯选拔。旧的地点链接依然有效。浏览地图不记录到访次数，也不从旧的故事存档恢复场景。
+- 原浏览器里曾经保存过的附言可以在搜索面板下方展开查看。只读取旧附言，保留 `hogwarts.walk.1` 的原始数据。
+- 通过地球图标切换[简体中文](https://tianxingyang.github.io/hogwarts_map/?lang=zh-CN)、[繁體中文](https://tianxingyang.github.io/hogwarts_map/?lang=zh-TW)和 [English](https://tianxingyang.github.io/hogwarts_map/?lang=en)。显式语言选择保存在当前浏览器的 `hogwarts.lang` 中。地图原地更新文字，保留当前地点和章节。英文采用英国楼层编号。
 
-右上角可以开启环境声。打开地图或手记、切到后台时，场景动效会暂停。系统开启“减少动态效果”时，仍可在静止画面里探索所有地点。
+Pan or zoom the map and select any room or place name to see its illustration. Choose **In the books** to filter locations by novel. Use the menu on a place card to switch between events at the same location. Close the card to keep exploring the map.
 
-### 版本与本地进度
-
-- 地图标题旁显示版本号。首次进入或地图换版后先打开全境。旧的停留位置和返回路线失效，仍有效的到访记录、已解开的入口、观察记录与语言偏好保留。同一版本再打开，会回到上次的场景或地图。
-- 家书模式已下线。原来写过附言的人，可在场景的「手记」里展开「旧版附言」查看原文。文字仅保存在原浏览器中，不能编辑或寄出。
-- `#map` 总是打开全境。用图谱 ID 可以直达[温室](https://tianxingyang.github.io/hogwarts_map/?place=greenhouses)，或查看[温室的图谱手记](https://tianxingyang.github.io/hogwarts_map/atlas.html?place=greenhouses)。
-- 维护时，如果改动使旧路线不再适用，更新 [`MAP_VERSION`](js/walk.js)。保留本地存储键 `hogwarts.walk.1`，以便读取旧数据。日常修订不需要换版。
-
-### 语言 / Languages
-
-[简体中文](https://tianxingyang.github.io/hogwarts_map/?lang=zh-CN) · [繁體中文](https://tianxingyang.github.io/hogwarts_map/?lang=zh-TW) · [English](https://tianxingyang.github.io/hogwarts_map/?lang=en)
-
-点击右上角的地球图标即可切换。语言偏好仅存在当前浏览器（`hogwarts.lang`）。打开带 `?lang=` 的链接会选中并记住指定语言。没有指定时，优先用上次选择，其次匹配浏览器语言，最后回退到简体中文。
-
-地图和场景会原地切换语言。图谱会重新载入并恢复当前视图和选择。搜索支持三种写法。繁体版按本项目用词转为繁体字，保留原有中文人名和地名。英文版采用英式楼层编号，CN 标记对应中译楼层。全部语言资源随网页提供，无需联网翻译。
-
-Use the globe in the top right to change language. Zoom into the castle to see its floor plan. Select a room or a place name to preview it, then choose **Explore** to enter. Press **M** to switch between your current scene and the map. Your visits and saved notes stay in this browser.
-
-全境漫游共 118 个观察点，插画和缩略图都随站点提供。地图预览、地点列表和漫游场景共用淡彩勾线效果。页面在显示时处理颜色和轮廓，保留原始插画和观察点的位置。望远镜内的星空保留深色底，方便调焦。插画说明见[原有插画底稿](docs/illustrations.md)和[新增 92 幅](docs/walk-illustrations.md)。
-
-## 原有全境图谱
+## 全境图谱
 
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-0f766e?style=flat-square)](#快速开始--quick-start)
 [![Offline First](https://img.shields.io/badge/Mode-100%25%20Offline-7a2320?style=flat-square)](#核心特性--features)
@@ -58,7 +46,7 @@ Use the globe in the top right to change language. Zoom into the castle to see i
 [![Routes](https://img.shields.io/badge/Routes%20%26%20Passages-12-be123c?style=flat-square)](#12-条路线与密道一览--routes--secret-passages)
 [![Vanilla Stack](https://img.shields.io/badge/Stack-HTML%20%2F%20CSS%20%2F%20SVG%20%2F%20ES%20Modules-475569?style=flat-square)](#项目结构--project-structure)
 
-全境图谱综合原著、电影、读者考据与六幅布局图，包含推测性的空间关系。漫游分支不据此推定房间相邻。
+全境图谱综合原著、电影、读者考据与六幅布局图，包含推测性的空间关系。可在地图的「地点考据」中直接打开相应的图谱条目。
 
 *An **offline-first, zero-build** interactive web atlas of Hogwarts grounded in Zhihu spatial-lore research (`53432172`) and six castle/grounds diagrams.*
 
@@ -75,7 +63,7 @@ Use the globe in the top right to change language. Zoom into the castle to see i
 - **📚 完整结构化考据知识库**：内置 **103 处地点**、**11 个楼层与塔楼层级**、**12 条路线/密道**、**8 处跨层传送门（`crossRefs`）**，每处地点均标注空间方位、原著细节、考据图源与关联通道。
 - **🧭 统一英中楼层换算规范**：全站同步标注人文社校订后的中制楼层（一楼–八楼）与英制楼层（Ground–Seventh Floor），彻底消除翻译错层歧义。
 - **🎬 书影建筑演进对照**：内置 **7 组专题书影对照卡片**与「仅看书影差异」一键过滤，串联原著文字、罗琳手绘草图与斯图尔特·克雷格 / 阿方索·卡隆的电影空间演进。
-- **图谱导览**保留 9 站精选路线。打开导览栏的下拉菜单，在「全部地点」中选择任意一站，即可逐站浏览 103 处地点。地点手记中的「在自由探索中前往」可以切换到对应的漫游画面。
+- **图谱导览**保留 9 站精选路线。打开导览栏的下拉菜单，在「全部地点」中选择任意一站，即可逐站浏览 103 处地点。点击「在地图上查看」可回到同一地点的插画卡片。
 - **⚡ 纯离线、零构建、零外部依赖**：前端无任何外部 CDN 请求，本地仅需 Python 3 标准库即可启动，亦可直接作为纯静态站点部署至 GitHub Pages。
 
 ---
@@ -182,7 +170,7 @@ python3 server.py --port 8080
 
 ## 自动化验证 / Verification
 
-项目内置零依赖黑盒验证套件，覆盖地图预览与缩放、版本迁移、旧附言原文保留、语言切换、跨语言搜索、绕路返回、三次折返、触摸机关、望远镜调焦、观察点、离线完整性、知识库引用完整性、HTTP 200/UTF-8 校验及无头 Chromium CDP 多视口渲染与防重叠审核（`1440×900`、`1024×768`、`390×844`）：
+运行下列命令可以检查 103 个地点的坐标和插画、100 条情节的章节与检索、地图拖动缩放、触控点选、3D 楼层、旧附言保留、语言切换、图谱几何布局和静态资源。完整测试使用无头 Chromium，并检查页面是否发起站外请求。
 
 ```bash
 # 仅运行静态、数据 Schema 与 HTTP 校验（需 Python 3 + Node.js）
@@ -201,42 +189,35 @@ CHROME_BIN=/path/to/chrome python3 tests/verify_app.py
 
 ```text
 hogwarts_map/
-├── index.html              # 交互地图与场景入口
-├── map.css                 # 分区地图、地标、地点预览和缩放操作
-├── walk.css                # 路标与观星操作界面
+├── index.html              # 交互地图与景点卡片
+├── map.css                 # 地图、地名、插画卡片与缩放操作
 ├── directory.css           # 地点搜索、筛选和移动端列表
 ├── language.css            # 语言选择器和多语言排版
-├── story.css               # 漫游界面与横竖屏适配
+├── assets/landmarks/       # 六幅事件插画与缩略图
 ├── assets/story/           # 本地 WebP 插画
 ├── assets/walk/            # 以图谱 ID 命名的新增地点插画
 ├── assets/thumbnails/      # 地点列表按需载入的预览图
 ├── assets/textures/        # 立体模型的实拍贴图（CC0）
-├── atlas.html              # 原有地图入口
+├── atlas.html              # 独立考据图谱入口
 ├── styles.css              # 活点地图 / 羊皮纸建筑图谱视觉样式（含移动端响应式）
 ├── server.py               # Python 3 标准库多线程静态服务器（UTF-8 MIME 支持）
 ├── start.sh                # 一键启动脚本
 ├── data/
 │   ├── locales/            # 英式英文文案和离线繁体字转换
-│   ├── walk.js             # 探索路线、观察线索和隐藏房间
-│   ├── exploration.js      # 新场景的见闻、观察点和路标坐标
-│   ├── story.js            # 漫游地点、书影手记与观察点
+│   ├── landmarks.js        # 原著景点、章节、地点说明和事件插画
+│   ├── drawings.js         # 地点名、插画索引与替代文字
 │   ├── castle_spatial.js   # 楼层空间数据
 │   └── hogwarts_data.js    # 完整知识库（11 层 / 103 地点 / 12 路线 / 7 书影对照 / 9 站导览）
 ├── js/
 │   ├── i18n.js             # 语言偏好与文案切换
 │   ├── atlas-data.js       # 图谱本地化及多语言检索别名
-│   ├── story.js            # 存档、地图与场景切换、观察点交互
-│   ├── map.js              # 地名显示、区域定位、脚印、平移和缩放
+│   ├── map-page.js         # 地图入口、插画卡片和直达链接
+│   ├── map.js              # 地名显示、区域定位、平移和缩放
 │   ├── survey.js           # 连续的室外地形、建筑、河道和铁路
 │   ├── castle-plan.js      # 同一坐标系下的屋顶、楼层平面及通行路线
 │   ├── castle-model.js     # 由平面图和地形图生成的 WebGL 模型：城堡、地面、水面、道路、树林、山峰、村庄、球场
-│   ├── walk.js             # 地图版本、路标定位、返回路线与足迹
-│   ├── destinations.js     # 图谱条目、存档标识和隐藏入口的对应关系
-│   ├── directory.js        # 漫游地图的检索、分区和到访筛选
-│   ├── scenery.js          # 场景动画时钟、灯火与水光
-│   ├── atmosphere.js       # 湖雾、水滴、烛火与流星
-│   ├── flight.js           # 猫头鹰飞行与飘落的绒羽
-│   ├── ambience.js         # 本地合成的环境音
+│   ├── destinations.js     # 图谱条目、景点数据与跨语言检索
+│   ├── directory.js        # 地点搜索和按区域、书名筛选
 │   ├── app.js              # 视图切换、全文检索、分类筛选、详情面板、导览与缩放控制
 │   ├── svg_grounds.js      # 校园与周边全景交互 SVG 渲染（含霍格莫德村放大框）
 │   ├── castle_spatial_view.js # 城堡楼层与空间视图
@@ -245,7 +226,7 @@ hogwarts_map/
 │   └── screenshots/        # README 预览截图
 └── tests/
     ├── i18n.mjs            # 文案覆盖与占位符校验
-    ├── walk.mjs            # 全地点可达性、回程、旧存档和插画检查
+    ├── walk.mjs            # 地图坐标、事件、插画和旧数据检查
     ├── castle_model.test.mjs # 城堡模型的几何自检
     ├── verify_app.py       # 静态完整性、Schema、HTTP 与 CDP 审核总入口
     └── cdp_audit.mjs       # 零依赖无头 Chromium CDP 交互与防重叠检查（Node 内置 WebSocket）

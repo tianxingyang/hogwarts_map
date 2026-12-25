@@ -37,6 +37,10 @@ REQUIRED_ASSETS = [
     "/directory.css",
     "/map.css",
     "/js/map.js",
+    "/js/map-page.js",
+    "/js/castle-model.js",
+    "/data/drawings.js",
+    "/data/landmarks.js",
     "/js/castle-plan.js",
     "/js/survey.js",
     "/js/directory.js",
@@ -46,7 +50,6 @@ REQUIRED_ASSETS = [
     "/language.css",
     "/js/i18n.js",
     "/js/atlas-data.js",
-    "/js/story.js",
     "/js/walk.js",
     "/js/scenery.js",
     "/js/flight.js",
@@ -394,7 +397,7 @@ def check_static_design_lint() -> None:
                     # layers reading scrims over full-bleed illustrations.
                     if rule_id == "gradient-ban" and rel in {"story.css", "walk.css"}:
                         continue
-                    if rule_id == "dialogue-ban" and rel in {"index.html", "story.css", "data/story.js", "js/story.js"}:
+                    if rule_id == "dialogue-ban" and rel in {"story.css", "data/story.js"}:
                         continue
                     if rule_id == "emoji-ban" and comment_line_re.match(line):
                         continue
@@ -406,7 +409,7 @@ def check_static_design_lint() -> None:
         raise AssertionError(
             "Static design-taste / scope lint violations found:\n  " + "\n  ".join(violations)
         )
-    print(f"  OK: {len(files_to_scan)} UI/data files clean for atlas and story.")
+    print(f"  OK: {len(files_to_scan)} UI/data files clean for atlas and map.")
 
 
 def check_data_module() -> None:
@@ -473,7 +476,7 @@ def check_http_assets(base_url: str) -> None:
         "passage turn unveiled room eyepiece"
     ).split()
     images = [f"story/{name}.webp" for name in illustrations]
-    for folder in ("walk", "thumbnails"):
+    for folder in ("walk", "thumbnails", "landmarks"):
         images.extend(f"{folder}/{name}" for name in os.listdir(os.path.join(ROOT_DIR, "assets", folder))
                       if name.endswith(".webp"))
     for name in images:

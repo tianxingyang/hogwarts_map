@@ -1139,7 +1139,7 @@ function renderInspector() {
         <figcaption class="insp-art-caption">${esc(locArt.caption)}</figcaption>
       </figure>
 
-      <a class="explore-stop" href="./?place=${encodeURIComponent(loc.id)}">${esc(t("在自由探索中前往"))} →</a>
+      <a class="explore-stop" href="./?place=${encodeURIComponent(loc.id)}">${esc(t("在地图上查看"))} →</a>
       <p class="vn-narrative">${esc(loc.summary)}</p>
       <img class="marauder-divider" src="${esc(FOOTPRINTS_STRIP_SRC)}" alt="" aria-hidden="true">
 

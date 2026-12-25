@@ -2371,7 +2371,7 @@ async function runViewportPass(cdp, width, height, isPrimaryDesktop) {
       document.querySelector('#castle-spatial-stage[data-active-floor="deep"]') &&
       document.querySelector('#inspector .explore-stop[href$="place=chamber-of-secrets"]')
     ));
-    if (!fullTour) throw Error('Complete itinerary lost the walk link or floor');
+    if (!fullTour) throw Error('Complete itinerary lost the map link or floor');
     await auditGeometry(cdp, `${vpTag}/tour-deep`);
 
     // Exit tour mode
@@ -2683,71 +2683,7 @@ async function expectText(cdp, selector, fragment) {
   if (!value?.includes(fragment)) throw Error(`${selector} should contain "${fragment}", got "${value}"`);
 }
 
-async function auditLakeMotion(cdp) {
-  // Compare the actual transparent layer, independently of the painting,
-  // effect colours, particle positions and the browser's frame rate.
-  const sample = (mode) => evalFn(cdp, async phase => {
-    const canvas = document.querySelector('#story[data-scene="lake"] #motes');
-    const ctx = canvas?.getContext('2d');
-    if (!ctx || !canvas.width || !canvas.height) throw Error('Missing lake canvas');
-    const paused = phase === 'reduce' || phase === 'map';
-    const end = performance.now() + 3500;
-    let previous, emptyFrames = 0;
-    do {
-      await new Promise(resolve => setTimeout(resolve, 130));
-      const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const mapOpen = !document.querySelector('#world').hidden;
-      if (reduced !== (phase === 'reduce') || mapOpen !== (phase === 'map')) {
-        throw Error('Unexpected motion preference or map state during ' + phase);
-      }
-      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-      const rgba = new Uint32Array(pixels.buffer);
-      let drawn = 0, changed = 0;
-      for (let p = 0; p < rgba.length; p++) {
-        if (pixels[p * 4 + 3]) drawn++;
-        if (previous && previous[p] !== rgba[p]) changed++;
-      }
-      if (paused) {
-        if (!drawn && ++emptyFrames === 3) return 0;
-        if (drawn && emptyFrames) throw Error('Canvas resumed unexpectedly during ' + phase);
-      } else if (drawn) {
-        const style = getComputedStyle(canvas);
-        if (style.pointerEvents !== 'none' || !canvas.clientWidth || !canvas.clientHeight ||
-            style.visibility !== 'visible' || Number(style.opacity) === 0) {
-          throw Error('The effect layer is hidden or blocks input during ' + phase);
-        }
-        if (previous?.length === rgba.length && changed > 0) return changed;
-        previous = rgba;
-      }
-    } while (performance.now() < end);
-    throw Error('Lake canvas failed to ' + (paused ? 'stay clear' : 'animate') + ' during ' + phase);
-  }, mode);
-
-  const first = await sample('arrival');
-  try {
-    await cdp.send('Emulation.setEmulatedMedia', {
-      features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
-    });
-    await sample('reduce');
-  } finally {
-    await cdp.send('Emulation.setEmulatedMedia', { features: [] });
-  }
-  const resumed = await sample('normal');
-  const point = await evalJs(cdp, () => {
-    const r = document.querySelector('#map').getBoundingClientRect();
-    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-  });
-  for (const type of ['mousePressed', 'mouseReleased']) {
-    await cdp.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
-  }
-  await sample('map');
-  await evalJs(cdp, () => document.querySelector('#stop-art').decode());
-  await sendKey(cdp, 'Escape', 'Escape', 27);
-  const closed = await sample('map closed');
-  console.log(`  OK: lake motion, reduced motion and map pause (changed pixels: ${first}, ${resumed}, ${closed})`);
-}
-
-async function runWalkPass(cdp) {
+async function runMapPass(cdp) {
   const load = async (suffix = '') => {
     const loaded = new Promise(resolve => cdp.on('Page.loadEventFired', resolve));
     await cdp.send('Page.navigate', { url: baseUrl + '/?lang=zh-CN' + suffix });
@@ -2759,65 +2695,30 @@ async function runWalkPass(cdp) {
   const click = selector => evalFn(cdp, sel => document.querySelector(sel).click(), selector);
   const expect = async (selector, present = true) => {
     const ok = await evalFn(cdp, (sel, match) => Boolean(document.querySelector(sel)) === match, selector, present);
-    if (!ok) throw new Error('Walk UI assertion failed: ' + selector);
+    if (!ok) throw new Error('Map UI assertion failed: ' + selector);
   };
-  async function check(key, picture = null) {
-    await evalFn(cdp, async (expected, art) => {
-      const story = document.getElementById('story');
-      const end = performance.now() + 3500;
-      // An observation swaps pictures without changing the current page.
-      // currentSrc also checks the portrait <source> selected by the browser.
-      let image;
-      while (true) {
-        image = document.querySelector('#stage picture:last-child img');
-        if (!story.hidden && !story.inert && document.querySelector('#world').hidden &&
-            story.dataset.page === expected && story.getAttribute('aria-busy') !== 'true' &&
-            image?.naturalWidth && (!art || image.currentSrc.endsWith('/' + art + '.webp'))) break;
-        if (performance.now() >= end) {
-          throw Error(`Expected ${expected} (${art || 'decoded art'}), got ${story.dataset.page} (${image?.currentSrc})`);
-        }
-        await new Promise(resolve => setTimeout(resolve, 35));
-      }
-      await image.decode();
-      await new Promise(requestAnimationFrame);
-      // The telescope uses the image filter for focus, so its colour lives on the picture.
-      const scope = story.hasAttribute('data-scope');
-      const filter = getComputedStyle(scope ? image.closest('picture') : image).filter;
-      const grade = filter.match(/saturate\(([\d.]+)\)/);
-      if (!grade || !(Number(grade[1]) > 0 && Number(grade[1]) < 1)) {
-        throw Error('Missing or invalid scene colour grade at ' + expected);
-      }
-      if (!scope && (!filter.includes('#ink-wash') || !document.querySelector('filter#ink-wash') ||
-          filter !== getComputedStyle(document.querySelector('#stop-art')).filter)) {
-        throw Error('Scene and map preview must share the ink wash at ' + expected);
-      }
-      function reachable(control) {
-        const r = control.getBoundingClientRect();
-        return r.width && r.height && r.x >= 0 && r.y >= 0 && r.right <= innerWidth && r.bottom <= innerHeight &&
-          control.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
-      }
-      for (const control of document.querySelectorAll('header button, footer button, #choices button')) {
-        if (control.closest('[hidden]')) continue;
-        if (!reachable(control)) throw Error('Unreachable action ' + control.outerHTML + ' at ' + expected);
-      }
-      if (innerWidth <= 430 && ['cove', 'entrance', 'stairs', 'library'].includes(expected) &&
-          art !== 'ivy' && !Array.from(document.querySelectorAll('#sights .sight:not(.offscreen):not([hidden])')).some(reachable)) {
-        throw Error('No visible, reachable in-scene observation on mobile at ' + expected);
-      }
-    }, key, picture);
-  }
-  async function observeFromJournal(key, detail, original) {
-    await click('#journal');
-    await click('dialog[open] [data-observe="0"]');
-    await expect('dialog[open]', false);
-    await check(key, detail);
-    await expect('#choices button:only-child');
-    await click('#choices button');
-    await check(key, original);
-  }
+  const change = (selector, value) => evalFn(cdp, (sel, val) => {
+    const el = document.querySelector(sel);
+    el.value = val;
+    el.dispatchEvent(new Event(el.matches('input') ? 'input' : 'change', { bubbles: true }));
+  }, selector, value);
+  const decode = () => evalJs(cdp, () => document.querySelector('#stop-art').decode());
+  const legacy = JSON.stringify({
+    version: '2.2', onMap: false, walk: { path: ['pear', 'handle'], visited: ['lake', 'tower'] },
+    notes: { '0': '<b>原来的附言</b>\n不转换', other: 'ignored' }, seen: ['hall-0'],
+  });
+  await evalFn(cdp, value => localStorage.setItem('hogwarts.walk.1', value), legacy);
+  await load('&place=unknown');
+  await expect('#story, #stage, #ways, #choices, #footsteps, #enter, #journal, #resume, #backtrack', false);
+  await evalJs(cdp, () => {
+    const resources = performance.getEntriesByType('resource').map(entry => entry.name);
+    if (resources.some(url => /\/(story|walk|exploration|ambience|atmosphere)\.(js|css)$/.test(url))) {
+      throw Error('The map requested the retired scene player');
+    }
+    if (resources.some(url => url.endsWith('.webp'))) throw Error('Artwork downloaded before a place was selected');
+  });
   await expect('#world:not([hidden]) [data-layer=world][aria-pressed=true]');
   await expect('#mode, #letter-form, #log', false);
-  await expectText(cdp, '#footsteps', '0 / 103');
   await expect('#map-place[hidden]');
   await evalJs(cdp, () => document.querySelector('#map-sheet > img').decode());
   await capturePng(cdp, path.join(screenshotDir, 'map.png'));
@@ -2841,19 +2742,35 @@ async function runWalkPass(cdp) {
   });
   await click('[data-pin=hall]');
   await expectText(cdp, '#stop-name', '大礼堂');
-  await expectText(cdp, '#footsteps', '0 / 103');
-  await expect('#ink-steps path');
-  await expect('#building image', false);
-  await click('#stop-info');
-  await expect('#stop-more:not([hidden]) [data-preview]');
-  await click('#stop-info');
+  await expect('#building image, #ink-steps', false);
+  await expectText(cdp, '#stop-source', '《魔法石》第 7 章');
+  await expectText(cdp, '#stop-title', '分院帽');
+  await expect('#stop-art[src="assets/landmarks/sorting.webp"]');
+  await expect('#other-events:not([hidden]) #episode option:nth-child(3)');
+  await expect('#research[href="atlas.html?place=great-hall"]');
+  await decode();
+  await capturePng(cdp, path.join(screenshotDir, 'map-hall.png'));
+  const before = await camera();
+  await change('#episode', 1);
+  await expectText(cdp, '#stop-source', '《火焰杯》第 16 章');
+  await expectText(cdp, '#stop-title', '第四张羊皮纸');
+  await decode();
+  await change('#episode', 2);
+  await expectText(cdp, '#stop-source', '《死亡圣器》第 36 章');
+  if (before !== await camera()) throw Error('Changing chapters moved the map');
+  await click('#enlarge');
+  await expect('#picture[open] img[src="assets/story/hall.webp"]');
+  await sendKey(cdp, 'Escape', 'Escape', 27);
+  await sleep(65);
+  await expect('#picture[open]', false);
+  await expect('#map-place:not([hidden])');
   await expect('[data-pin=hall][aria-pressed=true]');
   const original = await camera();
   await click('#closer');
-  await sleep(320);
+  await sleep(400);
   const zoomed = await camera();
   if (original === zoomed) throw Error('Map did not zoom');
-  await dispatchMouseDrag(cdp, 390, 520, 505, 520);
+  await dispatchMouseDrag(cdp, 525, 520, 640, 520);
   if (zoomed === await camera()) throw Error('Map did not pan');
   await expectText(cdp, '#stop-name', '大礼堂');
   const panned = await camera();
@@ -2873,6 +2790,8 @@ async function runWalkPass(cdp) {
     await cdp.send('Input.dispatchMouseEvent', { type, ...inside, button: 'left', clickCount: 1 });
   }
   await expectText(cdp, '#stop-name', '变形术教室');
+  await decode();
+  await click('#dismiss');
   // In relief the floor is raised and tipped. A tap must still land on the room drawn there.
   await click('#solid');
   // The sheet tips at once. The model stands up on it when its photographs have loaded.
@@ -2882,6 +2801,7 @@ async function runWalkPass(cdp) {
     while (document.querySelector('#map-model').hidden && performance.now() < end) await new Promise(r => setTimeout(r, 100));
   });
   await expect('#map-sheet.solid + #map-model:not([hidden])');
+  await sleep(410);
   if (!/rotateX/.test(await camera())) throw Error('Relief view did not tip the map');
   const raised = await evalJs(cdp, async () => {
     await Promise.all(document.querySelector('#map-sheet').getAnimations().map(a=>a.finished));
@@ -2917,313 +2837,129 @@ async function runWalkPass(cdp) {
   if (/rotateX/.test(await camera())) throw Error('Leaving relief did not flatten the map');
   await click('#lower-floor');
   await expect('#map-sheet[data-region="1f"] [data-room=entrance]');
-  await expectText(cdp, '#footsteps', '0 / 103');
   await click('[data-layer=world]');
   if (wholeMap !== await camera()) throw Error('Overview did not return to the original extent');
   await click('[data-pin=lake]');
-  await click('#enter');
-  await check('lake', 'lake');
-  await expect('#backtrack[hidden]');
-  await expectText(cdp, '#map-total', '1/103');
-  await auditLakeMotion(cdp);
-  await capturePng(cdp, path.join(screenshotDir, 'walk.png'));
-  for (const target of ['cove', 'doors', 'entrance', 'stairs', 'passage', 'turn', 'again', 'unveiled', 'room']) {
-    const selector = `#ways [data-to="${target}"]`;
-    await evalFn(cdp, async sel => {
-      const end = performance.now() + 2500;
-      while (performance.now() < end) {
-        const button = document.querySelector(sel);
-        if (button && !button.disabled && !button.closest('[hidden]')) {
-          const r = button.getBoundingClientRect();
-          if (button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) {
-            button.click();
-            return;
-          }
-        }
-        await new Promise(resolve => setTimeout(resolve, 35));
-      }
-      throw Error('Unreachable walking destination ' + sel);
-    }, selector);
-    await check(target, target === 'again' ? 'passage' : target);
-    if (['passage', 'turn', 'again'].includes(target)) {
-      await expect('#ways [data-to="room"]:not([hidden])', false);
-      if (target !== 'again') await expect('#ways [data-to="unveiled"]:not([hidden])', false);
-    }
-  }
-  // Changing language in the room must not reset the three-pass puzzle.
-  for (const [lang, name, line, source] of [
-    ['en', 'Room of Requirement', 'Bookshelves', 'Order of the Phoenix'],
-    ['zh-TW', '有求必應屋', '書架', '鳳凰社'],
-    ['zh-CN', '有求必应屋', '书架', '凤凰社'],
-  ]) {
-    await selectLanguage(cdp, lang);
-    await check('room', 'room');
-    await expectText(cdp, '#place', name);
-    await expectText(cdp, '#lines', line);
-    await click('#journal');
-    await expectText(cdp, 'dialog[open] #panel-title', name);
-    await expectText(cdp, '#contents h3', source);
-    await click('#close');
-  }
-  await click('#backtrack');
-  await check('unveiled', 'unveiled');
-  await expectText(cdp, '#backtrack', '大楼梯');
+  await decode();
+  await expectText(cdp, '#stop-title', '第一次望见霍格沃茨');
+  await click('[data-pin=lake]');
   await sendKey(cdp, 'm', 'KeyM', 77);
-  await expect('#world:not([hidden]) [data-pin=room][aria-pressed=true]');
-  await expectText(cdp, '#resume', '八楼走廊');
+  await sendKey(cdp, '1', 'Digit1', 49);
+  await expect('#map-place:not([hidden]) #stop-art[src="assets/story/lake.webp"]');
   await sendKey(cdp, 'Escape', 'Escape', 27);
-  await check('unveiled', 'unveiled');
-  await setViewport(cdp, 390, 844);
-  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
-  const touch = async (type, x, y) => cdp.send('Input.dispatchTouchEvent', {
-    type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }],
-  });
-  const swipe = async (selector, reverse) => {
-    const [x, y] = await evalFn(cdp, sel => {
-      const r = document.querySelector(sel).getBoundingClientRect();
-      return [r.x + r.width / 2, r.y + r.height / 2];
-    }, selector);
-    await touch('touchStart', x, y);
-    await touch('touchMove', x + 38, y);
-    await sleep(70);
-    if (reverse) await touch('touchMove', x, y);
-    await touch('touchEnd');
-  };
-  await click('#map');
-  await click('[data-layer=world]');
-  await sleep(450);
-  await capturePng(cdp, path.join(screenshotDir, 'map-mobile.png'));
-  const beforeSwipe = await camera();
-  await swipe('[data-pin=lake]', false);
-  await expect('#world:not([hidden])');
   await expect('#map-place[hidden]');
-  if (beforeSwipe === await camera()) throw Error('Swipe failed to pan from a pin');
-  const [lakeX, lakeY] = await evalJs(cdp, () => {
-    const r = document.querySelector('[data-pin=lake]').getBoundingClientRect();
-    return [r.x + r.width / 2, r.y + r.height / 2];
-  });
-  await touch('touchStart', lakeX, lakeY);
-  await touch('touchEnd');
-  await expectText(cdp, '#stop-name', '黑湖');
-  await expect('#map-place:not([hidden])');
-  await click('#dismiss');
-  await click('#find');
-  await expect('[data-go="kitchen"]', false);
-  await expect('[data-place="kitchens"][data-go="pear"]');
-  await expect('[data-place="room-of-requirement"][data-go="room"]');
-  await click('[data-go="entrance"]');
-  await expect('#world:not([hidden]) [data-pin=entrance][aria-pressed=true]');
-  await click('#enter');
-  await check('entrance', 'entrance-tall');
-  const follow = async key => {
-    await click('#ways [data-to="' + key + '"]');
-    await check(key, null);
-  };
-  await follow('pear');
-  await swipe('.sight:first-child', true);
-  await check('handle', 'handle');
-  for (const key of ['kitchen', 'entrance']) await follow(key);
-  await expectText(cdp, '#backtrack', '橡木大门');
-  await follow('stairs');
-  await follow('passage');
-  await expect('.sight:first-child:not(.offscreen):not([hidden])');
-  await sleep(600);
-  await capturePng(cdp, path.join(screenshotDir, 'walk-passage-mobile.png'));
-  await click('#backtrack');
-  await check('stairs');
-  for (const key of ['library', 'tower', 'owlery', 'stairs', 'library', 'stairs']) await follow(key);
-  await expectText(cdp, '#backtrack', '门厅');
-  await sendKey(cdp, 'ArrowLeft', 'ArrowLeft', 37);
-  await check('entrance');
-  await follow('stairs');
-  await follow('library');
-  await follow('tower');
-  await click('.sight:first-child');
-  await check('tower', 'eyepiece');
-  await expect('#focal[aria-valuetext="尚未对焦"]');
-  await evalJs(cdp, () => document.querySelector('#focal').focus());
-  await sendKey(cdp, 'Home', 'Home', 36);
-  for (let n = 0; n < 5; n++) await sendKey(cdp, 'PageUp', 'PageUp', 33);
-  await expect('#focal[aria-valuetext="星光清晰"]');
-  const aim = () => evalJs(cdp, () => document.querySelector('#stage picture:last-child').style.transform);
-  const beforeAim = await aim();
-  await swipe('#lens', false);
-  if (beforeAim === await aim()) throw Error('The telescope did not move after swiping');
-  await sendKey(cdp, 'Escape', 'Escape', 27);
-  await check('tower', 'tower');
-  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
-  await setViewport(cdp, 1440, 900);
-  await load();
-  await check('tower', 'tower');
-  await expectText(cdp, '#backtrack', '图书馆');
-  await click('#lookup');
-  await click('[data-go="lake"]');
-  await check('lake');
-  await expect('#backtrack[hidden]');
-  await click('.sight:not([hidden])');
-  await check('lake');
-  await expect('#choices button:only-child');
-  await click('#choices button');
-  await check('lake', 'lake');
-  await click('#journal');
-  await expect('dialog[open] .visit.seen');
-  await sendKey(cdp, 'Escape', 'Escape', 27);
-  await expect('dialog[open]', false);
-  await click('#hide');
-  await expect('#story.quiet');
-  await sendKey(cdp, 'Escape', 'Escape', 27);
-  await expect('#story.quiet', false);
-  await click('#lookup');
-  await expect('dialog[open] a[href="atlas.html"]');
-  await click('[data-go="cove"]');
-  await check('cove');
-  await observeFromJournal('cove', 'ivy', 'cove');
-  await click('#lookup');
-  await click('[data-go="hall"]');
-  await check('hall');
-  await observeFromJournal('hall', 'candles', 'hall');
-
-  // Stale page IDs and a loop must never take over the new map.
-  const note = '旧稿 <b>只读</b> & 松树';
-  await evalFn(cdp, text => {
-    const save = JSON.parse(localStorage.getItem('hogwarts.walk.1'));
-    delete save.version;
-    save.walk.path = ['lake', 'stairs', 'library', 'stairs'];
-    save.notes = { 5: text };
-    save.trail = ['lake', 'obsolete', 'letter'];
-    save.walking = false;
-    localStorage.setItem('hogwarts.walk.1', JSON.stringify(save));
-  }, note);
-  await load();
-  await expect('#world:not([hidden]) [data-layer=world][aria-pressed=true]');
-  await evalJs(cdp, () => {
-    const save = JSON.parse(localStorage.getItem('hogwarts.walk.1'));
-    if (!save.version || 'v' + save.version !== document.querySelector('#map-version').textContent ||
-        save.walk.path.length || save.trail || !save.walk.visited.includes('library') ||
-        !save.seen.includes('cove0')) throw Error('Upgrade lost visits or restored a stale route');
-  });
-  await load('&place=greenhouses');
-  await check('greenhouses');
-  await expect('#backtrack[hidden]');
+  if (wholeMap !== await camera()) throw Error('Dismissing a place lost the overview');
+  await click('#labels');
+  await expect('#map-names[hidden]');
+  await click('#labels');
+  await expect('#map-names:not([hidden]) .landmark[data-pin=event-harry-patronus]');
+  await load('&place=great-hall&book=4&chapter=16');
+  await decode();
+  await expectText(cdp, '#stop-title', '第四张羊皮纸');
   await selectLanguage(cdp, 'en');
-  await click('#journal');
-  await expectText(cdp, 'details p', note);
-  await expect('details p b, textarea', false);
-  await click('#close');
-  await click('#map');
-  await expect('#world:not([hidden]) [data-pin=greenhouses][aria-current]');
-  console.log('  OK: map preview, zoom, drag, movement, loop removal, puzzles, observation, upgrade, notes and deep links');
-}
-
-async function runDirectoryPass(cdp) {
-  // Both hidden rooms have been opened in the walk and survived the upgrade.
-  const click = sel => evalFn(cdp, s => document.querySelector(s).click(), sel);
-  await setViewport(cdp, 390, 844);
+  await expectText(cdp, '#stop-title', 'A fourth slip');
+  await expectText(cdp, '#stop-source', 'Goblet of Fire · Ch. 16');
+  await selectLanguage(cdp, 'zh-TW');
+  await expectText(cdp, '#stop-title', '第四張羊皮紙');
+  await selectLanguage(cdp, 'zh-CN');
   await click('#find');
-  const count = await evalJs(cdp, () => document.querySelectorAll('#panel[open] [data-place]').length);
-  if (count !== 103) throw Error('Incomplete walk directory: ' + count);
-  await evalJs(cdp, () => {
-    const input = document.querySelector('.directory-tools input');
-    const query = text => {
-      input.value = text;
-      input.dispatchEvent(new Event('input'));
-      return Array.from(document.querySelectorAll('.destination'), el => el.dataset.place);
-    };
-    for (const term of ['圖書館', '图书馆', 'Hogwarts Library']) {
-      if (!query(term).includes('library')) throw Error('Missing map search match for ' + term);
-    }
-    if (query('no-actual-place-9000').length) throw Error('Expected an empty directory');
-    document.querySelector('[data-reset]').click();
-    const region = document.querySelector('.directory-tools select');
-    region.value = 'hogsmeade';
-    region.dispatchEvent(new Event('change'));
-    if (document.querySelectorAll('.destination').length !== 13) throw Error('Wrong village list');
-    if (query('Honeydukes').length !== 1) throw Error('Expected a single village match');
-    input.focus();
-  });
+  await expect('#panel[open]');
+  await expectText(cdp, '#result-total', '103');
+  await expectText(cdp, '#saved-notes p', '<b>原来的附言</b>\n不转换');
+  await expect('#saved-notes b', false);
+  await change('#query', '毫无结果xyz');
+  await expectText(cdp, '#results', '没有符合条件');
+  await click('#results p button');
+  await change('#area', 'film');
+  await expectText(cdp, '#result-total', '12');
+  await click('#results .destination');
+  await decode();
+  await expectText(cdp, '#stop-floor', '电影建筑');
+  await expect('#stop-source + #stop-title[hidden]');
+  await expectText(cdp, '#stop-source', '地点介绍');
+  await click('#landmarks');
+  await expectText(cdp, '#result-total', '81');
+  await change('#book', '4');
+  await change('#query', 'Great Hall');
+  await click('[data-place=great-hall]');
+  await decode();
+  await expectText(cdp, '#stop-title', '第四张羊皮纸');
+  await click('#find');
+  await change('#query', '有求必應屋');
   await sendKey(cdp, 'Enter', 'Enter', 13);
-  await expectText(cdp, '#stop-name', 'Honeydukes');
-  await evalJs(cdp, () => {
-    if (document.activeElement.id !== 'enter' || document.querySelector('#world').hidden ||
-        !document.querySelector('[data-pin=honeydukes][aria-pressed=true]')) {
-      throw Error('Search did not focus the map preview');
-    }
+  await expect('#map-sheet[data-region="8f"]');
+  await expectText(cdp, '#stop-name', '有求必应屋');
+  await decode();
+  await load('&place=kitchens');
+  await expectText(cdp, '#stop-name', '厨房');
+  await decode();
+  await setViewport(cdp, 390, 844);
+  await click('[data-layer=world]');
+  await sleep(430);
+  await capturePng(cdp, path.join(screenshotDir, 'map-mobile.png'));
+  // A low pin ends up behind its own picture. The synthetic mouse click
+  // following touchend must not enlarge it or activate a card link.
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
+  const point = await evalJs(cdp, () => {
+    const r = document.querySelector('[data-pin=quidditch-pitch]').getBoundingClientRect();
+    return { x: r.x + r.width/2, y: r.y + r.height/2 };
   });
-  await sendKey(cdp, 'Enter', 'Enter', 13);
-  const waitPage = key => evalFn(cdp, async page => {
-    const end = performance.now() + 3000;
-    while (document.querySelector('#story').dataset.page !== page) {
-      if (performance.now() > end) throw Error('Failed to switch to ' + page);
-      await new Promise(requestAnimationFrame);
-    }
-  }, key);
-  await waitPage('honeydukes');
-  await click('#map');
-  await expectText(cdp, '#stop-name', 'Honeydukes');
-  await click('#enter');
-  await waitPage('honeydukes');
-  await cdp.send('Emulation.setEmulatedMedia', {
-    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
-  });
-  try {
-    // Keep each call well below the CDP timeout, even on slow machines.
-    for (let first = 0; first < count; first += 8) {
-      await evalFn(cdp, async (start, end) => {
-        const story = document.querySelector('#story');
-        for (let i = start; i < end; ++i) {
-          document.querySelector('#lookup').click();
-          const row = document.querySelectorAll('.destination')[i];
-          const key = row.dataset.go;
-          row.scrollIntoView({ block: 'center' });
-          const thumb = row.querySelector('img');
-          thumb.loading = 'eager';
-          await thumb.decode();
-          row.click();
-          const until = performance.now() + 3500;
-          while (story.dataset.page !== key || story.hasAttribute('aria-busy')) {
-            if (performance.now() > until) throw Error('Could not enter ' + key);
-            await new Promise(requestAnimationFrame);
-          }
-          const img = document.querySelector('#stage picture:last-child img');
-          if (!img.naturalWidth || !img.alt || !document.querySelector('#lines').textContent.trim()) {
-            throw Error('Missing art or narrative for ' + key);
-          }
-          if (getComputedStyle(img).filter !== getComputedStyle(thumb).filter) {
-            throw Error('Directory artwork differs from scene treatment for ' + key);
-          }
-          if (!document.querySelector('.sight:not([hidden]):not(.offscreen)')) {
-            throw Error('No visible observation at ' + key);
-          }
-          for (const button of document.querySelectorAll('.way, .sight:not([hidden])')) {
-            const r = button.getBoundingClientRect();
-            if (!button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) {
-              throw Error('Obstructed path from ' + key + ' to ' + button.dataset.to);
-            }
-          }
-          document.querySelector('#journal').click();
-          const entry = document.querySelector('#panel[open] .atlas-stop');
-          if (!entry || !entry.href.endsWith('place=' + row.dataset.place) ||
-              !document.querySelector('#panel [data-observe]') ||
-              /undefined|[\u3400-\u9fff]/u.test(document.querySelector('#contents').innerText)) {
-            throw Error('Incomplete English journal for ' + key);
-          }
-          document.querySelector('#close').click();
+  const flatView = await camera();
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await sleep(430);
+  await expect('#map-place:not([hidden]) #stop-art[src="assets/landmarks/snitch.webp"]');
+  await expect('#picture[open]', false);
+  await click('#dismiss');
+  await sleep(430);
+  if (await camera() !== flatView) throw Error('Closing the card lost the mobile viewport');
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await click('#landmarks');
+  await change('#query', '守護神');
+  await click('[data-place=event-harry-patronus]');
+  await decode();
+  await expect('#stop-art[src="assets/landmarks/patronus.webp"]');
+  await expectText(cdp, '#stop-source', '《阿兹卡班的囚徒》第 21 章');
+  await sleep(425);
+  await capturePng(cdp, path.join(screenshotDir, 'map-patronus-mobile.png'));
+  await click('#dismiss');
+  await selectLanguage(cdp, 'en');
+  await evalJs(cdp, async () => {
+    const { destinations } = await import('./js/destinations.js');
+    const q = selector => document.querySelector(selector);
+    const panel = q('#panel'), card = q('#map-place'), image = q('#stop-art');
+    for (const stop of destinations) {
+      q('#find').click();
+      const button = panel.querySelector('[data-place="' + stop.id + '"]');
+      if (!button) throw Error('No map entry for ' + stop.id);
+      button.click();
+      if (panel.open || card.hidden || q('#stop-name').textContent !== stop.name ||
+          q('#map-sheet').dataset.region !== stop.region ||
+          q('.map-pin[aria-pressed=true]')?.dataset.pin !== stop.key) throw Error('Wrong location ' + stop.id);
+      for (let i = 0; i < Math.max(1, stop.items.length); i++) {
+        if (i) {
+          q('#episode').value = i;
+          q('#episode').dispatchEvent(new Event('change'));
         }
-      }, first, Math.min(first + 8, count));
+        await image.decode();
+        await new Promise(requestAnimationFrame);
+        const event = stop.items[i];
+        if (image.getAttribute('src') !== stop.image(event).src || !image.alt ||
+            !q('#stop-summary').textContent || /[\u3400-\u9fff]/.test(card.textContent) ||
+            (event && (q('#stop-summary').textContent !== event.textEn ||
+             !q('#stop-source').textContent.endsWith('Ch. ' + event.chapter)))) throw Error('Wrong illustration or text at ' + stop.id);
+        if (card.scrollWidth > card.clientWidth + 1 || card.offsetHeight > innerHeight / 2 + 1) throw Error('Oversized mobile card: ' + stop.id);
+      }
     }
-    await expectText(cdp, '#map-total', '103/103');
-    await click('#lookup');
-    await click('[data-filter="new"]');
-    await expectText(cdp, '.directory-empty', 'visited every place');
-    await click('#close');
-    console.log('  OK: 103 walk scenes, thumbnails, journals, mobile paths, search and full visit count');
-  } finally {
-    await cdp.send('Emulation.setEmulatedMedia', { features: [] });
-  }
+    q('#dismiss').click();
+  });
+  const stored = await evalJs(cdp, () => localStorage.getItem('hogwarts.walk.1'));
+  if (stored !== legacy) throw Error('Map interaction changed the legacy save');
+  console.log('  OK: map, 2D/3D floor selection, free navigation, 103 places, 100 chapters, search, languages and preserved notes');
 }
 
 async function runAtlasLanguages(cdp) {
-  // Arrival from the English walk uses a plain URL. No language query
+  // Arrival from the English map uses a plain URL. No language query
   // should be needed to recover the saved preference on a different page.
   await checkLanguage(cdp, 'en');
   await waitForSettle(cdp, 'atlas/en');
@@ -3336,8 +3072,7 @@ async function main() {
       }
     });
 
-    await runWalkPass(cdp);
-    await runDirectoryPass(cdp);
+    await runMapPass(cdp);
     const loadDone = new Promise((resolve) => {
       cdp.on('Page.loadEventFired', () => resolve());
     });

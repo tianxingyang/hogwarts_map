@@ -2,6 +2,8 @@
 // against the atlas and story. Keep mainland character and place names.
 // Each adjacent pair is one Simplified character and its Traditional form.
 const pairs = [
+  '丢丟亲親坏壞婴嬰审審宫宮尴尷抢搶挡擋损損掺摻晓曉暂暫杂雜杆桿绍紹绑綁缚縛缴繳脑腦袭襲询詢诺諾谢謝',
+  '负負贾賈赢贏跃躍辆輛递遞锋鋒陆陸预預驱驅鳃鰓',
   '业業丛叢冻凍净淨厉厲厢廂哒噠囱囪壳殼尘塵尝嘗岩巖庄莊懒懶抛拋报報拧擰拨撥搅攪摇搖断斷晒曬栅柵洼窪涌湧',
   '涟漣渍漬渗滲溅濺睁睜稳穩篱籬绷繃缆纜翘翹芦蘆苇葦茎莖谎謊辕轅钉釘钱錢铃鈴铛鐺闩閂饯餞鳞鱗鸽鴿齿齒',
   '万萬与與丑醜专專东東丝絲两兩严嚴个個临臨为為丽麗举舉么麼乌烏乐樂乔喬习習乡鄉书書买買乱亂争爭于於',
@@ -33,6 +35,7 @@ const pairs = [
 
 // Whole words take priority over single characters, e.g. 里 in a name.
 const words = {
+  游走球: '游走球', 念出咒语: '唸出咒語', 复方汤剂: '複方湯劑', 托海德薇: '託海德薇',
   干净: '乾淨', 干咳: '乾咳', 树干: '樹幹',
   划痕: '劃痕',
   头发: '頭髮', 发梢: '髮梢', 梳人发: '梳人髮', 发丝: '髮絲', 发型: '髮型',
