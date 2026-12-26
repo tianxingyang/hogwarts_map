@@ -2720,7 +2720,7 @@ async function runMapPass(cdp) {
     if (resources.some(url => url.endsWith('.webp') && !paper.some(path=>url.endsWith(path)))) {
       throw Error('Artwork downloaded before a place was selected');
     }
-    if (resources.some(url=>/\/(castle-model|terrain-mesh|terrain-materials)\.js$/.test(url))) {
+    if (resources.some(url=>/\/(castle-model|terrain-mesh|terrain-materials|interiors?|interior-[a-z]+)\.js$/.test(url))) {
       throw Error('Loaded the 3D renderer on the flat map');
     }
   });
@@ -2821,12 +2821,15 @@ async function runMapPass(cdp) {
   await click('#solid');
   // The sheet tips at once. The model stands up on it when its photographs have loaded.
   await expect('#map-sheet.solid');
-  await evalFn(cdp, async () => {
-    const end = performance.now() + 20000;
-    while (document.querySelector('#map-model').hidden && performance.now() < end) await new Promise(r => setTimeout(r, 100));
-  });
-  await expect('#map-sheet.solid + #map-model:not([hidden])');
-  await expect('#solid[aria-pressed=true][aria-busy=false]');
+  const expectModel=async()=>{
+    await evalJs(cdp, async () => {
+      const end = performance.now() + 12000;
+      while (document.querySelector('#map-model').hidden && performance.now() < end) await new Promise(requestAnimationFrame);
+    });
+    await expect('#map-sheet.solid + #map-model:not([hidden])');
+    await expect('#solid[aria-pressed=true][aria-busy=false]');
+  };
+  await expectModel();
   await expect('#window-view:not([hidden])');
   await evalFn(cdp, names => {
     const resources = performance.getEntriesByType('resource').map(entry=>new URL(entry.name).pathname);
@@ -2847,7 +2850,7 @@ async function runMapPass(cdp) {
       name: document.querySelector('[data-pin=hospital-wing] span').textContent };
   });
   if (raised.drift > 40) throw Error('Relief label left its room: ' + raised.drift);
-  // The floors below stand under the open one as masonry, and nothing is drawn over the room itself.
+  // Rooms now have solid floors and furniture above the illustrated hit regions.
   const built = await evalFn(cdp, (x, y) => {
     const canvas = document.querySelector('#map-model'), gl = canvas.getContext('webgl2');
     const pixels = new Uint8Array(canvas.width * canvas.height * 4), at = new Uint8Array(4);
@@ -2861,13 +2864,20 @@ async function runMapPass(cdp) {
   }, raised.x, raised.y);
   if (built.solid < 20000) throw Error('Castle model was not drawn: ' + built.solid + ' pixels');
   if (built.ground < 20000) throw Error('The ground of the model was not drawn: ' + built.ground + ' pixels');
-  // Only the shadow of a wall may lie across the room.
-  if (built.over > 128) throw Error('Castle model covers the open floor');
+  if (built.over!==255) throw Error('The hospital wing has no WebGL floor or furniture');
+  await expect('#room-view:not([hidden])');
+  await evalJs(cdp,()=>{
+    if (document.querySelectorAll('#room-pick optgroup').length!==11 ||
+        document.querySelectorAll('#room-pick optgroup option').length!==54)
+      throw Error('Some floors or named rooms cannot be inspected');
+    if (document.querySelector('.map-pin:not(.inside,.outside)')) throw Error('Outdoor label over an open room');
+  });
   for (const type of ['mousePressed', 'mouseReleased']) {
     await cdp.send('Input.dispatchMouseEvent', { type, x: raised.x, y: raised.y, button: 'left', clickCount: 1 });
   }
   await expectText(cdp, '#stop-name', raised.name);
   await click('#solid');
+  await expect('#room-view[hidden]');
   await expect('#map-sheet:not(.solid)');
   if (/rotateX/.test(await camera())) throw Error('Leaving relief did not flatten the map');
   await click('#lower-floor');
@@ -2904,6 +2914,37 @@ async function runMapPass(cdp) {
   const lakeNorth=await north();
   await capturePng(cdp,path.join(screenshotDir,'map-lake-3d.png'));
   await click('#cutaway');
+  await change('#room-pick','hall');
+  await expectText(cdp,'#room-name','大礼堂');
+  await expect('#map-sheet.solid[data-region="1f"]');
+  await expect('#map-place[hidden]');
+  await evalJs(cdp,()=>{
+    const canvas=document.querySelector('#map-model'),gl=canvas.getContext('webgl2');
+    if(new URL(location.href).searchParams.get('room')!=='great-hall') throw Error('Missing shareable room ID');
+    const pixels=new Uint8Array(canvas.width*canvas.height*4);
+    gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+    let scarlet=0,blue=0,green=0;
+    for (let i=0;i<pixels.length;i+=4) {
+      if (pixels[i+3]!==255) continue;
+      const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+      if (r>110 && g<r*.55 && b<r*.65) scarlet++;
+      if (b>68 && b>r*1.45 && b>g*1.15) blue++;
+      if (g>49 && g>r*1.55 && g>b*1.05) green++;
+    }
+    if(Math.min(scarlet,blue,green)<200 || gl.getError()!==gl.NO_ERROR)
+      throw Error('Lost Great Hall house colours '+[scarlet,blue,green]);
+  });
+  await capturePng(cdp,path.join(screenshotDir,'map-hall-3d.png'));
+  await change('#room-pick','library');
+  await expect('#map-sheet.solid[data-region="5f"]');
+  await expectText(cdp,'#room-name','图书馆');
+  await selectLanguage(cdp,'en');
+  await expectText(cdp,'#room-name','Library');
+  await selectLanguage(cdp,'zh-CN');
+  await sendKey(cdp,'Escape','Escape',27);
+  await expectText(cdp,'#room-name','室内近景');
+  if (await evalJs(cdp,()=>new URL(location.href).searchParams.has('room'))) throw Error('Stale room view after Escape');
+  await change('#map-floor','1f');
   await click('#upper-floor');
   await click('#exterior');
   if (lakeCamera!==await camera() || lakeNorth!==await north()) throw Error('Lost the lakeside camera when returning from the floor plan');
@@ -3100,6 +3141,35 @@ async function runMapPass(cdp) {
   await expect('#map-sheet[data-region="8f"]');
   await expectText(cdp, '#stop-name', '有求必应屋');
   await decode();
+  // A shared close-up should open the physical room on a phone, with
+  // neither the illustration nor the labels obscuring its furniture.
+  await setViewport(cdp,390,844);
+  await load('&room=great-hall');
+  await expectModel();
+  await expect('#map-sheet.solid[data-region="1f"]');
+  await expect('#room-view:not([hidden]) #room-pick');
+  await expectText(cdp,'#room-name','大礼堂');
+  await expect('#map-place[hidden]');
+  await expect('#map-names[hidden]');
+  await evalJs(cdp,()=>{
+    const picker=document.querySelector('#room-view').getBoundingClientRect();
+    const zoom=document.querySelector('.map-zoom').getBoundingClientRect();
+    const bounds=document.querySelector('[data-room=hall]').getBoundingClientRect();
+    const top=document.querySelector('.map-levels').getBoundingClientRect().bottom;
+    if (picker.right>zoom.left || bounds.left<0 || bounds.right>innerWidth || bounds.top<top || bounds.bottom>picker.top)
+      throw Error('The portrait close-up does not fit the room between the controls');
+  });
+  await capturePng(cdp,path.join(screenshotDir,'map-hall-3d-mobile.png'));
+  await click('#labels');
+  await expect('#map-names:not([hidden]) [data-pin=hall]:not(.outside)');
+  await click('#labels');
+  await change('#room-pick','gryffindor-tower');
+  await expect('#map-sheet.solid[data-region=towers]');
+  await selectLanguage(cdp,'zh-TW');
+  await expectText(cdp,'#room-name','格蘭芬多塔樓');
+  await change('#room-pick','*');
+  await expectText(cdp,'#room-name','室內近景');
+  await expect('#map-names:not([hidden])');
   await load('&place=kitchens');
   await expectText(cdp, '#stop-name', '厨房');
   await decode();

@@ -13,8 +13,10 @@ let place, index = 0;
 
 // A shared URL names a location and, optionally, a chapter. Changing what
 // is open on the same map should not create a stack of navigation steps.
-function updateLink(stop, event) {
+function updateLink(stop, event, room) {
   const url = new URL(location.href);
+  if (room) url.searchParams.set('room',room.id);
+  else url.searchParams.delete('room');
   if (stop) url.searchParams.set('place', stop.id);
   else url.searchParams.delete('place');
   if (event && index) {
@@ -47,7 +49,7 @@ function showPlace(stop, selected = 0) {
   place = stop;
   card.hidden = !stop;
   document.title = stop ? stop.name + ' · ' + t('霍格沃茨地图') : t('霍格沃茨地图');
-  if (!stop) return updateLink();
+  if (!stop) return updateLink(null,null,map.roomView());
   $('stop-name').textContent = stop.name;
   $('stop-floor').textContent = stop.floor;
   $('research').href = 'atlas.html?place=' + encodeURIComponent(stop.id);
@@ -111,13 +113,13 @@ installLanguages(() => {
   syncFullScreen();
   map.translate();
 });
-const map = createMap(showPlace);
+const map = createMap(showPlace,room=>updateLink(null,null,room));
 installDirectory(map.locate);
 const params = new URL(location.href).searchParams;
 const requested = byId.get(params.get('place'));
 const chapterIndex = requested?.items.findIndex(event =>
   event.book === Number(params.get('book')) && event.chapter === Number(params.get('chapter')));
-map.show(requested, Math.max(0, chapterIndex ?? 0));
+map.show(requested, Math.max(0, chapterIndex ?? 0), byId.get(params.get('room')));
 
 document.addEventListener('keydown', event => {
   if (event.defaultPrevented || document.querySelector('dialog[open]') ||

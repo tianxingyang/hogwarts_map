@@ -1,3 +1,6 @@
+import { floors, voids } from './interiors.js';
+import { interiorMaterials } from './interior-materials.js';
+import { lightWidth, lightHeight } from './interior-kit.js';
 import { drape, plantingMask } from './terrain-mesh.js';
 import { terrainMaterials, terrainSkins } from './terrain-materials.js';
 import { court, doors, outline, outlineAt, roofs, storey, towers } from './castle-plan.js';
@@ -8,13 +11,13 @@ export { course, storey, towers };
 export { windowView } from './castle-plan.js';
 
 // Lengths are in the units of the castle plan, with z rising from the lawn.
-const eaves = 8*storey, sill = .48*storey, bay = 46;
+const eaves = 8*storey, bay = 46;
 // Unbroken masonry from the waterline to the sill. The terrain hides the
 // buried part, including where a tower straddles the lip of the cliff.
 const footing = lakeLevel/campus.scale;
 // What a face is made of. A wall of a house adds its shade as a fraction up
 // to .4, and paint and cloth add .04 for each colour.
-const [STONE, PLAIN, SLATE, CUT, EARTH, LAWN, DOOR, CATCH, PARAPET] = [0,1,2,3,4,5,6,7,8];
+const [STONE, PLAIN, SLATE, CUT, EARTH, LAWN, DOOR, PARAPET] = [0,1,2,3,4,5,6,8];
 const [TIMBERED, RUBBLE, BRICK, BOARD, RENDER, ROOF, OPENING, LEAF, ROCK] = [9,10,11,12,13,14,15,16,17];
 const [TRUNK, GLASS, ROAD, LAND, WATER, PATCH, CLOTH, PAINT] = [18,19,20,21,22,23,24,25];
 const CLIFF = 26, TRACERY = 27, CLOCK = 28, HERB = 29;
@@ -153,6 +156,8 @@ export function shapes(capacity=0) {
       });
       cuts.sort((p,q) => p[0]+p[1]-q[0]-q[1]);
       for (let k = 1; k < cuts.length; k += 2) {
+        // The two cellars share an edge: there is no strip of earth between them.
+        if (cuts[k-1][0]===cuts[k][0] && cuts[k-1][1]===cuts[k][1]) continue;
         cover(m,[[cuts[k-1][0],top],[cuts[k][0],top],[cuts[k][1],bottom],[cuts[k-1][1],bottom]],z,tone);
       }
     }
@@ -179,6 +184,9 @@ export function shapes(capacity=0) {
     };
     for (let k = 1; k < rings.length; k++) for (let i = 0; i < sides; i++) {
       const quad = [corner(i,k-1),corner(i+1,k-1),corner(i+1,k),corner(i,k)];
+      // A lathe meeting the axis ends in a fan, not a strip of folded quads.
+      if (rings[k-1][0]===0) quad.shift();
+      if (rings[k][0]===0) quad.pop();
       face(m,quad.map(q => q[0]),quad.map(q => q[1]),tone,span);
     }
   }
@@ -344,9 +352,12 @@ function tower(s,x,y,r,top,key) {
     }
   };
   s.ring(circle(x,y,r),footing,0,PLAIN);
-  s.drum(x,y,r,0,top);
+  // The dormitory sits on the central roof. Extending its drum down
+  // through the castle would wall off the open gallery above the entrance.
+  const onRoof=key==='gryffindor-tower';
+  s.drum(x,y,r,onRoof ? eaves : 0,top);
   disk(top,r);
-  band(5,r+5,5);
+  if (!onRoof) band(5,r+5,5);
   if (key) {
     band(top-2*storey,r+4,5);
     band(top-3,r+7,6);
@@ -544,7 +555,7 @@ export function castle() {
       const blank=a[1]===b[1] && (a[1]===840 && high<=3 || a[1]===735 && high<=2);
       s.wall(a,b,low*storey,high*storey,blank?PLAIN:STONE);
     });
-    s.fill([loop,court],high*storey,PLAIN);
+    s.fill([loop,court,...voids((high+1)+'f')],high*storey,PLAIN);
   }
   s.ring(court,0,eaves,STONE);
   s.ring(court,eaves,eaves+16,PARAPET);
@@ -1251,35 +1262,51 @@ export function film() {
   return s;
 }
 
-// One floor laid open at height z. The first `hidden` vertices are drawn
-// clear: they screen what lies beneath the plan, which the page draws under
-// the model, and take the shadows that fall on it.
-export function level({ z, walls, turrets, doors }) {
-  const s = shapes(), top = z+sill;
-  const outer = walls.filter(([,w]) => w>10).flatMap(([d]) => trace(d));
-  // The screens lie just over the plan, clear of the turf laid around the castle.
-  turrets.forEach(([x,y,r], i) => s.fill([circle(x,y,r+8)],z+1.6+i*.05,CATCH));
-  // Above the eaves there is no floor between the towers, only the roofs below.
-  if (z < 0) s.fill(outer,z,CATCH);
-  else if (z <= eaves) s.fill(outer,z+1.2,CATCH);
-  const hidden = s.faces.length/9;
+// Keep only the active floor on the GPU. The cut has its own stone, timber
+// and tiled floors, with the illustrated plan left in place for hit testing.
+export function level(cut) {
+  const {z,walls}=cut;
+  const s=shapes(48000);
+  const outer=walls.filter(([,w])=>w>10).flatMap(([d])=>trace(d));
+  const {hidden,lighting,flames}=floors(s,{...cut,trace},outer,circle);
+  const indoorCount=s.faces.length/9;
   if (z===0) frontSteps(s);
-  if (z < 0) {
+  if (z<0) {
     s.ring(pit,z,0,EARTH);
     s.fill([pit,...outer],z,EARTH);
   }
-  // A tower rising through the floor shows its masonry where the plan has no room.
-  for (const [x,y,r,height] of towers) if (z > 0 && height > z) s.fill([circle(x,y,r)],z-1,CUT);
-  for (const [d,w] of walls) for (const run of trace(d)) run.forEach((a, i) => {
-    const b = run[i+1] ?? (run.closed && run[0]);
-    if (b) s.bar(a,b,w,z,top,doors);
-  });
-  for (const [x,y,r] of turrets) {
-    s.ring(circle(x,y,r+7),z,top,PLAIN);
-    s.ring(circle(x,y,r-7),z,top,PLAIN);
-    s.fill([circle(x,y,r+7),circle(x,y,r-7)],top,CUT);
+  for (const [x,y,r,height,key] of towers) {
+    const low=key==='gryffindor-tower' ? eaves : 0;
+    if (z>low && height>z) s.face(CUT,circle(x,y,r).map(p=>[...p,z-1]),[0,0,1]);
   }
-  return { faces: s.faces, hidden };
+  return {faces:s.faces,hidden,indoorCount,lighting,flames};
+}
+
+// Cut the exterior mesh once on a floor change. At room scale, discarding
+// the concealed roofs per pixel can shade the same screen dozens of times.
+function sliceBody(mesh,height) {
+  const structure=[],details=[];
+  for (let i=0;i<mesh.length;i+=27) {
+    const out=mesh[i+6]<2.5 ? structure : details;
+    const a=mesh[i+2], b=mesh[i+11], c=mesh[i+20];
+    if (Math.max(a,b,c)<=height) {
+      for (let j=i;j<i+27;j++) out.push(mesh[j]);
+    } else if (Math.min(a,b,c)<height) {
+      const strip=[];
+      for(let j=0;j<3;j++) {
+        const u=i+j*9,v=i+((j+1)%3)*9;
+        const low=mesh[u+2]-height,high=mesh[v+2]-height;
+        if(low<=0) strip.push(mesh.slice(u,u+9));
+        if(low*high<0) {
+          const t=low/(low-high), mid=[];
+          for(let d=0;d<9;d++) mid.push(mesh[u+d]*(1-t)+mesh[v+d]*t);
+          strip.push(mid);
+        }
+      }
+      for(let j=2;j<strip.length;j++) out.push(...strip[0],...strip[j-1],...strip[j]);
+    }
+  }
+  return {structure: new Float32Array(structure),details: new Float32Array(details)};
 }
 
 // The sun stands still, so one map of what it sees serves until the floor changes.
@@ -1301,7 +1328,7 @@ const sunView = (xs, ys, zs) => {
 const light = sunView([-150,1590],[-240,1050],[footing-20,1180]);
 const wide = sunView([-3300,4950],[-1950,3900],[footing-20,1250]);
 // Nothing of the grounds hangs over the cutting, or shades it, when the cellars are laid open.
-const overPit = (m, xy) => `sunk > .5 && ${m} > 8.5 && all(greaterThan(${xy},vec2(${pit[0]}))) && all(lessThan(${xy},vec2(${pit[2]})))`;
+const overPit = (m, xy) => `sunk > .5 && ${m} > 8.5 && ${m} < 29.5 && all(greaterThan(${xy},vec2(${pit[0]}))) && all(lessThan(${xy},vec2(${pit[2]})))`;
 const inputs = `#version 300 es
 layout(location=0) in vec3 point; layout(location=1) in vec3 normal; layout(location=2) in vec3 kind;`;
 const caster = [`${inputs}
@@ -1318,11 +1345,11 @@ void main() {
   if (spot.w > 15.5 && spot.w < 16.5 && textureLod(skin,vec3(lie.x-2.*broad,lie.y,${SKINS.indexOf('bough')}.+broad),2.).a < .3) discard;
 }`];
 
-const painter = [`${inputs}
+const projection = `${inputs}
 uniform mat4 view;
 out vec3 at, facing, stuff;
-void main() { at = point; facing = normal; stuff = kind; gl_Position = view*vec4(point,1.); }`,
-`#version 300 es
+void main() { at = point; facing = normal; stuff = kind; gl_Position = view*vec4(point,1.); }`;
+const surfaces = `#version 300 es
 precision highp float;
 precision highp sampler2DShadow;
 precision highp sampler2DArray;
@@ -1388,32 +1415,28 @@ vec3 wrapped(float layer, float size, vec3 n) {
   vec3 w = n*n, p = at/size, dx = ax/size, dy = ay/size;
   return skinned(layer,p.yz,dx.yz,dy.yz)*w.x+skinned(layer,p.xz,dx.xz,dy.xz)*w.y+skinned(layer,p.xy,dx.xy,dy.xy)*w.z;
 }
-${terrainMaterials}
-// Paint for doors, window frames and shop fronts.
-vec3 dye(float hue) {
-  return hue < .5 ? vec3(.22,.14,.09) : hue < 1.5 ? vec3(.88,.86,.8) : hue < 2.5 ? vec3(.16,.32,.25) :
-    hue < 3.5 ? vec3(.52,.12,.1) : hue < 4.5 ? vec3(.16,.24,.4) : hue < 5.5 ? vec3(.82,.5,.58) :
-    hue < 6.5 ? vec3(.85,.48,.12) : hue < 7.5 ? vec3(.36,.2,.44) : hue < 8.5 ? vec3(.1,.09,.09) : vec3(.8,.62,.24);
-}
+`;
 
+// Interior fragments are opaque. Their smaller shader can use early depth
+// testing, even when a whole wing and the terrain lie behind the camera ray.
+const interiors = [projection,`${surfaces}
+${interiorMaterials}
 void main() {
-  if (at.z > cut+.01) discard;
-  float m = floor(stuff.x+.05), part = stuff.x-m, tint = clamp(part*2.5,0.,1.), index = floor(part*25.+.5);
-  if (${overPit('m','at.xy')}) discard;
-  vec3 flat_ = normalize(facing);
-  if (m > 6.5 && m < 7.5) {
-    float dark = (1.-sunlight(at,vec3(0,0,1)))*.36;
-    colour = vec4(vec3(.05,.05,.13)*dark,dark);
-    return;
+  float m=floor(stuff.x+.05);
+  vec3 n=normalize(facing);
+  if (abs(n.z)>.999) q=at.xy;
+  else {
+    vec2 axis=normalize(vec2(-n.y,n.x));
+    q=vec2(dot(at.xy,axis),at.z/max(.2,sqrt(1.-n.z*n.z)));
   }
-  // The model thins out towards the margin of the sheet, where the drawn map shows through.
-  float edge = 1.;
-  if (m > 8.5) {
-    vec2 rim = min(at.xy-vec2(${sheet.slice(0,2)}),vec2(${sheet.slice(2)})-at.xy);
-    float margin = min(rim.x,rim.y);
-    if (margin < 500.) edge = smoothstep(0.,1.,(margin-120.+240.*(fbm(at.xy/160.)-.5))/260.);
-    if (edge < .004) discard;
-  }
+  qx=dFdx(q); qy=dFdy(q); ax=dFdx(at); ay=dFdy(at);
+  float grain=max(abs(qx.x)+abs(qy.x),abs(qx.y)+abs(qy.y));
+  float footprint=max(length(dFdx(stuff.yz)),length(dFdy(stuff.yz)));
+  if (dot(n,eye)<0.) n=-n;
+  colour=vec4(roomSurface(int(m),int((stuff.x-m)*25.+.5),n,grain,footprint),1.);
+}`];
+
+const coordinates=`
   // Coordinates on the face: u runs level, v runs up the wall or the slope.
   bool level = abs(flat_.z) > .999;
   vec3 along = level ? vec3(1,0,0) : normalize(vec3(-flat_.y,flat_.x,0));
@@ -1428,10 +1451,9 @@ void main() {
   bool outside = m == 17. || (m >= 20. && m <= 23.);
   vec3 face = outside || dot(flat_,eye) > 0. ? flat_ : -flat_;
   vec3 n = face, c, glow = vec3(0);
-  float gloss = 0., occlusion = 1., height = at.z-base;
-
-  if (m < 1.5 || m > 5.5 && m < 8.5) {
-    if (m > 7.5 && at.z > EAVES+8. && fract(u/26.) > .56) discard;
+  float gloss = 0., occlusion = 1., height = at.z-base;`;
+const masonry=`
+  if (m < 1.5 || m > 5.5) {
     c = faced(ASHLAR,vec2(112,96))*vec3(.98,.96,.91);
     c *= mix(.85,1.09,fbm(q/110.));
     if (!level) {
@@ -1482,17 +1504,70 @@ void main() {
       c = mix(c,vec3(.86,.81,.7)*(.94+.12*noise(q)),frame);
       c = mix(c,oak,leaf);
     }
-  } else if (m < 2.5) {
+  } else {
     // Slate, with lichen where the damp lingers.
     c = faced(SLATE,vec2(84,96));
     c = mix(c,vec3(.44,.47,.36),.2*smoothstep(.55,.75,fbm(q/46.)));
     c *= mix(.8,1.08,fbm(q/120.+3.));
     gloss = .22;
+  }`;
+const exposure=`
+  float sunny = max(dot(n,SUN),0.)*sunlight(at,face);
+  vec3 sky = mix(vec3(.36,.32,.27),vec3(.62,.72,.8),n.z*.5+.5)*occlusion;
+  vec3 lit = pow(c,vec3(2.2))*(vec3(1.55,1.4,1.14)*sunny+sky*.8);
+  lit += gloss*sunny*pow(max(dot(n,normalize(SUN+eye)),0.),40.)*vec3(1.,.95,.85);
+  // What lies flat stops a shade short of solid, so the page can tell it from what stands.
+  float solid = ((m > 19.5 && m < 23.5) || m>28.5 ? .98 : m > 8.5 && m < 26.5 || m == 4. ? .992 : 1.)*edge;
+  vec3 ink = pow(lit+glow,vec3(.4545));
+  // Aerial perspective follows the viewer, even when the village or
+  // forest is in the foreground and the castle is on the horizon.
+  float haze = smoothstep(1.04,1.68,1./gl_FragCoord.w);
+  ink = mix(ink,vec3(.728,.773,.808),.33*haze);
+  colour = vec4(ink*solid,solid);`;
+
+// Use the same masonry as the exterior, in a pass without transparent
+// cutouts or landscape branches for the wings below an opened floor.
+const backdrop = [projection,`${surfaces}
+void main() {
+  float m=stuff.x, edge=1.;
+  vec3 flat_=normalize(facing);
+${coordinates}
+${masonry}
+${exposure}
+}`];
+
+const painter = [projection,`${surfaces}
+${terrainMaterials}
+// Paint for doors, window frames and shop fronts.
+vec3 dye(float hue) {
+  return hue < .5 ? vec3(.22,.14,.09) : hue < 1.5 ? vec3(.88,.86,.8) : hue < 2.5 ? vec3(.16,.32,.25) :
+    hue < 3.5 ? vec3(.52,.12,.1) : hue < 4.5 ? vec3(.16,.24,.4) : hue < 5.5 ? vec3(.82,.5,.58) :
+    hue < 6.5 ? vec3(.85,.48,.12) : hue < 7.5 ? vec3(.36,.2,.44) : hue < 8.5 ? vec3(.1,.09,.09) : vec3(.8,.62,.24);
+}
+
+void main() {
+  if (at.z > cut+.01) discard;
+  float m = floor(stuff.x+.05), part = stuff.x-m, tint = clamp(part*2.5,0.,1.), index = floor(part*25.+.5);
+  if (${overPit('m','at.xy')}) discard;
+  vec3 flat_ = normalize(facing);
+  // The model thins out towards the margin of the sheet, where the drawn map shows through.
+  float edge = 1.;
+  if (m > 8.5) {
+    vec2 rim = min(at.xy-vec2(${sheet.slice(0,2)}),vec2(${sheet.slice(2)})-at.xy);
+    float margin = min(rim.x,rim.y);
+    if (margin < 500.) edge = smoothstep(0.,1.,(margin-120.+240.*(fbm(at.xy/160.)-.5))/260.);
+    if (edge < .004) discard;
+  }
+${coordinates}
+  if (m < 2.5 || m > 5.5 && m < 8.5) {
+    if (m > 7.5 && at.z > EAVES+8. && fract(u/26.) > .56) discard;
+${masonry}
   } else if (m < 3.5) {
     c = vec3(.19,.13,.09)*(.8+.4*noise(at.xy*.9));
   } else if (m < 4.5) {
     // Bedrock on the sides of the cutting, packed earth on its floor.
-    c = level ? laid(GRAVEL,150.)*vec3(.95,.9,.85) : bedrock(n);
+    c = level ? mix(laid(ROCK,260.),laid(GRAVEL,160.),.12+.23*noise(at.xy/89.))*
+      (base < -60. ? vec3(.43,.53,.57) : vec3(.67,.62,.55)) : bedrock(n);
     if (!level) occlusion = mix(.68,1.,smoothstep(0.,65.,height+(indoors>.5 ? 0. : -WATERLINE)));
   } else if (m < 5.5) {
     c = laid(LAWN,70.)*vec3(.9,.98,.8);
@@ -1690,18 +1765,27 @@ void main() {
     gloss = index < 4.5 ? .5 : 0.;
   }
 
-  float sunny = max(dot(n,SUN),0.)*sunlight(at,face);
-  vec3 sky = mix(vec3(.36,.32,.27),vec3(.62,.72,.8),n.z*.5+.5)*occlusion;
-  vec3 lit = pow(c,vec3(2.2))*(vec3(1.55,1.4,1.14)*sunny+sky*.8);
-  lit += gloss*sunny*pow(max(dot(n,normalize(SUN+eye)),0.),40.)*vec3(1.,.95,.85);
-  // What lies flat stops a shade short of solid, so the page can tell it from what stands.
-  float solid = ((m > 19.5 && m < 23.5) || m>28.5 ? .98 : m > 8.5 && m < 26.5 || m == 4. ? .992 : 1.)*edge;
-  vec3 ink = pow(lit+glow,vec3(.4545));
-  // Aerial perspective follows the viewer, even when the village or
-  // forest is in the foreground and the castle is on the horizon.
-  float haze = smoothstep(1.04,1.68,1./gl_FragCoord.w);
-  ink = mix(ink,vec3(.728,.773,.808),.33*haze);
-  colour = vec4(ink*solid,solid);
+${exposure}
+}`];
+
+// Warm haloes share the depth of their source. A flame behind a wall
+// cannot shine through it. Keep the alpha mask for picking unchanged.
+const candlelight=[`${inputs}
+uniform mat4 view;
+uniform float scale;
+out vec3 radiance;
+void main() {
+  gl_Position=view*vec4(point,1.);
+  gl_PointSize=normal.x*scale/max(.1,gl_Position.w);
+  radiance=kind*normal.y*smoothstep(2.,10.,gl_PointSize);
+}`,`#version 300 es
+precision highp float;
+in vec3 radiance;
+out vec4 colour;
+void main() {
+  vec2 p=gl_PointCoord*2.-1.;
+  float t=max(0.,1.-length(p));
+  colour=vec4(radiance*t*t*t,0.);
 }`];
 
 // Smooth thin outlines after the material pass. Resolving colour once is
@@ -1762,8 +1846,9 @@ export async function createModel(canvas) {
     const at = {};
     return { program, set: name => at[name] ??= gl.getUniformLocation(program,name) };
   };
-  const cast = build(caster), paint = build(painter), finish = build(smoothEdges);
-  for (const {program} of [paint,cast,finish]) {
+  const cast=build(caster), paint=build(painter), under=build(backdrop);
+  const rooms=build(interiors), lamps=build(candlelight), finish=build(smoothEdges);
+  for (const {program} of [under,paint,rooms,lamps,cast,finish]) {
     if (gl.getProgramParameter(program,gl.LINK_STATUS)) continue;
     for (const shader of gl.getAttachedShaders(program) ?? []) {
       if (!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(shader));
@@ -1776,13 +1861,13 @@ export async function createModel(canvas) {
     gl.bufferData(gl.ARRAY_BUFFER,list instanceof Float32Array ? list : new Float32Array(list),gl.STATIC_DRAW);
     return { buffer, count: list.length/9 };
   };
-  const send = ({ buffer }, first, count) => {
+  const send = ({ buffer }, first, count, mode=gl.TRIANGLES) => {
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
     for (let i = 0; i < 3; i++) gl.vertexAttribPointer(i,3,gl.FLOAT,false,36,i*12);
-    gl.drawArrays(gl.TRIANGLES,first,count);
+    gl.drawArrays(mode,first,count);
   };
   for (let i = 0; i < 3; i++) gl.enableVertexAttribArray(i);
-  const body = load(castle().faces), scene = load(grounds().faces), stage = load(film().faces);
+  const outside = new Float32Array(castle().faces), body = load(outside), scene = load(grounds().faces), stage = load(film().faces);
 
   // A depth map for the sun to look into, left bound to its own texture unit.
   const sundial = (slot, size, matrix) => {
@@ -1814,6 +1899,13 @@ export async function createModel(canvas) {
   // Ground seen aslant stays sharp where the card can afford it.
   const keen = gl.getExtension('EXT_texture_filter_anisotropic');
   if (keen) gl.texParameterf(gl.TEXTURE_2D_ARRAY,keen.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(keen.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+
+  // The two-channel contact shade and warm lighting of the current floor.
+  gl.activeTexture(gl.TEXTURE4);
+  gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+  gl.texStorage2D(gl.TEXTURE_2D,1,gl.RG8,lightWidth,lightHeight);
+  for (const [key,value] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],
+    [gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D,key,value);
 
   const picture=gl.createTexture();
   gl.activeTexture(gl.TEXTURE3);
@@ -1879,8 +1971,19 @@ export async function createModel(canvas) {
       }
       if (cut && floor?.id !== cut.id) {
         gl.deleteBuffer(floor?.buffer);
-        const { faces, hidden } = level(cut);
-        floor = { ...load(faces), hidden, id: cut.id };
+        gl.deleteBuffer(floor?.lights.buffer);
+        gl.deleteBuffer(floor?.mass?.buffer);
+        gl.deleteBuffer(floor?.details?.buffer);
+        const { faces, hidden, indoorCount, lighting, flames } = level(cut);
+        gl.activeTexture(gl.TEXTURE4);
+        gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,lightWidth,lightHeight,gl.RG,gl.UNSIGNED_BYTE,lighting);
+        gl.activeTexture(gl.TEXTURE3);
+        floor = { ...load(faces), hidden, indoorCount, id: cut.id, lights:load(flames) };
+        if (cut.z>0) {
+          const {structure,details}=sliceBody(outside,cut.z);
+          floor.mass=load(structure);
+          floor.details=load(details);
+        }
       }
       if (shaded !== (cut ? cut.id : cut)) {
         shaded = cut ? cut.id : cut;
@@ -1892,18 +1995,26 @@ export async function createModel(canvas) {
       // from a low office window on a tall, narrow screen.
       const view = new DOMMatrix([2/width,0,0,0, 0,-2/height,0,0, 0,0,-.32/reach,0, -1,1,.68,1]).multiply(matrix);
       const look = Math.hypot(matrix.m13,matrix.m23,matrix.m33), z = cut ? cut.z : 1e9;
-      gl.useProgram(paint.program);
-      gl.uniform3f(paint.set('eye'),matrix.m13/look,matrix.m23/look,matrix.m33/look);
-      gl.uniformMatrix4fv(paint.set('view'),false,view.toFloat32Array());
-      gl.uniformMatrix4fv(paint.set('light'),false,light);
-      gl.uniformMatrix4fv(paint.set('wide'),false,wide);
-      gl.uniform1i(paint.set('range'),1);
-      gl.uniform1i(paint.set('skin'),2);
+      const camera=pass=>{
+        gl.useProgram(pass.program);
+        gl.uniform3f(pass.set('eye'),matrix.m13/look,matrix.m23/look,matrix.m33/look);
+        gl.uniformMatrix4fv(pass.set('view'),false,view.toFloat32Array());
+        gl.uniformMatrix4fv(pass.set('light'),false,light);
+        gl.uniformMatrix4fv(pass.set('wide'),false,wide);
+        gl.uniform1i(pass.set('range'),1);
+        gl.uniform1i(pass.set('skin'),2);
+      };
+      if (cut) {
+        camera(rooms);
+        gl.uniform1i(rooms.set('illumination'),4);
+        gl.uniform1f(rooms.set('base'),z);
+        gl.disable(gl.BLEND);
+        send(floor,0,floor.indoorCount);
+        gl.enable(gl.BLEND);
+      }
+      camera(paint);
       gl.uniform1f(paint.set('cut'),1e9);
       gl.uniform1f(paint.set('sunk'),z < 0 ? 1 : 0);
-      gl.uniform1f(paint.set('base'),cut ? z : 0);
-      gl.uniform1f(paint.set('indoors'),1);
-      if (cut) send(floor,0,floor.hidden);
       gl.uniform1f(paint.set('base'),0);
       gl.uniform1f(paint.set('indoors'),0);
       if (z > 0 && cut !== null) {
@@ -1911,7 +2022,12 @@ export async function createModel(canvas) {
         gl.enable(gl.POLYGON_OFFSET_FILL);
         gl.polygonOffset(1,1);
         gl.uniform1f(paint.set('cut'),z);
-        send(body,0,body.count);
+        if (cut) {
+          camera(under);
+          send(floor.mass,0,floor.mass.count);
+          camera(paint);
+          send(floor.details,0,floor.details.count);
+        } else send(body,0,body.count);
         gl.disable(gl.POLYGON_OFFSET_FILL);
         gl.uniform1f(paint.set('cut'),1e9);
       }
@@ -1919,7 +2035,17 @@ export async function createModel(canvas) {
       send(scene,0,scene.count);
       gl.uniform1f(paint.set('base'),cut ? z : 0);
       gl.uniform1f(paint.set('indoors'),1);
-      if (cut) send(floor,floor.hidden,floor.count-floor.hidden);
+      if (cut) send(floor,floor.indoorCount,floor.count-floor.indoorCount);
+      if (cut && floor.lights.count) {
+        gl.useProgram(lamps.program);
+        gl.uniformMatrix4fv(lamps.set('view'),false,view.toFloat32Array());
+        gl.uniform1f(lamps.set('scale'),look*ratio);
+        gl.depthMask(false);
+        gl.blendFuncSeparate(gl.ONE,gl.ONE,gl.ZERO,gl.ONE);
+        send(floor.lights,0,floor.lights.count,gl.POINTS);
+        gl.blendFuncSeparate(gl.ONE,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ZERO);
+        gl.depthMask(true);
+      }
       resolve();
     },
     // Whether something standing, and not only the ground or a shadow, covers a point of the canvas box.

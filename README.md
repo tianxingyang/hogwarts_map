@@ -19,6 +19,14 @@
 
 六幅[事件插画](docs/landmark-illustrations.md)分别描绘牡鹿守护神、飞车撞树、分院帽、日记本与蛇怪毒牙、金色飞贼和巴克比克。其余卡片配有[地点插画](docs/illustrations.md)或[校园与村庄插画](docs/walk-illustrations.md)。各条文字是情节转述。没有明确章节的地点提供插画和地点简介，电影建筑单列。参见[原著依据和位置说明](docs/landmark-sources.md)。
 
+### 走进城堡
+
+在「城堡」打开「3D」，点下方的「室内近景」，可以从地下深处到五座塔楼，直接看 11 层的 54 个地点。点房间可以读原著情节，按住右键或 `Shift` 拖动可以转动视角。手机用双指旋转或缩放。选「查看整层」或按 `Esc` 回到楼层图。
+
+[![大礼堂的悬浮蜡烛、四张学院长桌和教师席](docs/screenshots/map-hall-3d.webp)](https://tianxingyang.github.io/hogwarts_map/?room=great-hall)
+
+[大礼堂](https://tianxingyang.github.io/hogwarts_map/?room=great-hall) · [图书馆](https://tianxingyang.github.io/hogwarts_map/?room=library) · [魔药课教室](https://tianxingyang.github.io/hogwarts_map/?room=potions-classroom) · [格兰芬多塔楼](https://tianxingyang.github.io/hogwarts_map/?room=gryffindor-tower) · [更多房间和建模说明](docs/interiors.md)
+
 ### 从黑湖到大礼堂
 
 点地图下方的「入校路线」，可以从同一座车站走两条路。点站名跳站，点左右箭头前后移动，点书本看这一站的插画。随时可以拖动、缩放或切换 3D。关闭插画后仍在当前站，关闭路线回到出发前的地图。路线不自动播放，也不写入故事存档。
@@ -248,7 +256,9 @@ hogwarts_map/
 │   ├── terrain-mesh.js     # 让路面与田畦贴合坡面，划出可种植区域
 │   ├── terrain-materials.js # 地表和水面的贴图、法线与着色
 │   ├── castle-plan.js      # 同一坐标系下的屋顶、楼层平面及通行路线
-│   ├── castle-model.js     # 由平面图和地形图生成的 WebGL 模型：城堡、地面、水面、道路、树林、山峰、村庄、球场
+│   ├── castle-model.js     # 城堡、地形与室内的 WebGL 绘制
+│   ├── interiors.js        # 当前楼板、回廊、挑空和房间陈设
+│   ├── interior-*.js       # 室内建筑、家具、材质与灯光
 │   ├── destinations.js     # 图谱条目、景点数据与跨语言检索
 │   ├── directory.js        # 地点搜索和按区域、书名筛选
 │   ├── app.js              # 视图切换、全文检索、分类筛选、详情面板、导览与缩放控制
@@ -263,6 +273,7 @@ hogwarts_map/
     ├── i18n.mjs            # 文案覆盖与占位符校验
     ├── walk.mjs            # 地图坐标、事件、插画和旧数据检查
     ├── castle_model.test.mjs # 城堡模型的几何自检
+    ├── interior.test.mjs   # 楼板、家具、长桌对齐、灯光与入校净空
     ├── arrival.test.mjs    # 水陆路线、门洞、楼层轮廓与窗外视线
     ├── terrain.test.mjs    # 地形标高、水陆分层和路面贴合
     ├── verify_app.py       # 静态完整性、Schema、HTTP 与 CDP 审核总入口

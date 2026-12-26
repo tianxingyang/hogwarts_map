@@ -434,6 +434,7 @@ def check_data_module() -> None:
     subprocess.run(["node", "tests/castle_model.test.mjs"], cwd=ROOT_DIR, check=True)
     subprocess.run(["node", "tests/arrival.test.mjs"], cwd=ROOT_DIR, check=True)
     subprocess.run(["node", "tests/terrain.test.mjs"], cwd=ROOT_DIR, check=True)
+    subprocess.run(["node", "tests/interior.test.mjs"], cwd=ROOT_DIR, check=True)
 
 
 def wait_for_server(base_url: str, proc: subprocess.Popen, timeout: float = 10.0) -> None:

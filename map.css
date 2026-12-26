@@ -105,6 +105,16 @@ html[lang=en] {
 #map-model { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
 /* The model stands in for the roof plan. */
 #map-sheet:has(+ #map-model:not([hidden])) :is(#castle-roof, .survey, img, canvas) { opacity: 0 }
+/* The WebGL floor is opaque. Leave its matching SVG hit regions active,
+   but skip rasterising the illustrated plan behind the furniture. */
+#map-sheet:has(+ #map-model:not([hidden])) #building > .architecture { display:none }
+/* Keep just the interactive room outlines above the opaque 3D floors. */
+#map-sheet.close-up:not([data-region=film]):has(+ #map-model:not([hidden])) { z-index: 1 }
+#map-camera :is(#map-names,#map-route,#route-marks) { z-index: 2 }
+#map-sheet.solid [data-room]:is(.chosen,.waypoint) .walls { fill: #e6ac3120; stroke: #f7d889; stroke-width: 2.6 }
+@media (hover:hover) {
+  #map-sheet.solid [data-room]:hover .walls { fill: #efbf5b16; stroke: #ffdf9988; stroke-width: 2 }
+}
 /* Open the ground over the cellars. The image starts 440px outside the sheet. */
 .solid.below > :is(img,.survey-base) { clip-path: path(evenodd,"M0 0H4080V2880H0ZM1570 890H2410V1460H1570Z") }
 #map-camera.glide #map-sheet { transition: transform var(--t-nav) var(--ease-nav) }
@@ -202,7 +212,7 @@ html[lang=en] .map-pin.area-name span { letter-spacing: .03em }
   align-items: start;
   pointer-events: none;
 }
-.map-layers, .map-search, #map-tools, .map-zoom, .map-levels, #viewpoints, #arrive, #journey, #map-place {
+.map-layers, .map-search, #map-tools, .map-zoom, .map-levels, #viewpoints, #arrive, #room-view, #journey, #map-place {
   background: var(--paper);
   display: flex;
   align-items: center;
@@ -261,9 +271,11 @@ html[lang=en] .map-pin.area-name span { letter-spacing: .03em }
 #viewpoints { padding: 2px 4px }
 #viewpoints button { padding: 0 14px; white-space: nowrap }
 #window-view { display: flex; position: relative; align-items: center; padding: 0 11px; min-height: 44px; gap: 7px }
-#window-view::after { content: ""; width: 5px; height: 5px; margin-bottom: 3px; border: solid; border-width: 0 1px 1px 0; rotate: 45deg }
-#window-pick { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font: 16px var(--serif) }
-#window-view:focus-within { outline: 2px solid var(--seal); outline-offset: -3px }
+#room-view { position: relative; gap: 9px; padding: 0 17px; min-height: 48px; color: var(--seal); font-weight: 600 }
+#room-name { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; max-width: min(22vw,250px) }
+#window-view::after, #room-view::after { content: ""; flex: none; width: 5px; height: 5px; margin-bottom: 3px; border: solid; border-width: 0 1px 1px 0; rotate: 45deg }
+#window-pick, #room-pick { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font: 16px var(--serif) }
+#window-view:focus-within, #room-view:focus-within { outline: 2px solid var(--seal); outline-offset: -3px }
 #viewpoints [aria-pressed=true], #window-view.active { color: var(--seal); font-weight: 700; background: #88292110; border-radius: 4px }
 #world:has(#map-place:not([hidden])) :is(.map-guide,#journey), .travelling .map-guide { display: none }
 #arrive { color: var(--seal); font-weight: 600; padding: 2px 16px; min-height: 48px; white-space: nowrap }
@@ -513,6 +525,8 @@ dialog::backdrop { background: #29160842 }
   #world .map-guide:has(#viewpoints:not([hidden])) #arrive { padding-inline: 8px }
   .map-guide:has(#viewpoints:not([hidden])) #arrive span { display: none }
   #window-view { font-size: 13px; padding-inline: 6px }
+  #room-view { padding-inline: 11px; gap: 6px; font-size: 14px }
+  #room-name { max-width: min(158px, 100vw - 252px) }
   #viewpoints button { padding: 0 7px }
   #route-marks button { font-size: 13px; max-width: 114px }
   #step-note { font-size: 13px; margin: 0 2px 9px }
@@ -545,6 +559,13 @@ dialog::backdrop { background: #29160842 }
   html[lang=en] #stop-summary { font-size: 16px; line-height: 1.38 }
   .place-links { margin-top: 8px }
   .place-copy { padding-top: 9px }
+}
+@media (max-width:760px) and (max-height:670px) {
+  #world:has(#room-view.active:not([hidden])) .map-brand { display: none }
+}
+@media (max-width:400px), (max-height:530px) and (max-width:640px) {
+  .map-guide:has(#room-view:not([hidden])) #arrive span { display: none }
+  #room-name { max-width: min(149px, 100vw - 194px) }
 }
 @media (max-width:700px) and (min-height:701px) {
   /* Leave room for the extra row without covering more of the plan. */

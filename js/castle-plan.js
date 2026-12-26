@@ -4,11 +4,12 @@ import { steps, surface } from './relief.js';
 // A single survey grid for the castle. Paths for doors, labels and footsteps
 // use the same units as the masonry, including on floors with few named rooms.
 // What stands on the floor being drawn. The model in relief is raised from it.
-let solid = { walls: [], turrets: [], doors: [] };
+let solid;
 const repeat = (n, draw) => Array.from({ length: n }, (_, i) => draw(i)).join('');
 const at = (x, y, art, angle = 0) => `<g transform="translate(${x} ${y}) rotate(${angle})">${art}</g>`;
 const use = (id, x, y, angle = 0) => {
-  if (id === 'door' || id === 'portal') solid.doors.push([x, y, id === 'door' ? 15 : 29]);
+  if (id === 'door' || id === 'portal') solid.doors.push([x, y, id === 'door' ? 15 : 29, angle]);
+  if (id === 'window') solid.windows.push([x,y,angle]);
   return `<use href="#plan-${id}" transform="translate(${x} ${y}) rotate(${angle})"/>`;
 };
 const line = (d, cls = '') => `<path class="${cls}" d="${d}"/>`;
@@ -66,7 +67,8 @@ function walls(d, outside = false) {
     <path d="${d}" stroke="url(#plan-stone)" stroke-width="${w - 3}"/></g>`;
 }
 
-function stairs(x, y, w, h, angle = 0) {
+function stairs(x, y, w, h, angle = 0, outside = false) {
+  if (!outside) solid.flights.push({x,y,w,h,angle,kind:x===708 ? 'grand' : 'stone'});
   const n = Math.ceil(h / 7);
   return at(x, y, `<path d="${rect(-w/2,0,w,h)}" fill="#f6e6c2" stroke-width="2"/>
     ${line(repeat(n-1,i=>`M${-w/2} ${(i+1)*h/n}h${w}`))}
@@ -75,11 +77,11 @@ function stairs(x, y, w, h, angle = 0) {
 
 function outsideStairs() {
   return stairs((steps.x-campus.x)/campus.scale,(steps.top-campus.y)/campus.scale,
-    steps.width/campus.scale,(steps.foot-steps.top)/campus.scale);
+    steps.width/campus.scale,(steps.foot-steps.top)/campus.scale,0,true);
 }
 
 function turret(x, y, r, angle, spiral = true) {
-  solid.turrets.push([x, y, r]);
+  solid.turrets.push([x, y, r, angle, spiral]);
   return at(x, y, `
     <circle r="${r}" fill="#f8e6c5" stroke="#492b17" stroke-width="14"/>
     <circle r="${r}" stroke="url(#plan-stone)" stroke-width="10"/>
@@ -90,7 +92,7 @@ function turret(x, y, r, angle, spiral = true) {
       ${repeat(19,i=>`<path transform="rotate(${i*16})" d="M0 -8V-${r-24}"/>`)}
       <circle r="10" fill="#634427"/><circle r="5" fill="#fff2cf"/></g>` :
       `<circle r="${r-16}" stroke="#aa8150" stroke-width="2"/>${repeat(8,i=>at(0,0,use('pier',0,22-r),i*45))}`}
-    ${use('door',0,r)}`, angle);
+    <use href="#plan-door" transform="translate(0 ${r})"/>`, angle);
 }
 
 function quad(x, y, w, h) {
@@ -127,6 +129,11 @@ export const outline = outlineAt(1);
 export const court = [[261,298],[530,298],[530,612],[261,612]];
 export const doors = [708,735];
 const hallShape = 'M882 620H1215V840H830V735H882Z';
+export const openings = {
+  entrance:[577,620,262,107],
+  hall:[950,656,257,176],
+  library:[648,349,108,78],
+};
 // Matched stair ends, not guesses based on two rooms sharing a plan cell.
 // A and B distinguish the two inferred staff stairs in this drawing.
 export const stairPairs = [
@@ -139,6 +146,7 @@ function stairEnd(key) {
   const pair=stairPairs.find(s=>s.mark && (s.from===key || s.to===key));
   if (!pair) return '';
   const [x,y]=pair.ends[Number(key===pair.to)];
+  solid.flights.push({x,y:y-15,w:20,h:30,kind:'staff',mark:pair.mark});
   return at(x,y,`<g data-stair="${pair.mark}" stroke="#713d27">
     <rect x="-10" y="-15" width="20" height="30" fill="#f1deac" stroke-width="1.8"/>
     <path d="M-10-11H10M-10-7H10M-10 8H10M-10 12H10"/>
@@ -147,9 +155,10 @@ function stairEnd(key) {
 }
 // The tables in the kitchens line up with those in the hall above.
 const tableAisle = [900,730];
+export const tableRows = [662,704,756,798];
 
 function refectory() {
-  return `${[662,704,756,798].map(y=>at(925,y,`
+  return `${tableRows.map(y=>at(925,y,`
     <path d="M-11 0H11V212H-11ZM-16 5H-21V207H-16ZM16 5H21V207H16Z" stroke-width="1.5" fill="#f1d7ac"/>
     ${repeat(12,j=>`<circle cx="-6" cy="${8+j*18}" r="2.3"/><circle cx="6" cy="${8+j*18}" r="2.3"/>`)}
     ${line('M0 8V205','etch')}`,-90)).join('')}
@@ -178,7 +187,7 @@ function library(level) {
   const shelves=row('book',2,690,384,36,0);
   return level===4 ? stacks+shelves+stairs(816,312,26,74) :
     row('book',2,594,384,28,0)+row('book',2,778,384,28,0)+
-    gallery('library',648,349,108,78,shelves)+row('desk',2,672,320,64,0)+stairs(816,312,26,74);
+    gallery('library',...openings.library,shelves)+row('desk',2,672,320,64,0)+stairs(816,312,26,74);
 }
 
 function classroom(x,y,cols,rows) {
@@ -285,6 +294,7 @@ function storeyPlan(region) {
   });
   let d = '', gates = '', art = '';
   for (const [id,x,y,w,h,side,along,key,kind] of rooms) {
+    solid.rooms.push({id,x,y,w,h,side,along,key,kind});
     const flat = side === 'N' || side === 'S', t = along ?? (flat ? w : h)/2;
     const [dx,dy,turn] = flat ? [x+t, side === 'N' ? y : y+h, side === 'N' ? 180 : 0]
       : [side === 'W' ? x : x+w, y+t, side === 'W' ? 90 : -90];
@@ -309,31 +319,32 @@ function storeyPlan(region) {
       ['house-hourglasses',800,640,rect(748,622,104,62),[708,815,708,640]],
       ['hall',1022.5,730,hallShape,[...east,...tableAisle]],
       ['violet-rear-chamber',1268,685,rect(1215,620,106,130),[...east,900,638,1196,638,1196,690,1215,690]],
-      ['broom-cupboard',864,580,rect(846,540,36,80),[708,815,708,678,820,678,820,580,846,580]],
+      ['broom-cupboard',864,580,rect(846,540,36,80),[708,815,708,686,864,686,864,620]],
       ['waiting-chamber',513,694,rect(457,652,113,83),[708,815,708,694,570,694]]);
     d += 'M570 506H846V540M570 506V735M882 620V735M830 735H882'+box(846,540,36,80)+box(1215,620,106,130)+box(457,652,113,83);
     hall = `<path d="M570 506H846V620H882V735H570Z ${hallShape}" fill="url(#plan-tile)"/>
       ${stairs(708,516,110,94)}${stairs(590,524,30,70)}${stairs(826,524,30,70)}
       ${line('M653 516V610M763 516V610','rail')}${row('pier',2,653,614,110,0)}
       ${row('pier',3,600,640,0,36)}
-      ${repeat(4,i=>at(764+i*24,668,'<path d="M-7 -11H7L-7 11H7ZM-9 -13H9M-9 13H9" fill="#b37735" stroke-width="1.6"/>'))}
+      ${repeat(4,i=>at(764+i*24,658,'<path d="M-7 -11H7L-7 11H7ZM-9 -13H9M-9 13H9" fill="#b37735" stroke-width="1.6"/>'))}
       ${line('M852 606l24-52M852 588l24-40M860 612l16-34')}${fit('bench',457,652,113,83)}
       ${row('cask',3,1247,640,21,0)}${refectory()}
       ${outsideStairs()}${line('M613 741V797H642M803 741V797H774M649 801L561 928M767 801L864 928','etch')}
       ${row('pier',2,630,786,156,0)}${row('window',2,610,735,40,0)}${row('window',2,766,735,40,0)}
       <path d="${rect(578,80,296,97)}" fill="url(#plan-flag)" opacity=".6"/>${line(rect(578,80,296,97),'rail')}${row('pier',6,598,80,51,0)}`;
-    gates += use('door',611,506)+use('door',805,506)+use('door',846,580,-90)+use('door',570,694,90)+
+    gates += use('door',611,506)+use('door',805,506)+use('door',864,620)+use('door',570,694,90)+
       use('portal',708,735)+use('portal',882,678,90)+use('door',1215,690,90);
   } else {
     d += 'M570 506V620M846 506V620';
     if (level===4) {
       d += box(570,298,276,172);
       gates += use('portal',708,470);
+      solid.rooms.push({id:'M',key:'library-stacks',kind:'bare',x:570,y:298,w:276,h:172,side:'S'});
     }
     hall = `${stairs(708,516,110,94)}${line('M653 516V610M763 516V610','rail')}${row('pier',2,653,614,110,0)}
-      ${level===2 ? gallery('entrance',577,620,262,107,
+      ${level===2 ? gallery('entrance',...openings.entrance,
         row('pier',3,600,640,0,36)+row('pier',4,760,660,21,0)+line('M680 724v-26M736 724v-26')) : ''}
-      ${level<4 ? gallery('hall',950,656,257,176,refectory()) : ''}
+      ${level<4 ? gallery('hall',...openings.hall,refectory()) : ''}
       ${level===4 || level===5 ? library(level) : ''}
       ${level === 6 ? line('M900 266q40 26 75 3t76 5t40 16q-34 6-70 2t-121 0Z','marsh') : ''}
       ${row('window',5,300,298,50,0)}${row('window',5,300,612,50,0)}${row('window',5,261,340,0,56,90)}${row('window',5,530,340,0,56,90)}
@@ -357,7 +368,7 @@ function storeyPlan(region) {
 }
 
 export function castlePlan(region) {
-  solid = { walls: [], turrets: [], doors: [] };
+  solid = { id:region, walls:[], turrets:[], doors:[], windows:[], flights:[], rooms:[] };
   const { drawing, pins } = ({ deep: caverns, dungeon: cellars, towers: towerPlan }[region] ?? storeyPlan)(region);
   const zones = pins.map(([key,,,shape]) =>
     `<g data-room="${key}"><path class="walls" d="${shape}"/></g>`).join('');
@@ -443,7 +454,7 @@ function towerPlan() {
   </g>`;
   // The faint turrets end below this level.
   solid.turrets = [];
-  const drawing = below + towerSites.map(([,x,y,r,a])=>turret(x,y,r,a,false)+turret(x+32,y+42,36,a)).join('');
+  const drawing = below + towerSites.map(([,x,y,r,a])=>turret(x,y,r,a,false)+turret(x+32,y+42,36,143)).join('');
   return { pins, drawing };
 }
 

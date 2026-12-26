@@ -101,6 +101,13 @@
         <button id="arrive" aria-label="入校路线" aria-controls="journey" aria-expanded="false">
           <svg class="icon" aria-hidden="true"><use href="#i-route"/></svg><span data-i18n>入校路线</span>
         </button>
+        <label id="room-view" hidden>
+          <svg class="icon" viewBox="0 0 28 28" aria-hidden="true">
+            <path d="M3 25h22M6 25V13Q6 6 14 3Q22 6 22 13V25M10 25V14Q10 9 14 7Q18 9 18 14V25M14 14V25"/>
+          </svg>
+          <span id="room-name" data-i18n>室内近景</span>
+          <select id="room-pick" aria-label="选择室内近景"></select>
+        </label>
         <div id="viewpoints" role="group" aria-label="城堡视角" hidden>
           <button data-view="lake" data-i18n>湖上</button>
           <button data-view="gate" data-i18n>门前</button>
