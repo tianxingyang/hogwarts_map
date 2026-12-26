@@ -1,4 +1,42 @@
-import { approaches, cliff, cliffPath, forecourt, harbour, ridges } from './relief.js';
+export const harbour = {
+  mouth: [1355,461], beach: [1366,546], exit: [1463,898],
+};
+export const forecourt = [[1460,917],[1497,911],[1509,906],[1580,906],[1603,917],
+  [1599,931],[1576,939],[1553,957],[1532,957],[1514,939],[1474,935]];
+
+// Shared junctions of the two approaches. A route follows the bends of
+// the drive and the high street, not the names floating over the buildings.
+export const approaches = {
+  landing: 'M2804 305Q2748 302 2714 288T2606 256L2582 259L2576 291',
+  crossing: 'M2576 291C2480 372 2265 393 1990 390',
+  inlet: 'M1990 390C1720 388 1434 372 1355 461',
+  tunnel: 'M1355 461Q1347 503 1366 546',
+  climb: 'M1366 546C1413 601 1374 688 1412 764S1463 849 1463 898',
+  grass: 'M1463 898Q1461 931 1492 927T1544 915L1544 908.5',
+  road: 'M2804 305C2960 330 3020 430 3015 600S3080 1000 3000 1180Q2966 1252 2942 1316',
+  street: 'M2942 1316C2771 1458 2660 1478 2478 1448S2224 1584 2015 1592',
+  wall: 'M2015 1592C1900 1612 1750 1615 1640 1590S1410 1570 1400 1505',
+  drive: 'M1400 1505C1400 1380 1450 1250 1500 1130S1544 1010 1544 945',
+  apron: 'M1544 945L1544 908.5',
+};
+
+// The shore below the school is a cliff, from the inlet round to the lawns.
+export const cliff = [[1160,512],[1191,505],[1224,493],[1260,482],[1300,472],[1322,470],
+  [1355,468],[1385,466],[1420,468],[1470,465],[1518,466],[1580,463],[1650,464],
+  [1700,468],[1750,470],[1784,474],[1820,480],[1846,492],[1862,507],[1880,530],
+  [1897,560],[1910,590],[1925,620],[1954,666],[1990,720],
+  [2018,766],[2060,840],[2088,907],[2120,960]];
+const cliffPath = cliff.slice(0,-1).reverse().map(p=>'L'+p.join(' ')).join('');
+
+// Long overlapping ridges, with a pass behind the station and a gap for
+// the river. The SVG draws hachures along these same spines.
+export const ridges = [
+  [-200,68,950,-12,124,206], [650,-86,980,6,93,159],
+  [1460,-64,1170,-4,125,168], [2170,-207,670,12,110,138],
+  [-175,1920,1120,-3,132,188], [580,2070,1300,3,103,181],
+  [2310,2170,1280,-15,127,163], [3300,295,865,88,92,156],
+  [2370,1060,520,-5,41,78],
+];
 
 // Coordinates are in the same survey at every zoom level. The castle is a
 // half-scale architectural drawing inside the school grounds. The grounds are
@@ -142,14 +180,14 @@ export const shore = `M1160 512C1131 512 1128 487 1128 470C1128 417 1133 382 116
   C2512 898 2473 932 2430 960C2387 988 2340 1037 2300 1050C2260 1063 2220 1055 2190 1040C2160 1025 2142 993 2120 960
   ${cliffPath}Z`;
 // The line ends at the station.
-export const track = 'M2540 193L2960 258C3140 286 3270 130 3300 -460';
+export const track = 'M2565 196.9L2960 258C3140 286 3270 130 3300 -460';
 export const lawns = 'M1575 965L1880 950Q2040 1020 2080 1150L1560 1280Q1500 1110 1575 965Z M1740 1040L1935 1048L1950 1150L1730 1158Z';
 export const crops = 'M1196 1168L1420 1162L1424 1215L1200 1225Z M1002 1066L1178 1066L1170 1108L1010 1112Z';
 // The wall of the grounds, open at the gates.
 export const bank = 'M905 1490Q1130 1462 1368 1506M1432 1506Q1620 1548 1800 1568T2045 1562';
 export const fence = 'M772 1171Q890 1150 968 1128M1195 1012Q1183 1090 1196 1160';
 export const river = 'M-430 60C-150 180 100 80 330 240S720 330 880 420S1060 470 1140 492' +
-  'M2170 1040Q2060 1130 2065 1290T2198 1498S2257 1691 2477 1736S2547 1838 2507 1951T2866 2290';
+  'M2170 1040C2056 1092 2054 1149 2079 1290C2099 1390 2190 1451 2224 1525C2251 1583 2293 1592 2275 1665S2385 1759 2477 1740S2547 1838 2507 1951T2866 2290';
 
 function lake() {
   const water = '#accccb';
@@ -313,21 +351,36 @@ function railway() {
     ${repeat(4,i=>house(2600+i*61,202.3+i*9.44,56,21,8.8,'train'))}`;
 }
 
+// These paths need a graded shoulder as well as a centreline. Keep the
+// bends in one place for the drawing, the terrain and the strips of gravel.
+export const paths = {
+  pitch: 'M1518 1085Q1650 1080 1740 1100T1790 1180',
+  hut: 'M1512 1100Q1300 1200 1150 1230T850 1238',
+  forest: 'M835 1215Q794 1104 610 1005T380 860Q300 700 420 520',
+  arena: 'M850 1238Q820 1400 650 1545',
+  shack: 'M2280 1493Q2193 1434 2167 1339T2151 1182',
+  cave: 'M2942 1316Q2954 1180 2780 1166T2615 1032',
+  lanes: 'M2274 1495L2207 1364Q2330 1284 2554 1308T2849 1381' +
+    'M2377 1452L2341 1319M2486 1448L2489 1305M2603 1462L2627 1314M2736 1438L2671 1326' +
+    'M2154 1556L2209 1686M2327 1644Q2390 1620 2471 1614T2792 1555L2865 1363' +
+    'M2314 1476L2381 1634M2434 1448L2464 1616M2577 1464L2553 1603M2698 1449L2736 1572',
+  village: 'M2942 1316Q3040 1250 3410 1306',
+  gallery: 'M1524 952Q1300 982 1198 905Q1188 805 1198 650L1236 595Q1271 556 1335 531',
+};
+
+export const villageBridge = [2224,1525,-29,76,44];
 function village() {
-  const street = approaches.street+'M2942 1316Q3040 1250 3410 1306';
-  const lanes = 'M2187 1544Q2137 1454 2138 1408T2151 1182M2274 1495L2197 1362Q2330 1284 2554 1308T2849 1381' +
-    'M2377 1452L2341 1319M2486 1448L2511 1305M2603 1462L2627 1314M2736 1438L2671 1326' +
-    'M2154 1556L2209 1686Q2390 1620 2471 1614T2792 1555L2865 1363' +
-    'M2314 1476L2381 1634M2434 1448L2464 1616M2577 1464L2553 1603M2698 1449L2736 1572';
+  const street = approaches.street+paths.village;
+  const lanes = paths.shack+paths.lanes;
   const facades = [
     [2237,1348,-21],[2294,1348,-18],[2337,1412,-12],[2411,1328,-9],[2461,1340,0],[2460,1399,8],
     [2556,1340,13],[2584,1418,-2],[2647,1336,5],[2753,1365,-22],[2792,1382,-15],[2871,1312,-14],
-    [2147,1653,-15],[2223,1581,-23],[2246,1630,-10],[2331,1595,-14],[2390,1501,-9],
+    [2147,1653,-15],[2204,1668,-23],[2211,1625,-10],[2331,1595,-14],[2390,1501,-9],
     [2505,1500,3],[2500,1567,7],[2625,1507,0],[2674,1540,-9],[2770,1535,-13],[2873,1456,-10],
-    [2842,1500,-25],[2338,1687,-12],[2425,1655,5],[2616,1640,-16],[2690,1628,-6],[2780,1613,-19],
+    [2842,1500,-25],[2347,1681,-12],[2425,1655,5],[2616,1640,-16],[2690,1628,-6],[2780,1613,-19],
   ];
   return `${roads(street,27,true)}${roads(lanes,11,true)}
-    ${roads('M2942 1316Q2954 1180 2780 1166T2615 1032',7)}
+    ${roads(paths.cave,7)}
     ${facades.map(([x,y,a],i)=>house(x,y,30+i%3*6,21+i%4*3,a)).join('')}
     ${[['honeydukes',60,46,-9],['zonkos',54,47,12],['three-broomsticks',69,41,-29],
       ['madam-puddifoots',57,41,-12],['scrivenshafts',46,33,-26],['gladrags',56,31,-9],
@@ -335,16 +388,16 @@ function village() {
       ['shrieking-shack',82,44,18]].map(([key,w,h,a])=>house(sites[key][0],sites[key][1],w,h,a,key)).join('')}
     ${house(2179,1196,35,48,18,'shack')}${house(2261,1384,33,30,-29)}
     ${mark('cave',2610,1030,0) ?? ''}<path d="M2580 1044q18-60 60-6l-4 5q-32-34-47 4Z" fill="#573d2c" stroke="#362318"/>
-    ${mark('bridge',2224,1525,-25,76,40) ?? at(2224,1525,-25,'<path d="M-38 -20H38V20H-38Z" fill="#ead7b7" stroke="#71472c" stroke-width="3"/><path d="M-36 -13h72M-36 13h72" stroke="#825839" stroke-width="2"/>')}
+    ${mark('bridge',...villageBridge) ?? at(...villageBridge.slice(0,3),'<path d="M-38 -22H38V22H-38Z" fill="#ead7b7" stroke="#71472c" stroke-width="3"/><path d="M-36 -13h72M-36 13h72" stroke="#825839" stroke-width="2"/>')}
     ${repeat(16,i=>stamp('oak',2185+28*i,1298-Math.sin(i/6)*34,1.05))}
     ${repeat(10,i=>stamp('oak',2389+34*i,1712-Math.sin(i/5)*40,.9))}`;
 }
 
 export function renderSurvey() {
   // The carriages come round the lake from the station, through the village and along the wall to the gates.
-  const path = 'M1543 996Q1400 962 1250 968L1180 955M1512 1100Q1300 1200 1150 1230T850 1238' +
-    'M887 1249Q974 1315 1035 1370M1518 1085Q1650 1080 1740 1100T1790 1180M1540 1020Q1850 990 2064 958' +
-    'M1524 952Q1300 982 1198 905T1198 650L1225 561L1335 531M1411 1390L1350 1390'+approaches.landing;
+  const path = 'M1543 996Q1400 962 1250 968L1180 955'+paths.hut+
+    'M887 1249Q974 1315 1035 1370'+paths.pitch+'M1540 1020Q1850 990 1976 971' +
+    paths.gallery+'M1411 1390L1350 1390'+approaches.landing;
   return `${legend}<g class="survey">${highlands()}
     <path d="${lawns}" fill="#d9dfb5" opacity=".65"/>
     <path d="${crops}" fill="url(#land-field)"/>
@@ -352,7 +405,7 @@ export function renderSurvey() {
     ${roads(approaches.wall,19)}${roads(approaches.drive,19)}
     ${roads(approaches.road,18)}
     ${roads(path,9)}
-    ${roads('M835 1215Q794 1104 610 1005T380 860Q300 700 420 520M850 1238Q820 1400 650 1545',6)}
+    ${roads(paths.forest+paths.arena,6)}
     ${approach()}${village()}${farms()}${railway()}
     ${group(1400,1505,6,()=>house(-30,0,26,43,0,'gate')+house(30,0,26,43,0,'gate'))}
     ${group(2566,262,196,()=>house(10,10,72,34,0,'boathouse')+house(-16,-12,12,50,0,'pier'))}

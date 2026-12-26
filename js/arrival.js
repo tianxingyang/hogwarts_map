@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { campus } from './survey.js';
-import { approaches, course, harbour, lakeLevel, steps, surface } from './relief.js';
+import { approaches, course, forecourtLevel, harbour, lakeLevel, stationLevel, steps, surface } from './relief.js';
 import { doors } from './castle-plan.js';
 
 // A stop is a viewpoint on a real path. Several views can open the same
@@ -26,20 +26,20 @@ const stop = (key,title,note,kind,leg,view) => {
 // units. Keep the first view wide enough to read both sides of the lake.
 function station(y) {
   return stop('hogsmeade-station','霍格莫德车站','从站台出发，选一条路进校。','start',
-    [[2804,305,lakeLevel]],[2075,y,-35,1860,31,-6]);
+    [[2804,305,stationLevel]],[2075,y,-57,1860,31,-6]);
 }
-const landing = stop('black-lake-landing','黑湖渡口','走下湖边的小路，四人一船。','walk','landing',[2610,306,-72,620,54,-18]);
+const landing = stop('black-lake-landing','黑湖渡口','走下湖边的小路，四人一船。','walk','landing',[2610,306,lakeLevel+20,620,54,-18]);
 const crossing = stop('lake','横渡黑湖','向崖下划去，留意水面上的藤帘。','water','crossing',[1860,470,0,1320,44,165]);
-const cove = stop('cove','藤帘水洞','低下头，小船要穿过常春藤了。','water','inlet',[1355,455,-62,406,66,176]);
-const beach = stop('cove','地下碎石滩','在碎石滩上岸，沿虚线穿过岩道。','tunnel','tunnel',[1410,667,-48,709,21,0]);
+const cove = stop('cove','藤帘水洞','低下头，小船要穿过常春藤了。','water','inlet',[1370,457,lakeLevel+38,380,59,166]);
+const beach = stop('cove','地下碎石滩','在碎石滩上岸，沿虚线穿过岩道。','tunnel','tunnel',[1410,667,lakeLevel/2,709,21,0]);
 const exit = stop('cove','岩道出口','走出岩道，向右穿过湿草地。','tunnel','climb',[1490,891,15,415,55,-7]);
-const lakeside = stop('carriage-road','绕湖车道','马车沿湖绕行，前面是村口。','coach','road',[2820,798,-74,1450,42,24]);
-const street = stop('carriage-road','霍格莫德村口','沿大街过桥，顺着围墙向校门走。','coach','street',[2460,1470,-70,1280,40,9]);
+const lakeside = stop('carriage-road','绕湖车道','马车沿湖绕行，前面是村口。','coach','road',[2820,798,-76,1450,42,24]);
+const street = stop('carriage-road','霍格莫德村口','沿大街过桥，顺着围墙向校门走。','coach','street',[2460,1470,-86,1280,40,9]);
 const gate = stop('main-gates','带翼野猪正门','穿过两座石柱之间的铁门。','coach','wall',[1400,1505,-45,565,54,-8]);
 const drive = stop('great-lawn','门前下车','沿坡上行，在石阶前的砾地上下车。','coach','drive',[1544,1060,52,879,55,-16]);
 const stair = route => stop('doors','草地石阶','登上石阶，走到橡木门前。','walk',route==='r1'?'grass':'apron',[1544,893,20,430,58,-7]);
 const threshold = stop('doors','橡木大门','门后是门厅，正对大理石楼梯。','walk',
-  [[steps.x,steps.foot,surface(steps.x,steps.foot)],[steps.x,steps.top,0],[...entry,0]],[1544,878,28,295,62,0]);
+  [[steps.x,steps.foot,forecourtLevel],[steps.x,steps.top,0],[...entry,0]],[1544,878,28,295,62,0]);
 const hall = stop('entrance','门厅','前方是大楼梯，右侧双门通向大礼堂。','inside',
   indoor([doors,[708,686]]),[1562,833,0,496,22,0]);
 const waiting = stop('waiting-chamber','新生等候室','先到侧室等候，再折回门厅。','inside',

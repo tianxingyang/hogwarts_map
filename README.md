@@ -30,6 +30,14 @@
 
 [新生渡湖](docs/screenshots/map-crossing.webp) · [地下水道和岩道](docs/screenshots/map-harbour-mobile.webp) · [马车入校](docs/screenshots/map-carriage.webp) · [穿过门厅](docs/screenshots/map-arrival-hall.webp)
 
+### 从山坡看黑湖
+
+点「3D」可以沿着岸线看高差。从车站往渡口走是下坡，从校门到城堡前庭是上坡。切到「霍格莫德」能看到河道从石桥下穿过，尖叫棚屋在村外的高处。放大可以看岩缝、林下落叶、浅滩碎石和车道上的两道辙印。
+
+![全境的草坡、山脊、崖壁、湖岸与村庄](docs/screenshots/map-terrain.webp)
+
+[地形依据、相对标高与材质来源](docs/terrain.md) · [霍格莫德的河谷](docs/screenshots/map-valley.webp) · [从车站走下湖岸](docs/screenshots/map-landing.webp)
+
 ### 自由浏览地图
 
 - 用滚轮、双指或 `+`、`−` 缩放。上方按钮切换全境、校园、城堡、霍格莫德和电影建筑。右上角的眼睛按钮用来隐藏或恢复地名，罗盘或 `0` 键用来重置视图。
@@ -191,6 +199,9 @@ python3 server.py --port 8080
 # 复核两条入校路线、建筑比例、楼层退台和两处窗景
 node tests/arrival.test.mjs
 
+# 复核地形高差、陆地水平面积、桥下水道和道路贴合
+node tests/terrain.test.mjs
+
 # 仅运行静态、数据 Schema 与 HTTP 校验（需 Python 3 + Node.js）
 python3 tests/verify_app.py --skip-cdp
 
@@ -232,8 +243,10 @@ hogwarts_map/
 │   ├── map-page.js         # 地图入口、插画卡片和直达链接
 │   ├── map.js              # 地名显示、区域定位、平移和缩放
 │   ├── arrival.js          # 两条入校路线的站点、取景和轨迹
-│   ├── relief.js           # 两种视图共用的岸线、地形高度、道路与石阶
-│   ├── survey.js           # 连续的室外地形、建筑、河道和铁路
+│   ├── relief.js           # 高度网格、坡度、建筑地基与桥面标高
+│   ├── survey.js           # 平面和立体视图共用的岸线、山脊、建筑和道路
+│   ├── terrain-mesh.js     # 让路面与田畦贴合坡面，划出可种植区域
+│   ├── terrain-materials.js # 地表和水面的贴图、法线与着色
 │   ├── castle-plan.js      # 同一坐标系下的屋顶、楼层平面及通行路线
 │   ├── castle-model.js     # 由平面图和地形图生成的 WebGL 模型：城堡、地面、水面、道路、树林、山峰、村庄、球场
 │   ├── destinations.js     # 图谱条目、景点数据与跨语言检索
@@ -244,12 +257,14 @@ hogwarts_map/
 │   └── svg_routes.js       # 12 条路线与密道图谱 SVG 渲染
 ├── docs/
 │   ├── castle-and-lake.md  # 黑湖、城堡、入校路线的参考依据与复核方式
+│   ├── terrain.md          # 标高来源、实景剖面和材质对照
 │   └── screenshots/        # README 预览截图
 └── tests/
     ├── i18n.mjs            # 文案覆盖与占位符校验
     ├── walk.mjs            # 地图坐标、事件、插画和旧数据检查
     ├── castle_model.test.mjs # 城堡模型的几何自检
     ├── arrival.test.mjs    # 水陆路线、门洞、楼层轮廓与窗外视线
+    ├── terrain.test.mjs    # 地形标高、水陆分层和路面贴合
     ├── verify_app.py       # 静态完整性、Schema、HTTP 与 CDP 审核总入口
     └── cdp_audit.mjs       # 零依赖无头 Chromium CDP 交互与防重叠检查（Node 内置 WebSocket）
 ```
@@ -266,5 +281,5 @@ hogwarts_map/
   4. 电影 29 处城堡布局图
   5. 《混血王子》微缩模型蓝图（Gary Tomkins, *Page in Screen*）
   6. 一楼门厅西侧平面图
-- **立体模型贴图**：`assets/textures/` 中的 20 张贴图取自 [Poly Haven](https://polyhaven.com) 和 [ambientCG](https://ambientcg.com)，两站均以 CC0 发布，这里缩小为 512 像素的 WebP。其中冷杉枝（`bough`）和叶簇（`spray`）由 Poly Haven 的 `fir_tree_01` 和 `island_tree_01` 的枝叶图拼成。
+- **立体模型贴图**　`assets/textures/` 中的 30 张贴图取自 [Poly Haven](https://polyhaven.com) 和 [ambientCG](https://ambientcg.com)，两站均以 CC0 发布，这里缩小为 512 像素的 WebP。其中冷杉枝（`bough`）和叶簇（`spray`）由 Poly Haven 的 `fir_tree_01` 和 `island_tree_01` 的枝叶图拼成。新增地表照片与法线图见[材质清单](docs/terrain.md#材质与查看位置)。
 - **免责声明**：本项目为《哈利·波特》同人空间考据与学习展示项目，不作任何商业用途。*Harry Potter* 与 *Hogwarts* 相关世界观与版权归 J.K. Rowling 及 Warner Bros. Entertainment Inc. 所有。

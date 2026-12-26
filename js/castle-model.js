@@ -1,6 +1,8 @@
+import { drape, plantingMask } from './terrain-mesh.js';
+import { terrainMaterials, terrainSkins } from './terrain-materials.js';
 import { court, doors, outline, outlineAt, roofs, storey, towers } from './castle-plan.js';
 import { bank, campus, crops, fence, river, shore, standing, track } from './survey.js';
-import { cliff, columns, course, forecourt, forecourtLevel, harbour, lakeLevel, reliefGrid, rows, steps, surface } from './relief.js';
+import { cliff, columns, course, forecourt, forecourtLevel, groundHeight, harbour, lakeLevel, reliefGrid, rows, steps, streamLevel, surface } from './relief.js';
 
 export { course, storey, towers };
 export { windowView } from './castle-plan.js';
@@ -15,13 +17,13 @@ const footing = lakeLevel/campus.scale;
 const [STONE, PLAIN, SLATE, CUT, EARTH, LAWN, DOOR, CATCH, PARAPET] = [0,1,2,3,4,5,6,7,8];
 const [TIMBERED, RUBBLE, BRICK, BOARD, RENDER, ROOF, OPENING, LEAF, ROCK] = [9,10,11,12,13,14,15,16,17];
 const [TRUNK, GLASS, ROAD, LAND, WATER, PATCH, CLOTH, PAINT] = [18,19,20,21,22,23,24,25];
-const CLIFF = 26, TRACERY = 27, CLOCK = 28;
+const CLIFF = 26, TRACERY = 27, CLOCK = 28, HERB = 29;
 const [SCARLET, BLACK, GILT, SKY, STEEL, PUMPKIN, POT, LEAD, MAROON, CREAM, REED, SLEEPER] =
   Array.from({ length: 12 }, (_, i) => PAINT+.04*i);
 // The photographs in assets/textures that the surfaces are cut from, one to a layer.
 // The last two are cut-outs: a fir bough and a spray of leaves.
 const SKINS = ['ashlar','slate','rubble','plaster','brick','planks','tiles','shingle','thatch','bark',
-  'grass','lawn','litter','gravel','cobble','rock','soil','pebble','bough','spray'];
+  'grass','lawn','litter','gravel','cobble','rock','soil','pebble',...terrainSkins,'bough','spray'];
 // Towards an evening sun in the north-west, off the bottom left of the sheet, so shadows fall where the reader can see them.
 const sun = [-.72,.36,.6];
 // The opening over the cellars. map.css clips the same rectangle out of the terrain.
@@ -81,7 +83,7 @@ export function shapes(capacity=0) {
   // Large meshes go straight into their WebGL representation. Avoid
   // expanding millions of JS numbers and then making a second full copy.
   let faces = capacity ? new Float32Array(capacity*27) : [], length=0;
-  let walled = 0, slant = p => p, base = 0;
+  let walled = 0, slant = p => p, base = 0, followTerrain = false;
   // A convex face. Its normal may point either way: the shader turns it to the eye.
   // A rounded surface gives a normal for each corner instead, and the two
   // numbers may likewise be given for each corner.
@@ -131,6 +133,12 @@ export function shapes(capacity=0) {
       face(m,points,lean(points),tone);
     });
   }
+  function cover(m,xy,z,tone,span=0) {
+    if (!followTerrain) return face(m,xy.map(p=>[...p,z]),up,tone,span);
+    drape(xy.map(([x,y],i)=>[x,y,span[i] ?? span]),(poly,normal)=>{
+      face(m,poly.map(([x,y])=>[x,y,z]),normal,tone,poly.map(p=>p[2]));
+    });
+  }
   // Even-odd fill in horizontal bands. Between two neighbouring corners no
   // edge crosses another, so each band is a row of trapezia.
   function fill(loops, z, m, tone = 0) {
@@ -145,7 +153,7 @@ export function shapes(capacity=0) {
       });
       cuts.sort((p,q) => p[0]+p[1]-q[0]-q[1]);
       for (let k = 1; k < cuts.length; k += 2) {
-        face(m, [[cuts[k-1][0],top,z],[cuts[k][0],top,z],[cuts[k][1],bottom,z],[cuts[k-1][1],bottom,z]], up, tone);
+        cover(m,[[cuts[k-1][0],top],[cuts[k][0],top],[cuts[k][1],bottom],[cuts[k-1][1],bottom]],z,tone);
       }
     }
   }
@@ -270,7 +278,7 @@ export function shapes(capacity=0) {
     });
     for (let i = 1; i < edges.length; i++) {
       const [a,b] = edges[i-1], [c,d] = edges[i];
-      face(m,[[...a,z],[...b,z],[...d,z],[...c,z]],up,tone,[across[0],across[1],across[1],across[0]]);
+      cover(m,[a,b,d,c],z,tone,[across[0],across[1],across[1],across[0]]);
       if (kerb) { side(a,c,0,z,m); side(b,d,0,z,m); }
     }
   }
@@ -305,7 +313,7 @@ export function shapes(capacity=0) {
   return { get faces() { return capacity ? faces.subarray(0,length) : faces; },
     face, lean, wall, ring, drum, cone, fill, hip, bar, shed, lathe, tube, card, tree, willow, crag, ribbon, opening,
     // A rigid object has a single base, a strip of road follows the ground.
-    place(height = 0) { base = height; },
+    place(height = 0, conform = false) { base = height; followTerrain = conform; },
     // Whatever is laid until the next call leans over by this much for each unit of height.
     tip(kx = 0, ky = 0) { slant = ([x,y,z]) => [x+kx*z, y+ky*z, z]; } };
 }
@@ -760,29 +768,41 @@ function railing(s, line) {
   });
 }
 
-// The same diagonal (top left to bottom right) is used by surface().
-// Merge flat runs under the lake, village and playing fields.
-function landscape(s,at,k) {
+// The same diagonal (top left to bottom right) is used by groundHeight().
+// Merge flat runs under the lake. Keep only two rows of vertices live.
+function landscape(s,at,k,woods) {
   const grid=reliefGrid();
   const point=(i,j)=>[...at(columns[i],rows[j]),grid[j][i]*k-.6];
   // Smooth rolling ground across the grid diagonals. Keep the exposed
   // stone courses angular, with a separate normal for each fracture.
-  const normals=grid.map((row,j)=>row.map((_,i)=>{
+  const vertices=(row,j)=>row.map((z,i)=>{
+    const x=columns[i],y=rows[j];
     const l=Math.max(0,i-1),r=Math.min(row.length-1,i+1),t=Math.max(0,j-1),b=Math.min(grid.length-1,j+1);
-    return unit([(row[l]-row[r])/(columns[r]-columns[l]),(grid[t][i]-grid[b][i])/(rows[b]-rows[t]),1]);
-  }));
-  for (let j=0;j<rows.length-1;j++) for (let i=0;i<columns.length-1;) {
-    const z=grid[j][i];
-    let end=i;
-    while (end+1<columns.length && grid[j+1][end]===z && grid[j][end+1]===z && grid[j+1][end+1]===z) end++;
-    if (end>i) {
-      s.face(LAND,[point(i,j),point(end,j),point(end,j+1),point(i,j+1)],[0,0,1]);
-      i=end;
-    } else {
-      const a=point(i,j), b=point(i+1,j), c=point(i+1,j+1), d=point(i,j+1);
-      s.face(LAND,[a,b,c,d],[normals[j][i],normals[j][i+1],normals[j+1][i+1],normals[j+1][i]]);
-      i++;
+    const normal=unit([(row[l]-row[r])/(columns[r]-columns[l]),(grid[t][i]-grid[b][i])/(rows[b]-rows[t]),1]);
+    // The woods do not move. Interpolate their cover instead of checking
+    // every tree stand at every pixel. Steep banks also shelter their feet.
+    let cover=0;
+    for (const [cx,cy,w,h] of woods) {
+      const d=((x-cx)/w)**2+((y-cy)/h)**2;
+      cover=Math.max(cover,Math.min(1,(1.28-d)*1.45));
     }
+    const hollow=(row[l]+row[r]-2*z)/(columns[r]-columns[l])+(grid[t][i]+grid[b][i]-2*z)/(rows[b]-rows[t]);
+    return {pos:point(i,j),normal,cover,hollow:Math.min(1,Math.max(0,hollow))};
+  });
+  let upper=vertices(grid[0],0);
+  for (let j=0;j<rows.length-1;j++) {
+    const lower=vertices(grid[j+1],j+1);
+    for (let i=0;i<columns.length-1;) {
+      let end=i+1;
+      if (grid[j][i]===lakeLevel && grid[j+1][i]===lakeLevel) {
+        while (end+1<columns.length && grid[j][end]===lakeLevel && grid[j+1][end]===lakeLevel &&
+               grid[j][end+1]===lakeLevel && grid[j+1][end+1]===lakeLevel) end++;
+      }
+      const quad=[upper[i],upper[end],lower[end],lower[i]];
+      s.face(LAND,quad.map(v=>v.pos),quad.map(v=>v.normal),quad.map(v=>v.cover),quad.map(v=>v.hollow));
+      i=end;
+    }
+    upper=lower;
   }
 }
 
@@ -796,11 +816,11 @@ function lakeside(s,at,k) {
     const distance=Math.hypot(b[0]-a[0],b[1]-a[1]);
     const nx=(a[1]-b[1])/distance, ny=(b[0]-a[0])/distance;
     const height=Math.min(1,i/4,(toe.length-i-1)/5);
-    const point=(inset,lift)=>[...at(x+inset*nx,y+inset*ny),water+height*k*lift];
+    const point=(inset,fraction)=>[...at(x+inset*nx,y+inset*ny),water*(1-height*fraction)];
     return [
-      point(-4*chance(i),0), point(4+6*chance(i+17),18+12*chance(i+51)),
-      point(2+6*chance(i+2),34+10*chance(i)),point(9+8*chance(i+8),55+7*chance(i+20)),
-      point(17+8*chance(i+40),74+9*chance(i+7)),point(57,73),
+      point(-4*chance(i),0), point(4+6*chance(i+17),.205+.136*chance(i+51)),
+      point(2+6*chance(i+2),.386+.114*chance(i)),point(9+8*chance(i+8),.625+.08*chance(i+20)),
+      point(17+8*chance(i+40),.841+.102*chance(i+7)),point(57,.83),
     ];
   });
   for (let i=1;i<bank.length;i++) {
@@ -822,7 +842,7 @@ function lakeside(s,at,k) {
   const mouth=inner.map(([x,z],i)=>p(x,-5+3*chance(i),z));
   const inside=inner.map(([x,z])=>p(x*.81,8,z*.87));
   const outer=inner.map(([x,z],i)=>p(x*1.44,6+7*chance(i+3),z*1.24));
-  const brow=inner.map(([x,z])=>p(x*1.44,33,Math.max(z*1.28,67)));
+  const brow=inner.map(([x,z])=>p(x*1.44,33,Math.max(z*1.28,-.69*lakeLevel)));
   const face=(m,points)=>s.face(m,points,s.lean(points));
   face(BLACK,inside);
   for (let i=1;i<inner.length;i++) {
@@ -870,10 +890,72 @@ function frontSteps(s) {
   }
 }
 
+// A few stones in the turf, low gorse and blades of grass give the banks a
+// silhouette at close range. Plant in colonies, on the actual ground mesh.
+function wildEdges(s,all,at,k) {
+  const roads=all.road.flatMap(([d,w])=>course(d).map(line=>[line,w/2+5]));
+  const open=plantingMask(all,[...roads,...course(track).map(line=>[line,20]),
+    ...course(river).map(line=>[line,16]),...course(bank+fence).map(line=>[line,4])]);
+  const [water]=course(shore);
+  function rock(x,y,r,seed) {
+    const z=groundHeight(x,y), [a,b]=at(x,y);
+    s.place(z*k);
+    const t=r*(.48+.62*chance(seed+8));
+    s.lathe(a,b,[[r,-Math.min(9,r*.82)],[.81*r,.51*t],[.36*r,t],[0,t*1.03]],
+      5,ROCK,100+seed,t,(i,j)=>.6+.65*chance(seed+i*27+j*7));
+  }
+  function clump(x,y,h,seed,bush) {
+    const [a,b]=at(x,y), tint=chance(seed+13);
+    s.place(groundHeight(x,y)*k);
+    if (bush) {
+      for (let j=0;j<4;j++) {
+        const dir=j*2.4+seed, u=Math.cos(dir)*h, v=Math.sin(dir)*h;
+        const top=h*(.65+.44*chance(seed+j));
+        s.card([[a+v,b-u,-3],[a+v+u*.63,b-u+v*.63,top],
+          [a-v+u*.63,b+u+v*.63,top],[a-v,b+u,-3]],tint,1);
+      }
+      return;
+    }
+    for (let j=0;j<5;j++) {
+      const dir=2.4*j+seed, u=Math.cos(dir)*h, v=Math.sin(dir)*h;
+      const reach=.24+.63*chance(seed+j*7);
+      s.face(HERB,[[a+.16*v,b-.16*u,-1.5],[a-.16*v,b+.16*u,-1.5],
+        [a+u*reach,b+v*reach,h*(1.17-.65*reach)]],[u,v,h*.6],tint,[0,0,1]);
+    }
+  }
+  for (let i=1;i<=2900;i++) {
+    const x=3200*chance(i), y=2000*chance(-i*1.7);
+    if (!open(x,y)) continue;
+    const z=groundHeight(x,y);
+    if (z<=lakeLevel+.3 || z>158) continue;
+    const grade=Math.hypot(groundHeight(x+5,y)-groundHeight(x-5,y),groundHeight(x,y+5)-groundHeight(x,y-5))/10;
+    const stones=grade>.55 && chance(i+3.3)<.55;
+    const bush=!stones && chance(i+2.7)<.22;
+    if (!stones && (grade>.86 || z>91)) continue;
+    const scale=(stones?14:bush?13:6)*(.75+.55*chance(i+.63));
+    for (let j=0;j<3;j++) {
+      const seed=i*8+j, px=x+j*(chance(seed+.4)-.5)*25,py=y+j*(chance(seed+.7)-.5)*16;
+      if (j && (!open(px,py)||groundHeight(px,py)<=lakeLevel+.3)) continue;
+      const size=scale*(1-j*.24);
+      if (stones) rock(px,py,size,seed);
+      else clump(px,py,size,seed,bush);
+    }
+  }
+  // Broken strands of shingle follow the quieter shore of the lake.
+  for (const [i,[x,y]] of water.entries()) {
+    if ((y>=455 && x>=1140 && x<1950) || !open(x,y) || chance(i*3.73)>.33) continue;
+    for (let j=0;j<3;j++) {
+      const seed=7*i+j, u=x+17*chance(seed)-8,v=y+14*chance(-seed*.6)-7;
+      if (open(u,v)) rock(u,v,3+10*chance(seed+.8),seed);
+    }
+  }
+  s.place();
+}
+
 // The land itself and everything the survey draws on it: water, roads and
 // rails, woods and peaks, the village, the pitch, the beds, the cave and the boats.
 export function grounds() {
-  const s = shapes(155000), k = 1/campus.scale, all = standing();
+  const s = shapes(311000), k = 1/campus.scale, all = standing();
   const at = (x, y) => [(x-campus.x)*k,(y-campus.y)*k], lines = d => course(d).map(line => line.map(([x,y]) => at(x,y)));
   const height = (x,y) => surface(campus.x+x/k,campus.y+y/k)*k;
   const each = (kind, draw) => {
@@ -1006,7 +1088,27 @@ export function grounds() {
   // The village bridge: a stone deck between two parapets.
   each('bridge',(x, y, i, turn, w, h) => {
     const deck = oblong(x,y,w*k,h*k,turn), put = frame(x,y,turn);
-    s.ring(deck,0,2.4,RUBBLE+.1,true);
+    s.ring(deck,-5,2.4,RUBBLE+.1,true);
+    // Recessed abutments and a stone arch span the running water below.
+    const depth=(lakeLevel-surface(campus.x+x/k,campus.y+y/k))*k-2;
+    const vault=Array.from({length:15},(_,i)=>{
+      const a=Math.PI*i/14;
+      return [w*k*.39*Math.cos(a),depth+(-depth-7)*Math.sin(a)];
+    });
+    for (const side of [-1,1]) {
+      const pier=oblong(...put(side*w*k*.445,0),w*k*.11,h*k-1,turn);
+      s.ring(pier,depth,-5,RUBBLE+.12,true);
+      const at=([u,z])=>[...put(u,side*(h*k/2-.5)),z];
+      for (let j=1;j<vault.length;j++) {
+        const a=vault[j-1],b=vault[j];
+        const span=[at(a),at(b),at([b[0],-5]),at([a[0],-5])];
+        s.face(RUBBLE+.12,span,s.lean(span));
+      }
+    }
+    for (let j=1;j<vault.length;j++) {
+      const span=[vault[j-1],vault[j],vault[j],vault[j-1]].map(([u,z],i)=>[...put(u,(i<2?-1:1)*(h*k/2-.5)),z]);
+      s.face(RUBBLE+.27,span,s.lean(span));
+    }
     s.fill([deck],2.4,PATCH,7);
     for (const edge of [-1,1]) {
       const parapet = oblong(...put(0,edge*(h*k/2-3)),w*k,6,turn);
@@ -1045,10 +1147,11 @@ export function grounds() {
     s.fill([hull.map(put),inner.map(put)],9,wood);
     for (const ly of [-4,5]) s.face(wood,[[-10,ly-1.5],[10,ly-1.5],[10,ly+1.5],[-10,ly+1.5]].map(p => [...put(p),7.5]),[0,0,1]);
   });
+  wildEdges(s,all,at,k);
   // What lies flat is laid last, the highest first, so that each pixel is painted once.
   // The railway: ballast, sleepers and two rails, with the platform beside it.
-  const [rails] = lines(track);
-  s.place(height);
+  const rails = follow(lines(track)[0]);
+  s.place(height,true);
   s.ribbon(rails,-30,30,1.7,ROAD,3);
   for (const [x,y,turn] of paces(rails,22)) s.fill([oblong(x,y,7,50,turn)],2.5,SLEEPER);
   for (const side of [-1,1]) s.ribbon(rails,side*11-1.5,side*11+1.5,4,STEEL,0,[-1,1],true);
@@ -1059,12 +1162,12 @@ export function grounds() {
   });
   // A road is a bed of gravel, or of cobbles in the village, on a verge worn to earth.
   // The beds share one height, so they run together where roads meet.
-  s.place(height);
+  s.place(height,true);
   all.road.forEach(([d,size,paved], i) => {
     for (const line of lines(d).map(follow)) {
       s.ribbon(line,-size-8,-size,.68+.04*i,ROAD,0,[-1,-.25]);
       s.ribbon(line,size,size+8,.68+.04*i,ROAD,0,[.25,1]);
-      s.ribbon(line,-size,size,1.5,ROAD,paved ? 2 : 1);
+      s.ribbon(line,-size,size,1.5,ROAD,paved ? 2 : size<=9 ? 1.25 : 1);
     }
   });
   s.fill([forecourt.map(p=>at(...p))],1.8,ROAD,1);
@@ -1073,16 +1176,19 @@ export function grounds() {
   s.place(lakeLevel*k);
   s.fill([lake],.5,WATER);
   s.ribbon(coast,0,40*inward,.56,WATER,0,[-1,0]);
+  s.place(height,true);
   s.ribbon(coast,-22*inward,7*inward,.8,PATCH,3);
-  s.place(height);
-  for (const line of lines(river).map(follow)) {
-    s.ribbon(line,-28,28,.45,WATER);
+  const streams=lines(river).map(follow);
+  s.place(x=>streamLevel(campus.x+x/k)*k);
+  for (const line of streams) s.ribbon(line,-28,28,.45,WATER);
+  s.place((x,y)=>groundHeight(campus.x+x/k,campus.y+y/k)*k,true);
+  for (const line of streams) {
     s.ribbon(line,-40,-24,.8,PATCH,3);
     s.ribbon(line,24,40,.8,PATCH,3,[1,-1]);
   }
   for (const loop of lines(crops)) s.fill([follow(loop)],.25,PATCH,1);
   s.place();
-  landscape(s,at,k);
+  landscape(s,at,k,all.wood);
   lakeside(s,at,k);
   return s;
 }
@@ -1138,7 +1244,10 @@ export function film() {
     s.fill([basin(37)],6,WATER);
   }
   // The standing stones. Their tone tells the shader to leave them bare of turf and snow.
-  all.stone.forEach(([x,y], i) => s.lathe(...at(x,y),[[9,0],[8,26],[5,38],[0,41]],5,ROCK,100+i,41,(j, ring) => .8+.4*chance(i*7+j+ring*3)));
+  all.stone.forEach(([x,y], i) => {
+    s.place(surface(x,y)*k);
+    s.lathe(...at(x,y),[[9,-4],[8,26],[5,38],[0,41]],5,ROCK,100+i,41,(j, ring) => .8+.4*chance(i*7+j+ring*3));
+  });
   return s;
 }
 
@@ -1189,12 +1298,8 @@ const sunView = (xs, ys, zs) => {
 };
 // The castle has a close map to itself. A coarser one takes in the whole
 // sheet, margins and all, for the grounds and the long shadows of the towers.
-const light = sunView([-150,1590],[-240,1050],[-195,1180]);
-const wide = sunView([-3300,4950],[-1950,3900],[-195,1250]);
-// The woods, for the leaf litter under them: middle and half spans in plan units.
-const woods = standing().wood.map(([x,y,w,h]) =>
-  `vec4(${[(x-campus.x)/campus.scale,(y-campus.y)/campus.scale,w/campus.scale,h/campus.scale].map(v => v.toFixed(1))})`);
-
+const light = sunView([-150,1590],[-240,1050],[footing-20,1180]);
+const wide = sunView([-3300,4950],[-1950,3900],[footing-20,1250]);
 // Nothing of the grounds hangs over the cutting, or shades it, when the cellars are laid open.
 const overPit = (m, xy) => `sunk > .5 && ${m} > 8.5 && all(greaterThan(${xy},vec2(${pit[0]}))) && all(lessThan(${xy},vec2(${pit[2]})))`;
 const inputs = `#version 300 es
@@ -1232,7 +1337,7 @@ const vec3 SUN = normalize(vec3(${sun}));
 const float STOREY = ${storey}., EAVES = ${eaves}.;
 const float WATERLINE = ${lakeLevel/campus.scale}.;
 ${SKINS.map((name, i) => `const float ${name.toUpperCase()} = ${i}.;`).join(' ')}
-const vec4 woods[${woods.length}] = vec4[${woods.length}](${woods});
+
 
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx)*.1031);
@@ -1283,24 +1388,7 @@ vec3 wrapped(float layer, float size, vec3 n) {
   vec3 w = n*n, p = at/size, dx = ax/size, dy = ay/size;
   return skinned(layer,p.yz,dx.yz,dy.yz)*w.x+skinned(layer,p.xz,dx.xz,dy.xz)*w.y+skinned(layer,p.xy,dx.xy,dy.xy)*w.z;
 }
-// The open ground: meadow, shorter turf in drifts, and leaf litter under the woods.
-vec3 turf() {
-  vec2 p = at.xy;
-  vec3 g = mix(laid(GRASS,90.),laid(LAWN,70.)*vec3(.82,.9,.7),.4*smoothstep(.3,.8,noise(p/420.)));
-  g *= mix(.82,1.1,noise(p/110.+7.));
-  float wood = 0., ragged = .3*noise(p/70.)-.15;
-  for (int i = 0; i < ${woods.length}; i++) wood = max(wood,1.-smoothstep(.75,1.1,length((p-woods[i].xy)/woods[i].zw)+ragged));
-  g = mix(g,laid(LITTER,130.)*vec3(.75,.8,.62),.85*wood);
-  return mix(g,vec3(.57,.61,.42),.24)*vec3(.97,.95,1.06);
-}
-vec3 bedrock(vec3 n) {
-  float h = at.z-WATERLINE;
-  float layer = h+.07*at.x+7.*noise(at.xy/48.);
-  vec3 stone = wrapped(ROCK,150.,n)*vec3(.86,.88,.82);
-  stone *= (.84+.25*noise(vec2(layer/11.,at.x/135.)))*(.64+.44*smoothstep(1.,36.,h));
-  float moss = smoothstep(.46,.77,cloud(at/25.))*smoothstep(30.,87.,h);
-  return mix(stone,vec3(.31,.36,.19),.52*moss);
-}
+${terrainMaterials}
 // Paint for doors, window frames and shop fronts.
 vec3 dye(float hue) {
   return hue < .5 ? vec3(.22,.14,.09) : hue < 1.5 ? vec3(.88,.86,.8) : hue < 2.5 ? vec3(.16,.32,.25) :
@@ -1335,8 +1423,10 @@ void main() {
   q = vec2(u,v); qx = dFdx(q); qy = dFdy(q); ax = dFdx(at); ay = dFdy(at);
   // The same for the two numbers a face carries.
   vec2 sx = dFdx(stuff.yz), sy = dFdy(stuff.yz);
-  // Crags are closed and rounded: their normals already point out.
-  vec3 face = m > 16.5 && m < 17.5 || dot(flat_,eye) > 0. ? flat_ : -flat_;
+  // Ground normals point up even at a grazing angle. Flipping them
+  // against the camera axis draws dark bands across the near slopes.
+  bool outside = m == 17. || (m >= 20. && m <= 23.);
+  vec3 face = outside || dot(flat_,eye) > 0. ? flat_ : -flat_;
   vec3 n = face, c, glow = vec3(0);
   float gloss = 0., occlusion = 1., height = at.z-base;
 
@@ -1500,10 +1590,10 @@ void main() {
     occlusion = mix(.4,1.,broad > .5 ? smoothstep(-.2,.9,abs(flat_.z)) : smoothstep(0.,.8,p.x));
     n = normalize(face+vec3(0,0,.8));
   } else if (m < 17.5) {
-    // Rock, with turf on the lower slopes and snow lying where it is high and not too steep.
+    // Scattered boulders, the standing stones and the cave above the village.
     float high = (at.z-WATERLINE)/stuff.z, rough = fbm(at.xy/31.+stuff.y), wild = step(stuff.y,50.);
     c = wrapped(ROCK,170.,flat_)*(.78+.44*cloud(at/9.));
-    c = mix(c,turf()*.9,wild*(1.-smoothstep(.08,.34,high+rough*.22)));
+    c = mix(c,laid(GRASS,119.)*.9,wild*(1.-smoothstep(.08,.34,high+rough*.22)));
     n = normalize(n+(vec3(cloud(at/7.),cloud(at.yzx/7.),.5)-.5)*.72);
     occlusion = mix(.6,1.,smoothstep(0.,.3,high));
   } else if (m < 18.5) {
@@ -1516,40 +1606,35 @@ void main() {
     c = mix(c,vec3(.92,.93,.9),bars);
     gloss = .7*(1.-bars);
   } else if (m < 20.5) {
-    // A verge worn to earth beside the road, then gravel, cobbles, or the ballast of the railway.
-    c = stuff.y < .5 ? mix(laid(GRAVEL,90.)*vec3(.7,.63,.52),turf(),smoothstep(.45,.95,abs(stuff.z)+.5*(noise(at.xy/11.)-.5))) :
-      stuff.y < 1.5 ? laid(GRAVEL,70.)*vec3(1.02,.98,.9)*(.9+.2*fbm(at.xy/30.)) :
-      stuff.y < 2.5 ? laid(COBBLE,44.)*vec3(1.,.96,.88) : laid(PEBBLE,60.)*vec3(.7,.66,.62);
+    c = roadbed(n,max(abs(sx.y),abs(sy.y)));
   } else if (m < 21.5) {
-    c = turf();
-    float rough = noise(at.xy/53.);
-    float slope = 1.-smoothstep(.52,.86,flat_.z+.14*(rough-.5));
-    float high = smoothstep(22.,215.,at.z+30.*rough);
-    if (slope+high > .005) {
-      c = mix(c,bedrock(flat_),max(slope,high*.76));
-      c = mix(c,vec3(.85,.85,.78),smoothstep(169.,229.,at.z+54.*rough)*smoothstep(.6,1.,flat_.z));
-    }
+    c = terrain(n,occlusion,gloss);
   } else if (m < 22.5) {
-    // Dark water that shows the pebbles where it shelves, the sky where it is seen aslant and the sun on its ripples.
-    float depth = 1.-abs(stuff.z);
-    vec2 p = at.xy+18.*vec2(noise(at.xy/60.),noise(at.xy/60.+31.));
-    n = normalize(vec3(noise(p/7.)-noise(p/7.+vec2(1.3,0)),noise(p/7.)-noise(p/7.+vec2(0,1.3)),2.));
-    c = mix(laid(PEBBLE,64.)*vec3(.7,.85,.8),mix(vec3(.18,.38,.39),vec3(.07,.21,.23),depth),smoothstep(0.,.55,depth));
-    c = mix(c,vec3(.54,.7,.76),.21+.52*pow(1.-max(dot(n,eye),0.),3.));
-    gloss = .46;
+    c = water(n,gloss);
   } else if (m < 23.5) {
     // Ground that is tended: mown lawn, a crop in rows, sand, a shingle beach,
     // a painted line, tilled earth, the turf of the pitch, paving and trodden earth.
     vec2 p = at.xy;
-    float row = dot(p,vec2(.454,.891));
+    vec2 furrows=vec2(.454,.891);
+    float row = dot(p,furrows);
+    float footprint=max(abs(dot(ax.xy,furrows)),abs(dot(ay.xy,furrows)));
     c = stuff.y < .5 ? laid(LAWN,70.)*vec3(.9,.98,.8)*(.97+.05*step(.5,fract(row/44.))) :
-      stuff.y < 1.5 ? mix(laid(SOIL,80.)*1.3,laid(LAWN,40.)*vec3(1.15,1.05,.6),smoothstep(.2,.6,abs(fract(row/9.)-.5)*2.)) :
+      stuff.y < 1.5 ? cultivated(p,row,footprint,true,n) :
       stuff.y < 2.5 ? laid(GRAVEL,90.)*vec3(1.08,1.04,.95) :
-      stuff.y < 3.5 ? mix(turf(),laid(PEBBLE,64.),smoothstep(-.6,.1,stuff.z+.6*(noise(p/13.)-.5))) :
+      stuff.y < 3.5 ? mix(laid(SHORE_MOSS,122.)*1.11,laid(PEBBLE,64.),smoothstep(-.93,.1,stuff.z+.63*(noise(p/13.)-.5))) :
       stuff.y < 4.5 ? vec3(.93,.93,.88) :
-      stuff.y < 5.5 ? laid(SOIL,80.)*vec3(1.35,1.25,1.1)*(.85+.3*step(.5,fract(row/12.))) :
-      stuff.y < 6.5 ? laid(LAWN,70.)*(.95+.08*step(.5,fract(row/50.))) :
-      stuff.y < 7.5 ? laid(COBBLE,50.) : laid(SOIL,80.)*vec3(1.5,1.42,1.28);
+      stuff.y < 5.5 ? cultivated(p,row,footprint,false,n) :
+      stuff.y < 6.5 ? laid(LAWN,70.)*(.94+.08*step(.5,fract(row/50.))+.08*noise(p/88.)) :
+      stuff.y < 7.5 ? laid(COBBLE,50.) : mix(laid(SOIL,80.)*vec3(1.4,1.36,1.23),laid(TRACK,115.)*.92,.17+.45*noise(p/69.));
+    if (stuff.y>2.5 && stuff.y<3.5) {
+      // A beach becomes the foot of the cliff on a steep bank.
+      if (flat_.z<.92) {
+        vec3 rock=bedrock(n);
+        c=mix(rock,c,smoothstep(.68,.92,flat_.z));
+      }
+      c*=mix(.72,1.,smoothstep(.0,12.,at.z-WATERLINE));
+      gloss=.14;
+    }
   } else if (m < 24.5) {
     // Cloth: the chequers of the four houses, sailcloth sewn in panels, and the stripes of the pavilion.
     vec3 field = index < 1.5 ? vec3(.55,.09,.08) : index < 2.5 ? vec3(.1,.33,.18) : index < 3.5 ? vec3(.1,.2,.45) : vec3(.85,.66,.13);
@@ -1559,6 +1644,12 @@ void main() {
       mix(vec3(.55,.1,.08),vec3(.85,.66,.2),step(.8,fract(u/15.)));
     c = mix(c,vec3(.48,.409,.31),.17);
     c *= (.91+.09*sin(u*.9+at.z*.1))*(.85+.3*noise(q*.3));
+  } else if (m > 28.5) {
+    vec3 stem=mix(vec3(.18,.25,.09),vec3(.54,.53,.21),stuff.y);
+    vec3 tip=stuff.y>.96 ? vec3(.93,.69,.24) : stuff.y<.12 ? vec3(.63,.33,.47) : vec3(.73,.75,.35);
+    c=mix(stem*.64,stem*1.21,stuff.z);
+    c=mix(c,tip,smoothstep(.67,1.,stuff.z));
+    n=normalize(face+vec3(0,0,.72));
   } else if (m > 27.5) {
     vec2 d=stuff.yz;
     float r=length(d);
@@ -1604,34 +1695,81 @@ void main() {
   vec3 lit = pow(c,vec3(2.2))*(vec3(1.55,1.4,1.14)*sunny+sky*.8);
   lit += gloss*sunny*pow(max(dot(n,normalize(SUN+eye)),0.),40.)*vec3(1.,.95,.85);
   // What lies flat stops a shade short of solid, so the page can tell it from what stands.
-  float solid = (m > 19.5 && m < 23.5 ? .98 : m > 8.5 && m < 26.5 || m == 4. ? .992 : 1.)*edge;
+  float solid = ((m > 19.5 && m < 23.5) || m>28.5 ? .98 : m > 8.5 && m < 26.5 || m == 4. ? .992 : 1.)*edge;
   vec3 ink = pow(lit+glow,vec3(.4545));
-  float haze = smoothstep(1200.,3570.,length(at.xy-vec2(700.,405.)));
-  ink = mix(ink,vec3(.83,.84,.76),.23*haze);
+  // Aerial perspective follows the viewer, even when the village or
+  // forest is in the foreground and the castle is on the horizon.
+  float haze = smoothstep(1.04,1.68,1./gl_FragCoord.w);
+  ink = mix(ink,vec3(.728,.773,.808),.33*haze);
   colour = vec4(ink*solid,solid);
+}`];
+
+// Smooth thin outlines after the material pass. Resolving colour once is
+// cheaper than multisampling the entire landscape. Alpha is also the hit
+// mask, so it must always come from the original centre pixel.
+const smoothEdges = [`#version 300 es
+void main() {
+  vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
+  gl_Position=vec4(p*2.-1.,0.,1.);
+}`,`#version 300 es
+precision highp float;
+uniform sampler2D picture;
+out vec4 colour;
+float luma(vec3 c) { return dot(c,vec3(.25,.62,.13)); }
+void main() {
+  vec2 texel=1./vec2(textureSize(picture,0));
+  vec2 p=gl_FragCoord.xy*texel;
+  vec4 mid=texture(picture,p);
+  colour=mid;
+  if (mid.a<.9) return;
+  float nw=luma(textureOffset(picture,p,ivec2(-1,1)).rgb);
+  float ne=luma(textureOffset(picture,p,ivec2(1,1)).rgb);
+  float sw=luma(textureOffset(picture,p,ivec2(-1,-1)).rgb);
+  float se=luma(textureOffset(picture,p,ivec2(1,-1)).rgb);
+  float low=min(min(nw,ne),min(sw,se)), high=max(max(nw,ne),max(sw,se));
+  if (high-low<max(.08,.18*high)) return;
+  vec2 axis=vec2(nw+ne-sw-se, nw+sw-ne-se);
+  vec2 stepUV=texel*clamp(axis/(min(abs(axis.x),abs(axis.y))+.09),vec2(-4.),vec2(4.));
+  vec4 a=textureLod(picture,p+stepUV*.17,0.)+textureLod(picture,p-stepUV*.17,0.);
+  vec4 b=textureLod(picture,p+stepUV*.5,0.)+textureLod(picture,p-stepUV*.5,0.);
+  vec3 soft=(a.rgb+b.rgb)/max(a.a+b.a,.01);
+  if (luma(soft)<low || luma(soft)>high) soft=a.rgb/max(a.a,.01);
+  colour.rgb=mix(mid.rgb,soft*mid.a,.82);
 }`];
 
 // Resolves to null where there is no WebGL 2 or a photograph is missing: the page then only tips the map.
 export async function createModel(canvas) {
-  const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true });
+  const gl = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true });
   // A route can restore a 3D view while the browser still owns a lost
   // context. Wait for webglcontextrestored before compiling any shaders.
   if (!gl || gl.isContextLost()) return null;
+  // Start the local requests before compiling and tessellating the scene.
+  const pictures = Promise.all(SKINS.map(name => {
+    const image = new Image();
+    image.src = new URL(`../assets/textures/${name}.webp`,import.meta.url);
+    return image.decode().then(() => image);
+  })).catch(() => null);
   const build = ([vertex, fragment]) => {
     const program = gl.createProgram();
     for (const [type,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]) {
       const shader = gl.createShader(type);
       gl.shaderSource(shader,source);
       gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(shader));
       gl.attachShader(program,shader);
+      gl.deleteShader(shader);
     }
     gl.linkProgram(program);
     const at = {};
     return { program, set: name => at[name] ??= gl.getUniformLocation(program,name) };
   };
-  const cast = build(caster), paint = build(painter);
-  if (!gl.getProgramParameter(paint.program,gl.LINK_STATUS) || !gl.getProgramParameter(cast.program,gl.LINK_STATUS)) return null;
+  const cast = build(caster), paint = build(painter), finish = build(smoothEdges);
+  for (const {program} of [paint,cast,finish]) {
+    if (gl.getProgramParameter(program,gl.LINK_STATUS)) continue;
+    for (const shader of gl.getAttachedShaders(program) ?? []) {
+      if (!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(shader));
+    }
+    return null;
+  }
   const load = list => {
     const buffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
@@ -1665,11 +1803,7 @@ export async function createModel(canvas) {
   const maps = [sundial(0,SIZE,light),sundial(1,Math.min(WIDE,gl.getParameter(gl.MAX_TEXTURE_SIZE)),wide)];
 
   // The photographs go one to a layer of a third texture, which repeats and is smoothed with distance.
-  const skins = await Promise.all(SKINS.map(name => {
-    const image = new Image();
-    image.src = new URL(`../assets/textures/${name}.webp`,import.meta.url);
-    return image.decode().then(() => image);
-  })).catch(() => null);
+  const skins = await pictures;
   if (!skins || gl.isContextLost() || !gl.isProgram(paint.program)) return null;
   gl.activeTexture(gl.TEXTURE2);
   gl.bindTexture(gl.TEXTURE_2D_ARRAY,gl.createTexture());
@@ -1680,6 +1814,28 @@ export async function createModel(canvas) {
   // Ground seen aslant stays sharp where the card can afford it.
   const keen = gl.getExtension('EXT_texture_filter_anisotropic');
   if (keen) gl.texParameterf(gl.TEXTURE_2D_ARRAY,keen.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(8,gl.getParameter(keen.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+
+  const picture=gl.createTexture();
+  gl.activeTexture(gl.TEXTURE3);
+  gl.bindTexture(gl.TEXTURE_2D,picture);
+  for (const [key,value] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],
+    [gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D,key,value);
+  let previousWidth=0,previousHeight=0;
+  function resolve() {
+    if (canvas.width!==previousWidth || canvas.height!==previousHeight) {
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,canvas.width,canvas.height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+      previousWidth=canvas.width;
+      previousHeight=canvas.height;
+    }
+    gl.copyTexSubImage2D(gl.TEXTURE_2D,0,0,0,0,0,canvas.width,canvas.height);
+    gl.useProgram(finish.program);
+    gl.uniform1i(finish.set('picture'),3);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    gl.enable(gl.BLEND);
+    gl.enable(gl.DEPTH_TEST);
+  }
 
   let floor, shaded = 0, ratio = 1;
   gl.enable(gl.DEPTH_TEST);
@@ -1764,6 +1920,7 @@ export async function createModel(canvas) {
       gl.uniform1f(paint.set('base'),cut ? z : 0);
       gl.uniform1f(paint.set('indoors'),1);
       if (cut) send(floor,floor.hidden,floor.count-floor.hidden);
+      resolve();
     },
     // Whether something standing, and not only the ground or a shadow, covers a point of the canvas box.
     hit(x, y) {

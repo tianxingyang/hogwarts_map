@@ -10,6 +10,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { terrainSkins } from '../js/terrain-materials.js';
 
 function resolveChromeBin() {
   if (process.env.CHROME_BIN && fs.existsSync(process.env.CHROME_BIN)) {
@@ -2719,7 +2720,9 @@ async function runMapPass(cdp) {
     if (resources.some(url => url.endsWith('.webp') && !paper.some(path=>url.endsWith(path)))) {
       throw Error('Artwork downloaded before a place was selected');
     }
-    if (resources.some(url=>url.endsWith('/castle-model.js'))) throw Error('Loaded the 3D renderer on the flat map');
+    if (resources.some(url=>/\/(castle-model|terrain-mesh|terrain-materials)\.js$/.test(url))) {
+      throw Error('Loaded the 3D renderer on the flat map');
+    }
   });
   await expect('#world:not([hidden]) [data-layer=world][aria-pressed=true]');
   await expect('#mode, #letter-form, #log', false);
@@ -2825,6 +2828,14 @@ async function runMapPass(cdp) {
   await expect('#map-sheet.solid + #map-model:not([hidden])');
   await expect('#solid[aria-pressed=true][aria-busy=false]');
   await expect('#window-view:not([hidden])');
+  await evalFn(cdp, names => {
+    const resources = performance.getEntriesByType('resource').map(entry=>new URL(entry.name).pathname);
+    for (const name of names) {
+      if (!resources.some(p=>p.endsWith('/assets/textures/'+name+'.webp'))) throw Error('Missing ground texture '+name);
+    }
+    const gl=document.querySelector('#map-model').getContext('webgl2');
+    if (gl.getError()!==gl.NO_ERROR) throw Error('Could not upload or render the ground materials');
+  }, terrainSkins);
   await sleep(410);
   if (!/rotateX/.test(await camera())) throw Error('Relief view did not tip the map');
   const raised = await evalJs(cdp, async () => {
@@ -2908,6 +2919,22 @@ async function runMapPass(cdp) {
   await change('#window-pick','office');
   await expect('[data-pin=quidditch-pitch]:not(.outside)');
   await capturePng(cdp,path.join(screenshotDir,'map-office.png'));
+  // The foreground viewed almost along the turf used to turn into a
+  // dark grey stripe when its normals flipped against the camera axis.
+  await evalJs(cdp, ()=>{
+    const canvas=document.querySelector('#map-model'),gl=canvas.getContext('webgl2');
+    const h=Math.round(canvas.height*.3), pixels=new Uint8Array(canvas.width*h*4);
+    gl.readPixels(0,0,canvas.width,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+    let ground=0,dark=0;
+    for (let i=0;i<pixels.length;i+=4) {
+      if (pixels[i+3]!==250) continue;
+      ground++;
+      const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+      if (Math.max(r,g,b)<75 && Math.abs(g-r)<10) dark++;
+    }
+    if (!ground || dark/ground>.025) throw Error('Dark band across the near grass '+dark+'/'+ground);
+    return {ground,dark};
+  });
   await click('#recenter');
   await click('[data-layer=world]');
   await setViewport(cdp,390,844);

@@ -40,6 +40,8 @@ REQUIRED_ASSETS = [
     "/js/map-page.js",
     "/js/castle-model.js",
     "/js/relief.js",
+    "/js/terrain-mesh.js",
+    "/js/terrain-materials.js",
     "/js/arrival.js",
     "/data/drawings.js",
     "/data/landmarks.js",
@@ -431,6 +433,7 @@ def check_data_module() -> None:
     subprocess.run(["node", "tests/walk.mjs"], cwd=ROOT_DIR, check=True)
     subprocess.run(["node", "tests/castle_model.test.mjs"], cwd=ROOT_DIR, check=True)
     subprocess.run(["node", "tests/arrival.test.mjs"], cwd=ROOT_DIR, check=True)
+    subprocess.run(["node", "tests/terrain.test.mjs"], cwd=ROOT_DIR, check=True)
 
 
 def wait_for_server(base_url: str, proc: subprocess.Popen, timeout: float = 10.0) -> None:
@@ -484,7 +487,7 @@ def check_http_assets(base_url: str) -> None:
         "passage turn unveiled room eyepiece"
     ).split()
     images = [f"story/{name}.webp" for name in illustrations]
-    for folder in ("walk", "thumbnails", "landmarks"):
+    for folder in ("walk", "thumbnails", "landmarks", "textures"):
         images.extend(f"{folder}/{name}" for name in os.listdir(os.path.join(ROOT_DIR, "assets", folder))
                       if name.endswith(".webp"))
     for name in images:
@@ -494,7 +497,7 @@ def check_http_assets(base_url: str) -> None:
                 raise AssertionError(f"Unexpected WebP response for {name}: {resp.status}, {resp.headers.get('Content-Type')}")
             if image[:4] != b"RIFF" or image[8:12] != b"WEBP":
                 raise AssertionError(f"Invalid WebP signature for {name}")
-    print(f"  OK 200 {len(images)} illustrations and thumbnails (WebP)")
+    print(f"  OK 200 {len(images)} illustrations, thumbnails and textures (WebP)")
 
     for path in REQUIRED_BINARY_ASSETS:
         url = base_url + path
