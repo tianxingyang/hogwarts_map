@@ -12,11 +12,21 @@ const district = id => isFloor(id) ? 'castle' : id;
 const outside = Object.entries(sites).map(([key,[x,y,level]]) => ({key,x,y,level}));
 // Heights above the lawn in survey units. The tower rooms stand clear of the ridges.
 const rise = id => (id==='towers' ? 10.4 : CASTLE_FLOOR_ORDER.indexOf(id)-2)*storey*campus.scale;
-const roof = 17.4*storey*campus.scale;
+const roof = Math.max(...towerTops.map(t=>t.altitude));
 const exteriorViews = {
-  lake:  { x:1550, y:620, high:145, tilt:65, bearing:168, width:1020, height:796 },
-  gate:  { x:1544, y:825, high:115, tilt:64, bearing:-7, width:940, height:660 },
+  lake:  { x:1588, y:625, high:118, tilt:77, bearing:157, width:1100, height:833 },
+  gate:  { x:1535, y:825, high:144, tilt:73, bearing:-22, width:1040, height:675 },
   above: { x:1550, y:735, high:40, tilt:12, bearing:0, width:925, height:610 },
+  film: { x:1520, y:745, high:193, tilt:70, bearing:14, width:1100, height:792,
+    film:['clock-tower','central-tower','moving-staircases','viaduct','covered-bridge'] },
+  shore: { x:1592, y:589, high:169, tilt:77, bearing:155, width:995, height:870,
+    film:['dark-tower','bridge-24','central-tower'] },
+  clock: { x:1215, y:801, high:154, tilt:73, bearing:26, width:580, height:574,
+    film:['clock-tower','covered-bridge','stone-circle'] },
+  viaduct: { x:1714, y:855, high:82, tilt:74, bearing:31, width:710, height:511,
+    film:['viaduct','entrance-courtyard'] },
+  cloister: { x:1545, y:875, high:93, tilt:42, bearing:12, width:295, height:187,
+    film:['entrance-courtyard'] },
 };
 const windowNames = { dormitory:'格兰芬多塔窗', office:'防御术办公室窗前' };
 const tops = new Map(towerTops.map(p=>[p.key,p]));
@@ -29,13 +39,13 @@ export function mapLayout(region) {
   }
   if (region === 'film') {
     return { width:3200, height:2000, drawing:filmPlan(),
-      pins:Object.entries(filmSites).map(([key,[x,y]])=>({key,x,y})) };
+      pins:Object.entries(filmSites).map(([key,[x,y,altitude]])=>({key,x,y,altitude})) };
   }
   const pins = region==='world' ? outside : outside.filter(pin=>byKey.get(pin.key).region===region);
   return { width:3200, height:2000, pins };
 }
 
-export function createMap(showPlace, shareRoom) {
+export function createMap(showPlace, shareView) {
   const $ = id => document.getElementById(id);
   const camera = $('map-camera'), sheet = $('map-sheet'), names = $('map-names');
   const floor = $('map-floor'), card = $('map-place'), rooms = $('room-pick');
@@ -44,13 +54,14 @@ export function createMap(showPlace, shareRoom) {
   const trail = $('map-route'), marks = $('route-marks'), guide = $('journey');
   const pointers = new Map();
   let selected, region, plan, building, returnView, exterior, viewName, journey, beforeJourney;
-  let lastRoom;
+  let lastRoom, lastView, lastLight;
+  const scenery=$('light-pick');
   let showLabels = true, closeLabels = false, overviewZoom = false;
   let pins = [], controls = [], width, height, scale, fit, x, y, viewport;
   let start, dragged, settle, ink;
   // In relief the flat view is tipped about the middle of the screen.
   let solid = false, orbit, tilt = 54, bearing = -18, optics = '', lens, reach, drop = 0;
-  let model, loading, tween = 0, shown = [];
+  let model, loading, modelNotice, tween = 0, shown = [];
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   // A reader can change the system motion preference while the map is open.
   const navTime = parseFloat(getComputedStyle(camera).getPropertyValue('--t-nav')) || 360;
@@ -104,6 +115,11 @@ export function createMap(showPlace, shareRoom) {
   function roomView() {
     const stop=byKey.get(viewName);
     return solid && isFloor(region) && stop?.region===region ? stop : undefined;
+  }
+
+  function framing() {
+    const view=solid && Object.hasOwn(exteriorViews,viewName) ? viewName : undefined;
+    return {room:roomView(),view,light:view && scenery.value};
   }
 
   function setFloor(id) {
@@ -180,8 +196,19 @@ export function createMap(showPlace, shareRoom) {
     toggle.setAttribute('aria-busy',solid && !!loading);
     toggle.title=!solid || model ? t('立体视图') :
       loading ? t('正在绘制立体地图') : t('模型暂不可用，当前为倾斜地图');
-    $('viewpoints').hidden = !solid || isFloor(region) || region === 'film';
-    $('window-view').hidden = !model;
+    if (modelNotice && (!solid || model || loading || isFloor(region))) clearModelNotice();
+    const film=region==='film';
+    $('visit-castle').hidden=solid;
+    $('viewpoints').hidden = !solid || isFloor(region) || film && !model;
+    for (const button of viewpoints) button.hidden=button.hasAttribute('data-film-view')!==film;
+    $('cutaway').hidden=film;
+    $('window-view').hidden = !model || film;
+    const light=$('light');
+    light.hidden=!solid || !model || isFloor(region);
+    $('world').classList.toggle('night',scenery.value==='night' && !light.hidden);
+    const symbol={day:'sun',night:'moon',snow:'snow'}[scenery.value];
+    light.querySelector('use').setAttribute('href','#i-'+symbol);
+    light.querySelector('span').textContent=scenery.selectedOptions[0].textContent;
     $('room-view').hidden = !solid || !isFloor(region) || !!journey;
     if (!$('room-view').hidden && !rooms.length) roomMenu();
     $('exterior').hidden = !solid || !isFloor(region);
@@ -198,7 +225,7 @@ export function createMap(showPlace, shareRoom) {
   }
 
   function lettering() {
-    const castle = {key:'castle',x:1550,y:490,level:0};
+    const castle = {key:'castle',x:1550,y:350,level:0};
     const turrets=plan.id==='towers' || plan.id==='film' ? [] :
       towerTops.map(({key,x,y})=>({key,x,y,exteriorOnly:true}));
     // The boathouse on the film sheet is not the book's underground landing.
@@ -290,7 +317,7 @@ export function createMap(showPlace, shareRoom) {
   }
 
   function setRegion(next) {
-    if (solid && isFloor(next) && !isFloor(region) && region !== 'film' && region) {
+    if (solid && isFloor(next) && !isFloor(region) && region) {
       // A section has its own readable angle. Keep the complete outdoor camera,
       // without any temporary displacement used to fit a place card.
       exterior = { region, pos:returnView ?? [x,y], scale, tilt, bearing, viewName, width, height };
@@ -340,6 +367,7 @@ export function createMap(showPlace, shareRoom) {
     }
     const indoor = isFloor(region) || region === 'film';
     const scenic = viewName==='gate' || viewName==='lake';
+    const architecture=solid && model && exteriorViews[viewName]?.film;
     const vista = windowNames[viewName];
     const roofs = solid && model && !indoor;
     const nameTowers = roofs && (viewName==='above' || !viewName && !overviewZoom && scale>1.05);
@@ -355,6 +383,7 @@ export function createMap(showPlace, shareRoom) {
       const room = pin.level === undefined;
       const overview = key === 'event-harry-patronus' || key === 'whomping-willow';
       const visible = solid && isFloor(region) ? room && !pin.exteriorOnly :
+        architecture ? focus || architecture.includes(key.replace(/^movie-/,'')) :
         vista ? focus || (viewName==='office' ? key==='quidditch-pitch' : key==='whomping-willow' || key==='hagrids-hut') :
         pin.crown && !indoor ? nameTowers || roofs && focus :
         room ? indoor && !pin.exteriorOnly : key==='castle' ? !indoor && !nameTowers : focus ||
@@ -418,7 +447,9 @@ export function createMap(showPlace, shareRoom) {
       settle = setTimeout(settleCamera, navTime);
     } else sheet.style.willChange = '';
     // Leave room to move a station at the edge clear of the place preview.
-    const margin = selected || journey ? Math.max(width,height)/2 : Math.min(160,410*scale);
+    // From a low viewpoint the pivot on the ground can be several
+    // hundred units beyond the facade, especially on a portrait screen.
+    const margin = selected || journey || solid && tilt>60 ? Math.max(width,height)/2 : Math.min(160,410*scale);
     const bound = (v,size,span) => {
       const edge = Math.min(0,(size-span)/2);
       return clamp(v,(size-span)/2+edge-margin,(size-span)/2-edge+margin);
@@ -428,7 +459,9 @@ export function createMap(showPlace, shareRoom) {
     ink?.(x,y,scale,width,height,!solid && !animate && !follow);
     // A pan, including one around an edge of the castle, never opens a
     // different layer. Use separate entry and exit thresholds for pinches.
-    if (scaleChanged && !journey && !(solid && isFloor(region))) {
+    // The movie castle has its own footprint. At a low angle the ray
+    // through a tower meets the ground well outside that footprint.
+    if (scaleChanged && !journey && !(solid && (isFloor(region) || region==='film'))) {
       const [fx,fy] = selected ? flat(viewport.cx,viewport.cy) : [width/2, height/2];
       const cx = (fx-x)/scale, cy = (fy-y)/scale;
       const close = scale>=Math.max(.65,Math.min(width/1200,height/780))*(isFloor(region) ? .86 : 1);
@@ -461,20 +494,25 @@ export function createMap(showPlace, shareRoom) {
     $('world').style.setProperty('--north',north+'deg');
     for (const button of viewpoints) button.setAttribute('aria-pressed',button.dataset.view === viewName);
     $('window-view').classList.toggle('active',!!windowNames[viewName]);
-    const room=roomView();
+    const {room,view:shot,light}=framing();
+    if (!selected && (lastRoom!==room || shot!==lastView || lastLight!==light)) {
+      lastView=shot;
+      lastLight=light;
+      shareView();
+    }
     if (room!==lastRoom || rooms.value!==(room?.key ?? '')) {
       lastRoom=room;
       rooms.value=room?.key ?? '';
       $('room-view').classList.toggle('active',!!room);
       $('room-name').textContent=room?.name ?? t('室内近景');
-      if (!selected) shareRoom(room);
     }
     layout();
     $('closer').disabled = scale>=zoomLimit();
     $('farther').disabled = scale<=fit;
     shown = [x,y,scale,tilt,bearing,drop];
     if (solid) model?.draw(new DOMMatrix(view).translate(campus.x,campus.y).scale3d(campus.scale),width,height,reach,
-      region==='film' ? null : isFloor(region) ? { id:region, z:rise(region)/campus.scale, ...plan.solid } : undefined);
+      region==='film' ? null : isFloor(region) ? { id:region, z:rise(region)/campus.scale, ...plan.solid } : undefined,
+      isFloor(region) ? 'day' : scenery.value);
   }
 
   // The model is drawn by script, so in relief the camera moves by script as
@@ -562,10 +600,12 @@ export function createMap(showPlace, shareRoom) {
     viewName = name;
     overviewZoom = false;
     returnView = null;
-    setRegion('grounds');
+    setRegion(view.film ? 'film' : 'grounds');
     preview(null);
-    tilt = view.tilt;
-    bearing = view.bearing;
+    // A low angle reveals the skyline but would flatten the fallback
+    // drawing to a thin strip before the renderer is available.
+    tilt = model ? view.tilt : Math.min(view.tilt,54);
+    bearing = name==='lake' && width<height*.8 ? 150 : view.bearing;
     aim();
     if (view.distance) {
       scale=reach/view.distance;
@@ -680,6 +720,7 @@ export function createMap(showPlace, shareRoom) {
 
   function browse(layer, animate = true) {
     endJourney(false);
+    if (layer==='film' && solid && model) return lookAt('film',animate);
     if (solid && !isFloor(layer)) [tilt,bearing]=[54,-18];
     else if (roomView()) [tilt,bearing]=[42,-12];
     setRegion(layer);
@@ -829,6 +870,23 @@ export function createMap(showPlace, shareRoom) {
     browse(layer);
   };
   for (const button of viewpoints) button.onclick = () => lookAt(button.dataset.view);
+  function openView(name,light) {
+    solid=true;
+    scenery.value=light==='night' || light==='snow' ? light : 'day';
+    $('solid').setAttribute('aria-pressed',true);
+    prepareModel();
+    lookAt(name,false);
+  }
+  $('visit-castle').onclick=event=>{
+    const name=region==='film' ? 'film' : 'lake';
+    openView(name,'night');
+    if (!event.detail) (name==='film' ? $('solid') : document.querySelector('[data-view=lake]')).focus({preventScroll:true});
+  };
+  scenery.onchange=()=>{
+    stack();
+    reserveControls();
+    paint();
+  };
   rooms.onchange=()=>{
     if (rooms.value==='*') return browse(region);
     if (rooms.value) lookAt(rooms.value);
@@ -857,7 +915,7 @@ export function createMap(showPlace, shareRoom) {
       centre((last.width/2-last.pos[0])/last.scale,(last.height/2-last.pos[1])/last.scale);
       project(true);
     }
-    $('cutaway').focus({preventScroll:true});
+    (region==='film' ? document.querySelector('[data-view=film]') : $('cutaway')).focus({preventScroll:true});
   };
   // Floors share one footprint. Keep the spot under the reader's finger.
   function changeFloor(layer) {
@@ -884,7 +942,8 @@ export function createMap(showPlace, shareRoom) {
     const cx = event.clientX-box.left, cy = event.clientY-box.top;
     const raised = solid && !isFloor(region) && region!=='film' && model?.hit(cx,cy) &&
       [0,.3,.6,.9,1.2,1.5].some(part=>eclipsed(cx,cy,part*roof));
-    const key = marker?.dataset.pin ?? marker?.dataset.room ?? (raised ? 'castle' : featureAt(event));
+    const paperRoof=!(solid && model) && event.target.closest('#castle-roof');
+    const key = marker?.dataset.pin ?? marker?.dataset.room ?? (raised || paperRoof ? 'castle' : featureAt(event));
     if (key==='castle') {
       if (journey) return goToStop(journey.route,journey.list.findIndex(leg=>leg.inside));
       return browse(floor.value);
@@ -943,11 +1002,17 @@ export function createMap(showPlace, shareRoom) {
   $('recenter').onclick = () => {
     returnView = null;
     if (journey) return frameJourney(true);
+    if (solid && model && region==='film') return lookAt('film');
     [tilt,bearing] = solid && isFloor(region) ? [42,-12] : [54,-18];
     aim();
     frame(true);
   };
   const canvas=$('map-model');
+  function clearModelNotice() {
+    clearTimeout(modelNotice.timer);
+    if ($('notice').textContent===modelNotice.message) $('notice').textContent='';
+    modelNotice=null;
+  }
   function prepareModel() {
     if (!solid || model || loading) return;
     const task=import('./castle-model.js').then(({createModel})=>createModel(canvas)).catch(()=>null);
@@ -957,10 +1022,14 @@ export function createMap(showPlace, shareRoom) {
       loading=null;
       model=made;
       stack();
-      if (!solid || tween) return;
-      if (journey && !selected) frameJourney(false);
-      else if (viewName && !selected) lookAt(viewName,false);
-      else paint();
+      if (!solid) return;
+      if (!made && viewName) {
+        modelNotice={message:$('solid').title, timer:setTimeout(clearModelNotice,3600)};
+        $('notice').textContent=modelNotice.message;
+      }
+      if (viewName && !selected) lookAt(viewName,false);
+      else if (journey && !selected) frameJourney(false);
+      else if (!tween) paint();
     });
   }
   canvas.addEventListener('webglcontextlost',event=>{
@@ -975,11 +1044,14 @@ export function createMap(showPlace, shareRoom) {
     stack();
   });
   $('solid').onclick = () => {
+    const preset=exteriorViews[viewName];
     returnView = null;
     viewName = null;
     solid = !solid;
     if (!solid) {
       exterior=null;
+      // The ground pivot of a low shot can lie far behind the school.
+      if (preset && !selected) centre(preset.x,preset.y);
       if (scale>5) {
         const fx=(width/2-x)/scale, fy=(height/2-y)/scale;
         scale=5;
@@ -991,6 +1063,7 @@ export function createMap(showPlace, shareRoom) {
     // available if WebGL is unsupported or its context is lost.
     prepareModel();
     stack();
+    if (solid && region==='film' && !selected) return lookAt('film',true);
     // A crown has a label only on the model. Carry its card and chapter
     // over to the corresponding unfolded tower on the flat sheet.
     if (!solid && !journey && !isFloor(region) && tops.has(selected)) {
@@ -1030,7 +1103,7 @@ export function createMap(showPlace, shareRoom) {
     if (pointers.size >= 2) return;
     dragged = pointers.size > 0;
     pointers.set(event.pointerId, event);
-    (event.target.closest('button, [data-room]') ?? camera).setPointerCapture(event.pointerId);
+    (event.target.closest('button, [data-room], #castle-roof') ?? camera).setPointerCapture(event.pointerId);
     start = gesture();
   };
   camera.onpointermove = event => {
@@ -1050,7 +1123,7 @@ export function createMap(showPlace, shareRoom) {
     dragged = true;
     if (orbit) {
       bearing += (next.x - start.x) * .3;
-      tilt = clamp(tilt - (next.y - start.y) * .3, 0, 70);
+      tilt = clamp(tilt - (next.y - start.y) * .3, 0, 80);
       aim();
       start = next;
       return project();
@@ -1109,8 +1182,8 @@ export function createMap(showPlace, shareRoom) {
       reserveCard();
       labels();
     },
-    roomView,
-    show(stop, index, room) {
+    framing,
+    show(stop, index, room, view, light) {
       init();
       if (!stop && isFloor(room?.region)) {
         measure();
@@ -1119,7 +1192,10 @@ export function createMap(showPlace, shareRoom) {
         prepareModel();
         inspectRoom(room,false);
       } else if (stop) locate(stop.key, index, false);
-      else browse('world', false);
+      else if (Object.hasOwn(exteriorViews,view)) {
+        measure();
+        openView(view,light);
+      } else browse('world', false);
     },
     translate() {
       for (const option of floor.options) option.textContent = t(regions[option.value]);

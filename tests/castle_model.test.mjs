@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Self-check for the geometry of the castle in relief: node tests/castle_model.test.mjs
 import assert from 'node:assert/strict';
-import { castlePlan, towers } from '../js/castle-plan.js';
+import { castlePlan, towers, towerTops } from '../js/castle-plan.js';
+import { fieldSize, lightField } from '../js/castle-light.js';
+import { CLOCK, LAMP, ROSE, TIMBER, TRACERY } from '../js/masonry.js';
 import { castle, course, dwelling, film, grounds, level, shapes, storey, trace } from '../js/castle-model.js';
 import { campus, renderSurvey, standing } from '../js/survey.js';
 import { lakeLevel, surface } from '../js/relief.js';
@@ -103,6 +105,32 @@ function checkFootings(mesh,drums) {
   }
 }
 const stage=film();
+// Tower labels must follow the apex, not a shared estimate for every
+// crown. The telescope stair is deliberately off the drum's centre.
+for (const {key,x,y,altitude} of towerTops) {
+  let top=-Infinity;
+  for (let j=0;j<whole.faces.length;j+=9) {
+    const dx=campus.x+whole.faces[j]*campus.scale-x, dy=campus.y+whole.faces[j+1]*campus.scale-y;
+    if (Math.hypot(dx,dy)<4) top=Math.max(top,whole.faces[j+2]*campus.scale);
+  }
+  assert.ok(Math.abs(top-altitude)<.01,key+' marker should meet tip, got '+top+' vs '+altitude);
+}
+for (const [name,mesh] of [['book',whole],['film',stage]]) {
+  const materials=new Set();
+  for (let j=0;j<mesh.faces.length;j+=27) {
+    materials.add(mesh.faces[j+6].toFixed(2));
+    assert.ok(Math.hypot(mesh.faces[j+3],mesh.faces[j+4],mesh.faces[j+5])>0,name+' face has no normal');
+  }
+  for (const m of [ROSE,CLOCK,LAMP,TRACERY+.04,TRACERY+.08]) {
+    assert.ok(materials.has(m.toFixed(2)),name+' missing architectural finish '+m);
+  }
+  if (mesh===stage) assert.ok(materials.has(TIMBER.toFixed(2)),'timber truss missing');
+  assert.ok(mesh.lights.length && mesh.lights.length%9===0 && mesh.lights.every(Number.isFinite));
+  assert.ok(mesh.pools.every(p=>p.length===5 && p.every(Number.isFinite) && p[3]>0));
+  const light=lightField(mesh.pools);
+  assert.equal(light.length,fieldSize[0]*fieldSize[1]*fieldSize[2]);
+  assert.ok(light.some(n=>n>128) && light[0]===0,'isolated pools of warm light');
+}
 checkFootings(whole.faces,towers);
 checkFootings(stage.faces,onFilm.tower.map(([x,y,,r])=>[
   (x-campus.x)/campus.scale,(y-campus.y)/campus.scale,r/campus.scale,
@@ -150,6 +178,12 @@ tower.face(1,[[0,0,0],[1,0,0],[1,0,20]],[0,1,0]);
 assert.deepEqual([tower.faces[18],tower.faces[45]], [3,1]);
 
 const landscape=grounds();
+assert.equal(landscape.boatLamps.length,all.boat.length*2);
+for (const [i,[x,y]] of all.boat.entries()) {
+  const dx=landscape.boatLamps[2*i]*campus.scale+campus.x-x;
+  const dy=landscape.boatLamps[2*i+1]*campus.scale+campus.y-y;
+  assert.ok(Math.abs(Math.hypot(dx,dy)-15)<.01,'light must stay on the bow of boat '+i);
+}
 for (const [name,built] of [['grounds',landscape],['film',stage]]) {
   assert.ok(built.faces.every(Number.isFinite), name+' is finite');
   assert.equal(built.faces.length % 27, 0);

@@ -1,9 +1,14 @@
 import { floors, voids } from './interiors.js';
+import { arcade, arch, bartizan, block, buttress, chimney, circle, cornice, frame, ivy, lancet, lantern,
+  oblong, roundel, slateRoof, steeple, STONE, PLAIN, SLATE, DOOR, RUBBLE, BOARD, WATER, PATCH, CLOCK,
+  SCARLET, BLACK, GILT, SKY, STEEL, PUMPKIN, POT, LEAD, MAROON, CREAM, REED, TIMBER } from './masonry.js';
+import { filmArchitecture } from './film-castle.js';
+import { stonework, glazing, skyLight, exposure, contactShade, fieldSize, lightField } from './castle-light.js';
 import { interiorMaterials } from './interior-materials.js';
 import { lightWidth, lightHeight } from './interior-kit.js';
 import { drape, plantingMask } from './terrain-mesh.js';
 import { terrainMaterials, terrainSkins } from './terrain-materials.js';
-import { court, doors, outline, outlineAt, roofs, storey, towers } from './castle-plan.js';
+import { court, doors, outline, outlineAt, oriels, roofs, storey, towers } from './castle-plan.js';
 import { bank, campus, crops, fence, river, shore, standing, track } from './survey.js';
 import { cliff, columns, course, forecourt, forecourtLevel, groundHeight, harbour, lakeLevel, reliefGrid, rows, steps, streamLevel, surface } from './relief.js';
 
@@ -17,12 +22,10 @@ const eaves = 8*storey, bay = 46;
 const footing = lakeLevel/campus.scale;
 // What a face is made of. A wall of a house adds its shade as a fraction up
 // to .4, and paint and cloth add .04 for each colour.
-const [STONE, PLAIN, SLATE, CUT, EARTH, LAWN, DOOR, PARAPET] = [0,1,2,3,4,5,6,8];
-const [TIMBERED, RUBBLE, BRICK, BOARD, RENDER, ROOF, OPENING, LEAF, ROCK] = [9,10,11,12,13,14,15,16,17];
-const [TRUNK, GLASS, ROAD, LAND, WATER, PATCH, CLOTH, PAINT] = [18,19,20,21,22,23,24,25];
-const CLIFF = 26, TRACERY = 27, CLOCK = 28, HERB = 29;
-const [SCARLET, BLACK, GILT, SKY, STEEL, PUMPKIN, POT, LEAD, MAROON, CREAM, REED, SLEEPER] =
-  Array.from({ length: 12 }, (_, i) => PAINT+.04*i);
+const CUT=3, EARTH=4, LAWN=5, PARAPET=8;
+const [TIMBERED, BRICK, RENDER, ROOF, OPENING, LEAF, ROCK] = [9,11,13,14,15,16,17];
+const [TRUNK, GLASS, ROAD, LAND, CLOTH] = [18,19,20,21,24];
+const CLIFF = 26, HERB = 29;
 // The photographs in assets/textures that the surfaces are cut from, one to a layer.
 // The last two are cut-outs: a fir bough and a spray of leaves.
 const SKINS = ['ashlar','slate','rubble','plaster','brick','planks','tiles','shingle','thatch','bark',
@@ -33,19 +36,11 @@ const sun = [-.72,.36,.6];
 const pit = [[-120,-120],[1560,-120],[1560,1020],[-120,1020]];
 // The survey with its margins, as the page lays it under the model.
 const sheet = [-440,-440,3640,2440].map((v, i) => (v-(i%2 ? campus.y : campus.x))/campus.scale);
-const circle = (x, y, r, n = 24, turn = 0) => Array.from({ length: n }, (_, i) =>
-  [x+r*Math.cos(i*2*Math.PI/n+turn), y+r*Math.sin(i*2*Math.PI/n+turn)]);
 // The same number between 0 and 1 for the same n, so no two trees or houses
 // are alike and every visit finds them as they were.
 const chance = n => { const v = Math.sin(n*127.1)*43758.5453; return v-Math.floor(v); };
 const unit = v => v.map(c => c/Math.hypot(...v));
 const dot = (a, b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
-// Where a point of a thing set down at x, y and turned lies on the plan.
-const frame = (x, y, turn) => {
-  const c = Math.cos(turn*Math.PI/180), s = Math.sin(turn*Math.PI/180);
-  return (lx, ly) => [x+lx*c-ly*s, y+lx*s+ly*c];
-};
-const oblong = (x, y, w, h, turn) => [[-w,-h],[w,-h],[w,h],[-w,h]].map(([lx,ly]) => frame(x,y,turn)(lx/2,ly/2));
 // Whether a point lies within a loop: an odd number of its edges pass to the right.
 const within = (loop, x, y) => loop.reduce((odd, a, i) => {
   const b = loop[(i+1)%loop.length];
@@ -82,7 +77,7 @@ export function trace(d) {
 // reads: window bays and the width of one for the castle, the distance along
 // a wall and its length for a house, a kind or a colour for the rest.
 export function shapes(capacity=0) {
-  const up = [0,0,1];
+  const up = [0,0,1], lights=[], pools=[];
   // Large meshes go straight into their WebGL representation. Avoid
   // expanding millions of JS numbers and then making a second full copy.
   let faces = capacity ? new Float32Array(capacity*27) : [], length=0;
@@ -125,9 +120,9 @@ export function shapes(capacity=0) {
   function ring(loop, z0, z1, m, plain) {
     loop.forEach((a, i) => (plain ? side : wall)(a,loop[(i+1)%loop.length],z0,z1,m));
   }
-  function drum(x, y, r, z0, z1) {
-    const loop = circle(x,y,r), bays = Math.round(2*Math.PI*r/bay)/loop.length, from = 16*walled++;
-    loop.forEach((a, i) => wall(a,loop[(i+1)%loop.length],z0,z1,STONE,bays,from+i*bays));
+  function drum(x, y, r, z0, z1, m=STONE+.04, count=Math.round(2*Math.PI*r/bay)) {
+    const loop = circle(x,y,r), bays = count/loop.length, from = 16*walled++;
+    loop.forEach((a, i) => wall(a,loop[(i+1)%loop.length],z0,z1,m,bays,from+i*bays));
   }
   function cone(x, y, r, z, height, m = SLATE, tone = 0, loop = circle(x,y,r)) {
     const tip = [x,y,z+height];
@@ -177,17 +172,21 @@ export function shapes(capacity=0) {
   // Rings of [radius, height] turned about an upright axis and shaded smooth.
   // warp moves each corner in or out, for crowns and crags.
   function lathe(x, y, rings, sides, m, tone = 0, span = 0, warp = () => 1) {
+    // A slate course follows the circumference of the steeple. Finish
+    // on a whole texture repeat so the last face meets the first.
+    const slate=m>=SLATE && m<SLATE+.5;
+    const repeat=slate ? Math.max(1,Math.round(2*Math.PI*rings[1][0]/70))*70/sides : 0;
     const corner = (i, k) => {
       const a = i%sides*2*Math.PI/sides, [r,z] = rings[k], reach = r*warp(i%sides,k);
       const [r0,z0] = rings[Math.max(k-1,0)], [r1,z1] = rings[Math.min(k+1,rings.length-1)];
-      return [[x+reach*Math.cos(a), y+reach*Math.sin(a), z], [(z1-z0)*Math.cos(a), (z1-z0)*Math.sin(a), r0-r1]];
+      return [[x+reach*Math.cos(a), y+reach*Math.sin(a), z], [(z1-z0)*Math.cos(a), (z1-z0)*Math.sin(a), r0-r1],i*repeat,z-rings[0][1]+1];
     };
     for (let k = 1; k < rings.length; k++) for (let i = 0; i < sides; i++) {
       const quad = [corner(i,k-1),corner(i+1,k-1),corner(i+1,k),corner(i,k)];
       // A lathe meeting the axis ends in a fan, not a strip of folded quads.
       if (rings[k-1][0]===0) quad.shift();
       if (rings[k][0]===0) quad.pop();
-      face(m,quad.map(q => q[0]),quad.map(q => q[1]),tone,span);
+      face(m,quad.map(q => q[0]),quad.map(q => q[1]),slate ? quad.map(q=>q[2]) : tone,slate ? quad.map(q=>q[3]) : span);
     }
   }
   // A round bar from a to b with closed ends, shaded smooth: a mast, a boiler or a wheel.
@@ -319,6 +318,13 @@ export function shapes(capacity=0) {
     }
   }
   return { get faces() { return capacity ? faces.subarray(0,length) : faces; },
+    lights, pools,
+    warm(x,y,z,r,strength) { pools.push([x,y,z,r,strength]); },
+    light(x,y,z,size,strength) {
+      const dz=typeof base==='number'?base:base(x,y);
+      lights.push(x,y,z+dz,size,strength,0,1,.52,.16);
+      pools.push([x,y,z+dz,size*1.16,strength*.87]);
+    },
     face, lean, wall, ring, drum, cone, fill, hip, bar, shed, lathe, tube, card, tree, willow, crag, ribbon, opening,
     // A rigid object has a single base, a strip of road follows the ground.
     place(height = 0, conform = false) { base = height; followTerrain = conform; },
@@ -326,143 +332,159 @@ export function shapes(capacity=0) {
     tip(kx = 0, ky = 0) { slant = ([x,y,z]) => [x+kx*z, y+ky*z, z]; } };
 }
 
-// A slate cap with a flared skirt, raised seams and a brass finial.
-function steeple(s,x,y,r,bottom,height) {
-  const flare = height*.13;
-  s.lathe(x,y,[[r*.84,bottom-3],[r,bottom],[r*.83,bottom+flare],[r*.52,bottom+height*.48],
-    [r*.04,bottom+height],[0,bottom+height+1]],20,SLATE);
-  for (let j=0;j<10;j++) {
-    const a = Math.PI*j/5, seam=(radius,z)=>[x+radius*Math.cos(a),y+radius*Math.sin(a),bottom+z];
-    s.tube(seam(.83*r,flare),seam(.04*r,height),1.05,LEAD,4);
-  }
-  s.tube([x,y,bottom+height-2],[x,y,bottom+height+12],1.8,GILT,5);
-  s.lathe(x,y,[[0,bottom+height+1],[4,bottom+height+5],[0,bottom+height+9]],8,GILT);
-}
-
 function tower(s,x,y,r,top,key) {
   const band = (z,rx,depth) => s.lathe(x,y,[[r,z-3],[rx,z],[rx,z+depth],[r,z+depth+1]],24,PLAIN);
-  const disk = (z,rx,m=PLAIN) => s.fill([circle(x,y,rx)],z,m);
+  const disk = (z,rx) => s.face(PLAIN,circle(x,y,rx).map(p=>[...p,z]),[0,0,1]);
   const rail = (z,rx,count) => {
     s.ring(circle(x,y,rx),z,z+8,PLAIN);
     disk(z+8,rx);
-    for (const [i,p] of circle(x,y,rx-4,count).entries()) {
-      const merlon=oblong(...p,9,Math.PI*rx/count,i*360/count);
-      s.ring(merlon,z+8,z+19,PLAIN);
-      s.fill([merlon],z+19,PLAIN);
-    }
+    circle(x,y,rx-4,count).forEach(([a,b],i)=>block(s,a,b,9,Math.PI*rx/count,z+8,z+19,PLAIN,i*360/count));
   };
   s.ring(circle(x,y,r),footing,0,PLAIN);
-  // The dormitory sits on the central roof. Extending its drum down
-  // through the castle would wall off the open gallery above the entrance.
+  // Leave the upper gallery below the dormitory and its four sightlines
+  // clear. The hood and little stair turrets start above the windows.
   const onRoof=key==='gryffindor-tower';
-  s.drum(x,y,r,onRoof ? eaves : 0,top);
+  const number=key==='tower' ? 12 : onRoof ? 8 : key==='owlery' ? 6 : Math.round(r*.145);
+  s.drum(x,y,r,onRoof ? eaves : 0,top,key==='tower' ? STONE+.08 : STONE+.04,number);
   disk(top,r);
   if (!onRoof) band(5,r+5,5);
-  if (key) {
-    band(top-2*storey,r+4,5);
-    band(top-3,r+7,6);
-  } else band(top-3,r+4,5);
+  if (key && !onRoof) band(top-2*storey,r+3,4);
+  if (!onRoof) cornice(s,x,y,r,top+3,key ? 10 : 6,key ? 22 : 14);
+  else band(top,r+8,6);
 
-  if (key==='owlery' || key==='tower') {
-    // The open owl roost and the observation deck have very different
-    // silhouettes. The telescope stair rises off-centre, inside the parapet.
-    const observatory = key==='tower';
-    const z=top+4;
-    disk(z,r+6);
-    if (observatory) {
-      rail(z,r+6,18);
-      s.drum(x-14,y-13,31,z,z+42);
-      steeple(s,x-14,y-13,37,z+42,78);
-      s.tube([x+30,y+13,z+7],[x+30,y+13,z+36],2.5,BLACK);
-      s.tube([x+12,y+10,z+28],[x+53,y+16,z+46],5,GILT);
-    } else {
-      for (const p of circle(x,y,r-3,12)) s.tube([...p,z],[...p,z+36],5,PLAIN,6);
-      s.ring(circle(x,y,r+5),z+34,z+40,PLAIN);
-      rail(z+40,r+6,16);
-      s.cone(x,y,r-8,z+48,17,SLATE);
-    }
-  } else if (!key && x===1321 && y===750) {
-    // A projecting clock chamber above the side room, with a corner
-    // pinnacle on each pier and dials facing the drive and the village.
+  if (key==='tower') {
+    // A tall, open observing platform with an offset octagonal stair,
+    // a pair of bartizans and a brass telescope trained over the lawn.
+    rail(top+4,r+10,18);
+    const [a,b]=[x-17,y-14];
+    s.drum(a,b,34,top+12,top+64,STONE+.12,7);
+    cornice(s,a,b,34,top+64,5,12);
+    steeple(s,a,b,43,top+65,98,1);
+    for (const [dx,dy,h] of [[-49,31,33],[29,-48,47]]) bartizan(s,x+dx,y+dy,16,top-119,top+h,65);
+    for (const dx of [-11,11]) s.tube([x+34+dx,y+22,top+12],[x+32,y+19,top+40],2.5,BLACK);
+    s.tube([x+12,y+15,top+34],[x+62,y+25,top+55],5,GILT);
+    s.tube([x+51,y+23,top+50],[x+63,y+25,top+55],7,GILT);
+    s.tube([x+63,y+25,top+55],[x+64,y+25,top+55.4],5,BLACK);
+  } else if (key==='owlery') {
+    // Leave the roost open all the way through, with the arches set
+    // on chords of the circle and small perches on the outer wall.
+    const loop=circle(x,y,r-1,10);
+    disk(top+4,r+9);
+    loop.forEach(([a,b],i)=>{
+      const [u,v]=loop[(i+1)%loop.length];
+      s.lathe(a,b,[[8,top+4],[6,top+12],[5,top+41],[8,top+44]],8,PLAIN);
+      arch(s,(a+u)/2,(b+v)/2,Math.hypot(u-a,v-b),11,top+43,16,top+64,Math.atan2(v-b,u-a)*180/Math.PI);
+      if (i%2) s.tube([a,b,top+7],[a+(a-x)*.35,b+(b-y)*.35,top+7],2.7,LEAD,5);
+    });
+    rail(top+64,r+6,16);
+    s.cone(x,y,r-5,top+72,25,SLATE+.04);
+  } else if (x===1321 && y===750) {
     block(s,x,y,94,94,top,top+11);
-    block(s,x,y,86,86,top+11,top+75);
-    block(s,x,y,94,94,top+75,top+80);
-    const dial=[[-27,-27],[27,-27],[27,27],[-27,27]];
-    for (const [nx,ny] of [[0,1],[1,0]]) {
-      s.face(CLOCK,dial.map(([d,z])=>[x+nx*44+ny*d,y+ny*44+nx*d,top+43+z]),[nx,ny,0],[-1,1,1,-1],[-1,-1,1,1]);
-    }
-    s.cone(x,y,0,top+80,72,SLATE,0,oblong(x,y,103,103,0));
-    for (const [px,py] of oblong(x,y,83,83,0)) {
-      s.lathe(px,py,[[3,top+12],[12,top+29],[12,top+83]],8,PLAIN);
-      s.cone(px,py,15,top+83,42,SLATE);
-    }
+    block(s,x,y,86,86,top+11,top+86);
+    block(s,x,y,94,94,top+86,top+92);
+    for (const a of [0,-90,180]) roundel(s,...frame(x,y,a)(0,44),top+49,30,a,CLOCK);
+    s.cone(x,y,0,top+92,104,SLATE+.04,0,oblong(x,y,103,103));
+    for (const [a,b] of oblong(x,y,83,83)) bartizan(s,a,b,10,top+29,top+96,45);
   } else if (key==='ravenclaw-tower') {
-    rail(top+4,r+6,16);
-    s.drum(x,y,r*.8,top+12,top+storey);
-    steeple(s,x,y,r*.98,top+storey,95);
+    rail(top+4,r+9,16);
+    s.drum(x,y,r*.76,top+12,top+storey,STONE+.04,9);
+    steeple(s,x,y,r*.96,top+storey,107,1);
+    for (const a of [12,132,252]) bartizan(s,...frame(x,y,a)(0,r-6),13,top-62,top+29,58,1);
   } else if (key==='north-tower-divination') {
-    rail(top+4,r+7,14);
-    steeple(s,x,y,r*.84,top+12,51);
+    s.drum(x,y,r+7,top+3,top+storey,STONE+.12,10);
+    steeple(s,x,y,r+16,top+storey,158);
+    bartizan(s,x+50,y-12,19,top+14,top+83,81);
+  } else if (onRoof) {
+    steeple(s,x,y,79,top+6,237);
+    for (const [dx,dy,h] of [[-49,-21,74],[41,26,114],[44,-39,55]]) {
+      bartizan(s,x+dx,y+dy,18,top+37,top+h,84);
+    }
+  } else if (x===1000) {
+    // The headmaster's round stair emerges from the high east roof.
+    steeple(s,x,y,63,top+5,182,2);
+    for (const dx of [-39,36]) bartizan(s,x+dx,y-25,18,top-41,top+52+dx*.54,74,2);
+  } else if (x===457) {
+    rail(top+4,r+5,13);
+    steeple(s,x,y,r*.79,top+12,59);
   } else {
-    if (key==='gryffindor-tower') {
-      rail(top+4,r+7,16);
-      steeple(s,x,y,r*1.25,top+19,118);
-    } else steeple(s,x,y,r*1.13,top+4,x===457 ? 66 : 83);
+    steeple(s,x,y,r*1.17,top+4,y===123 ? 105 : 152,y===123 ? 2 : 0);
   }
 }
 
-// Ornamental gables sit on the upper slope, never at the level of an
-// occupied room. Model their reveals so they cast small readable shadows.
-function slateRoof(s,x,y,w,h,turn,last,rise) {
-  const z=last*storey, put=frame(x,y,turn), e=Math.min(h/2,w/3);
-  s.hip(x,y,w,h,turn,z,rise);
-  if (w-e*2<38 || rise<44) return;
-  s.tube([...put(e,h/2),z+rise],[...put(w-e,h/2),z+rise],2.5,LEAD,5);
-  const count=Math.floor((w-1.3*e)/58);
-  for (let i=0;i<count;i++) for (const side of [1,-1]) {
-    const u=e*.65+(w-1.3*e)*(i+.5)/count, base=z+9, depth=h*16/rise;
-    const p = (dx,dy) => put(u+dx*side,side>0 ? h*.09+dy : h*.91-dy);
-    const a=p(-12,0), b=p(12,0), far=p(-12,depth);
-    s.ring([a,b,p(12,depth),far],base,base+26,PLAIN);
-    s.face(PLAIN,[[...a,base+26],[...b,base+26],[...p(0,0),base+42]],[a[1]-b[1],b[0]-a[0],0]);
-    s.hip(...p(14,-3),depth+3,28,turn+side*90,base+25,17,SLATE,0,0);
-    s.opening(a,b,12,base+5,11,19,0,8);
+// A deep projecting gable with a fan of lancets. The face on the lake and
+// the one over the doors keep their original floors and window positions.
+function frontispiece(s,x,y,turn,base,width,rise,glass) {
+  const put=frame(x,y,turn), half=width/2, foot=eaves+6;
+  const corners=oblong(...put(0,-5),width,26,turn);
+  s.ring(corners,base,foot,PLAIN);
+  s.face(PLAIN,corners.map(p=>[...p,base]),[0,0,-1]);
+  block(s,...put(0,4),width+14,19,base-7,base+3,PLAIN,turn);
+  const apex=[...put(0,8),foot+rise], a=[...put(-half,8),foot], b=[...put(half,8),foot];
+  s.face(PLAIN,[a,b,apex],s.lean([a,b,apex]));
+  s.hip(...put(-half-5,12),width*.86,width+10,turn-90,foot-2,rise+5,SLATE,0,0);
+  for (const side of [-1,1]) {
+    s.tube([...put(side*(half+3),12),foot],[...put(0,12),foot+rise+4],4,PLAIN,5);
+    buttress(s,...put(side*half,7),base-5,foot+19,turn,.88);
+    for (const sign of [1,2]) {
+      const q=sign*.33;
+      s.cone(...put(side*half*q,12),5,foot+rise*(1-q),17,PLAIN,0,circle(...put(side*half*q,12),5,5));
+    }
   }
-}
-
-function block(s,x,y,w,h,z0,z1,m=PLAIN) {
-  const loop=oblong(x,y,w,h,0);
-  s.ring(loop,z0,z1,m);
-  s.fill([loop],z1,m);
-}
-
-// A leaded lancet drawn in its own bay, excluding the classroom windows
-// behind it. The two coordinates on its face are measured from the sill.
-function lancet(s,x,y,z,w,h) {
-  s.face(TRACERY,[[x-w/2,y,z],[x+w/2,y,z],[x+w/2,y,z+h],[x-w/2,y,z+h]],
-    [0,1,0],[-1,1,1,-1],[0,0,1,1]);
-  block(s,x,y+1,w+5,6,z-4,z);
+  const sill=base+16, head=foot-7;
+  for (const i of [-1,0,1]) lancet(s,...put(i*width*.274,9),sill,width*.23,head-sill-Math.abs(i)*24,turn,glass);
+  roundel(s,...put(0,9),foot+rise*.26,width*.145,turn);
+  s.tube([...put(0,12),foot+rise-2],[...put(0,12),foot+rise+30],2,GILT,5);
+  s.lathe(...put(0,12),[[0,foot+rise+5],[5,foot+rise+12],[0,foot+rise+19]],6,GILT);
 }
 
 function greatHall(s) {
   const height=3*storey;
   // The end bay is occupied by small rooms on the second and third
-  // storeys. Their windows have different sills from the tall lights.
+  // storeys. Keep the Defence office window clear of the buttresses.
   for (let i=0;i<3;i++) lancet(s,940,841,i*storey+8,14,28);
-  for (let i=0;i<4;i++) lancet(s,977+i*54,841,15,36,101);
-  for (let i=0;i<=4;i++) {
-    const x=950+i*54;
-    block(s,x,850,15,22,-33,34);
-    block(s,x,847,12,18,34,88);
-    block(s,x,844,10,11,88,121);
-    for (const [z,depth] of [[34,25],[88,20],[121,14]]) s.hip(x-9,839,18,depth,0,z,10);
-    s.cone(x,845,7,126,22,SLATE,0,circle(x,845,8,4,Math.PI/4));
+  for (let i=0;i<4;i++) {
+    const x=977+i*54;
+    lancet(s,x,841,13,41,105,0,1);
+    lancet(s,x,841,147,36,90,0,2);
   }
-  // A projecting slate drip roof separates the triple-height windows
-  // from the rooms above them, without capping the upper floors.
+  for (let i=0;i<=4;i++) {
+    buttress(s,i ? 950+i*54 : 955,840,-33,259,0,i===0 ? .65 : i%2 ? .86 : 1.02);
+    if (i>0 && i%2===0) lantern(s,950+i*54,856,107,4);
+  }
   block(s,1050,842,250,9,height-3,height+3);
   const course = [[924,841,height+14],[1176,841,height+14],[1176,859,height+2],[924,859,height+2]];
   s.face(SLATE,course,s.lean(course));
+  // A tall louvred fleche over the hall, on the ridge between dormers.
+  const ridge=6*storey+143;
+  s.lathe(1050,730,[[27,ridge-38],[22,ridge+5],[22,ridge+45],[26,ridge+47]],8,LEAD);
+  for (const [a,b] of circle(1050,730,22,8)) s.tube([a,b,ridge],[a,b,ridge+45],2.6,PLAIN,4);
+  steeple(s,1050,730,31,ridge+48,98,1);
+}
+
+function westFront(s) {
+  frontispiece(s,704,735,0,184,145,96,1);
+  // The recessed porch lives below the high windows. Blue and red
+  // gonfalons hang from rods, clear of the oak doors and the steps.
+  for (const side of [-1,1]) {
+    const x=708+side*90, y=745, cloth=side>0 ? MAROON : SKY;
+    s.tube([x-19,y,173],[x+19,y,173],2,GILT,5);
+    s.face(cloth,[[x-15,y,173],[x+15,y,173],[x+15,y,111],[x,y+5,94],[x-15,y,111]],[0,1,0]);
+    s.face(GILT,[[x-10,y+3,139],[x,y+3,156],[x+10,y+3,139],[x,y+3,122]],[0,1,0]);
+    for (const dz of [0,6]) s.tube([x-14,y+2,165-dz],[x+14,y+2,165-dz],1,GILT,4);
+    lantern(s,708+side*53,757,58,5);
+  }
+  // The long west classroom wing has its own narrow paired lights,
+  // masonry offsets and two crow-stepped stacks.
+  for (let i=0;i<4;i++) {
+    const x=210+i*58;
+    lancet(s,x,844,89,37,101,0,2);
+    buttress(s,x-29,843,-11,222,0,.81);
+  }
+  buttress(s,413,843,-11,222,0,.81);
+  for (const [x,y,z,h,a] of [[218,738,283,365,0],[245,738,283,351,0],[483,258,360,448,0],
+    [606,527,341,477,90],[816,322,348,464,90],[974,154,360,493,90],
+    [1181,535,265,356,0],[1199,204,192,304,0],[159,426,362,435,90]]) chimney(s,x,y,z,h,a);
+  for (const [x,y,z,l] of [[183,854,86,112],[409,854,150,172],[526,738,82,108],[1161,854,130,150]]) ivy(s,x,y,z,l);
 }
 
 function porch(s) {
@@ -504,47 +526,86 @@ function cloister(s) {
     const grass=oblong(x,y,120,142,0);
     s.ribbon([...grass,grass[0]],-3,3,2.3,PLAIN);
   }
+  // Roofed walks on all four sides of the garth.
+  for (const [x,y,a,length] of [[395,325,0,215],[395,585,180,215],[288,455,-90,260],[503,455,90,260]]) {
+    const put=frame(x,y,a);
+    arcade(s,x,y,length,5,2,44,a,9);
+    const tile=[[-length/2-5,6,51],[length/2+5,6,51],[length/2+29,-28,73],[-length/2-29,-28,73]]
+      .map(([u,v,z])=>[...put(u,v),z]);
+    s.face(SLATE,tile,s.lean(tile));
+  }
   s.lathe(395,455,[[28,1],[28,10],[23,10],[23,4]],20,PLAIN);
   s.fill([circle(395,455,23)],7,WATER);
   s.lathe(395,455,[[5,7],[3,21],[11,24],[9,26],[0,26]],12,PLAIN);
 }
 
-// The six columns on the ground plan support the lakeside gallery.
-// The arches are open geometry, so the light reaches the walk behind.
+// Six piers carry the lakeside walk. On the floors above, the central
+// gable projects beyond the bays and is visible between the little towers.
 function waterGallery(s) {
   block(s,726,131,296,108,-10,3);
-  for (let i=0;i<6;i++) {
-    const x=598+i*51;
+  arcade(s,725.5,80,255,5,3,81);
+  for (let j=0;j<6;j++) {
+    const x=598+j*51;
     block(s,x,80,15,17,3,12);
-    s.tube([x,80,12],[x,80,52],5.5,PLAIN,8);
-    block(s,x,80,14,14,49,54);
-    if (i===5) continue;
-    for (const sign of [-1,1]) {
-      const spring=(t,y)=>[x+25.5+sign*21*(1-t*t),y,53+t*25];
-      for (let j=0;j<5;j++) {
-        const a=spring(j/5,75), b=spring((j+1)/5,75);
-        s.face(PLAIN,[a,b,[b[0],75,84],[a[0],75,84]],[0,-1,0]);
-        s.face(PLAIN,[a,b,spring((j+1)/5,85),spring(j/5,85)],[sign*.7,0,-.7]);
-        s.tube(a,b,2.2,PLAIN,4);
-      }
-    }
-    block(s,x+25.5,80,51,6,2,12);
+    if (j!==5) block(s,x+25.5,80,51,6,2,12);
+    if (!(j%2)) lantern(s,x,69,45,4);
   }
-  block(s,725,130,302,114,82,89);
+  block(s,725,130,302,114,84,89);
   s.hip(574,73,302,114,0,89,46);
-  // Corbelled bays break up the tall elevations without creating extra
-  // tower rooms. Keep their spires below the named towers' windows.
-  for (const [x,y,base,top,r] of [[572,183,192,357,24],[880,181,175,362,24],
-    [882,72,142,350,26],[1105,72,139,350,26],[567,733,135,346,26],[812,734,174,347,19]]) {
-    s.lathe(x,y,[[2,base-29],[r*.86,base-10],[r,base]],12,PLAIN);
-    s.drum(x,y,r,base,top);
-    s.lathe(x,y,[[r,top-5],[r+4,top],[r+4,top+5]],12,PLAIN);
-    s.cone(x,y,r+6,top+5,66,SLATE,0,circle(x,y,r+6,12));
+  for (const x of [608,721,833]) s.warm(x,108,38,131,.51);
+  frontispiece(s,726,185,180,154,178,115,0);
+  for (const [x,y,base,top,r,rise] of oriels) {
+    bartizan(s,x,y,r,base,top,rise);
+  }
+  // The east stair projects over the cliff. Deep jambs, narrow lights and
+  // high stained glass give each wing its own horizontal rhythm.
+  for (let i=0;i<3;i++) {
+    const x=941+i*52;
+    lancet(s,x,71,31,31,80,180,2);
+    lancet(s,x,71,169,38,142,180,1);
+  }
+  for (let i=0;i<4;i++) buttress(s,915+i*52,72,-12,341,180,.95);
+  block(s,993,70,208,14,127,135);
+  for (let i=0;i<5;i++) {
+    const x=192+i*57;
+    buttress(s,x,185,-17,238,180,.85);
+    if (i<4) lancet(s,x+28.5,184,56,34,151,180,2);
+  }
+  block(s,307,182,263,12,219,227);
+  // A lower walk below the north wing and heavy abutments at its ends.
+  block(s,311,157,278,59,-18,4);
+  arcade(s,309,132,252,6,4,55);
+  s.hip(169,122,282,69,0,64,24,SLATE+.04);
+  for (const [x,y,r,top] of [[183,129,20,80],[434,130,19,89]]) bartizan(s,x,y,r,0,top,46);
+  for (const [x,y,w,h] of [[500,72,100,158],[1184,123,136,167]]) {
+    block(s,x,y-2,w,13,h-18,h-10);
+    for (const side of [-1,1]) buttress(s,x+w*.43*side,y,-14,h+6,180,.76);
+  }
+  for (const [x,y,z,l] of [[241,173,148,173],[516,68,144,146],[879,51,207,195],[1110,55,110,124]]) ivy(s,x,y,z,l,180);
+  // An arcaded retaining wall follows the lip of the bluff. Its vaults
+  // are sunk into the rock, well to the east of the ivy-covered inlet.
+  const piers=[484,561,638,715,792,869,946,1023,1100,1177];
+  for (const [i,x] of piers.entries()) {
+    block(s,x,-4,19,39,footing,-58);
+    block(s,x,-4,24,44,-65,-58);
+    if (i) arch(s,x-38.5,-4,77,36,-60,37,-13);
+    block(s,x,0,22,38,-14,-5);
+    if (i%3===0) {
+      ivy(s,x,-21,-17,90,180,17);
+      lantern(s,x,25,9,4.5);
+      block(s,x,25,17,17,-19,9);
+    }
+  }
+  block(s,830,-1,716,43,-14,-7);
+  block(s,830,23,716,13,-10,5);
+  for (const x of [483,1177]) {
+    s.ring(circle(x,0,29),footing,-12,RUBBLE+.09,true);
+    s.lathe(x,0,[[29,-16],[34,-9],[34,-5],[0,-5]],16,PLAIN);
   }
 }
 
 export function castle() {
-  const s=shapes();
+  const s=shapes(44000);
   s.ring(trace(outline)[0],footing,0,PLAIN);
   // Only draw windows where the storey really exists. Contiguous ranges
   // are built in bands, with a closed terrace wherever the next recedes.
@@ -552,8 +613,12 @@ export function castle() {
     const [loop]=trace(outlineAt(high));
     loop.forEach((a,i)=>{
       const b=loop[(i+1)%loop.length];
-      const blank=a[1]===b[1] && (a[1]===840 && high<=3 || a[1]===735 && high<=2);
-      s.wall(a,b,low*storey,high*storey,blank?PLAIN:STONE);
+      const y=a[1]===b[1] ? a[1] : null;
+      const blank=y===840 || y===735 && high<=4 || y===843 && low>=2 ||
+        y===72 && a[0]===882 || y===185 && a[0]===118 && high<=4;
+      const style=low>=6 ? 3 : low<2 ? 2 : y===843 || y===123 ? 0 : 4;
+      const span=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      s.wall(a,b,low*storey,high*storey,blank ? PLAIN : STONE+.04*style,Math.floor(span/(style===4 ? 58 : 48)));
     });
     s.fill([loop,court,...voids((high+1)+'f')],high*storey,PLAIN);
   }
@@ -561,11 +626,20 @@ export function castle() {
   s.ring(court,eaves,eaves+16,PARAPET);
   cloister(s);
   waterGallery(s);
-  for (const roof of roofs) slateRoof(s,...roof);
-  for (const site of towers) tower(s,...site);
+  for (const [x,y,w,h,turn,last,rise,hips] of roofs) {
+    slateRoof(s,x,y,w,h,turn,last,rise,hips,last===4 ? 2 : 0);
+  }
+  for (const site of towers) {
+    tower(s,...site);
+    const [x,y,r,z,key]=site;
+    if (key) {
+      for (const [a,b] of circle(x,y,r+4,5)) s.warm(a,b,z-17,r*.85,.24);
+    }
+  }
   frontSteps(s);
   porch(s);
   greatHall(s);
+  westFront(s);
   return s;
 }
 
@@ -847,6 +921,19 @@ function lakeside(s,at,k) {
         t=>.78+.45*chance(i+j*35+t));
     }
   }
+  // Broken spurs descend obliquely into the lake. Keep the open water
+  // immediately in front of the underground landing free of scree.
+  for (const [u,v,r,h] of [[1217,494,52,132],[1278,487,38,109],[1453,471,61,158],
+    [1498,468,31,74],[1604,472,43,115],[1716,477,66,190],[1790,478,53,103],[1861,512,51,142]]) {
+    const [a,b]=at(u,v);
+    for (let j=0;j<5;j++) {
+      const offset=j-2, size=r*(.77+.36*chance(u+j)), top=h/(1+.31*Math.abs(offset));
+      const x=a+offset*r*.57, y=b+r*(chance(u+11*j)-.5)*.72;
+      s.lathe(x,y,[[size,water-4],[size*.91,water+top*.26],[size*.54,water+top*.79],
+        [size*.36,water+top],[0,water+top*1.05]],7,CLIFF,0,0,
+        (i,k)=>.72+.43*chance(u+i*3+j*7+k*19));
+    }
+  }
   // An arch of fractured stone with real depth and a dark back wall.
   const p=(x,y,z)=>[...at(mx+x,my+y),water+z*k];
   const inner=[[-32,0],[-31,15],[-26,30],[-15,40],[-4,43],[10,41],[23,35],[30,21],[32,0]];
@@ -896,8 +983,7 @@ function frontSteps(s) {
     slab(px,py,18,17,base,base+20);
     slab(px,py,22,20,base+20,base+24);
     s.tube([px,py,base+24],[px,py,base+40],1.5,BLACK,6);
-    s.lathe(px,py,[[3,base+39],[5,base+49],[0,base+52]],6,GILT);
-    s.cone(px,py,6,base+49,7,SLATE);
+    lantern(s,px,py,base+40,5);
   }
 }
 
@@ -932,6 +1018,20 @@ function wildEdges(s,all,at,k) {
       const reach=.24+.63*chance(seed+j*7);
       s.face(HERB,[[a+.16*v,b-.16*u,-1.5],[a-.16*v,b+.16*u,-1.5],
         [a+u*reach,b+v*reach,h*(1.17-.65*reach)]],[u,v,h*.6],tint,[0,0,1]);
+    }
+  }
+  // Groups of firs and rowans on the exposed edges, with smaller rocks
+  // under them. Leave the two approaches, side paths and plots clear.
+  for (const [x,y,reach,count] of [[1910,769,49,13],[1881,978,68,16],[1803,1006,49,12],
+    [1392,996,43,9],[1142,665,64,14],[1240,516,42,9],[1978,831,72,17]]) {
+    for (let i=0;i<count;i++) {
+      const a=x+reach*Math.sin(2.4*i)*Math.sqrt(i/count), b=y+reach*Math.cos(2.4*i)*Math.sqrt(i/count);
+      if (!open(a,b) || groundHeight(a,b)<lakeLevel+22 || within(water,a,b)) continue;
+      const seed=3.7*x+y+i, high=47+105*chance(seed);
+      s.place(groundHeight(a,b)*k);
+      s.tree(...at(a,b),high*(i%3 ? .29 : .4),high,i%3,seed);
+      rock(a,b,9+16*chance(seed+2),seed);
+      clump(a+5,b,15+13*chance(seed+4),seed,true);
     }
   }
   for (let i=1;i<=2900;i++) {
@@ -1147,6 +1247,7 @@ export function grounds() {
     }
   });
   // The rowing boats: an open hull with two thwarts, drawn bow first.
+  s.boatLamps=[];
   each('boat',(x, y, i, turn) => {
     const put = ([lx,ly]) => frame(x,y,turn)(lx*k,ly*k), wood = BOARD+.24;
     const flank = [[0,-25],[6.9,-15.9],[10.8,-5.5],[11.4,6.1],[9,19]];
@@ -1156,6 +1257,10 @@ export function grounds() {
     s.ring(inner.map(put),3,9,wood,true);
     s.fill([inner.map(put)],3,wood);
     s.fill([hull.map(put),inner.map(put)],9,wood);
+    const bow=put([0,-15]);
+    s.boatLamps.push(...bow);
+    s.tube([...bow,5],[...bow,26],1.2,BLACK,5);
+    lantern(s,...bow,26,4.2);
     for (const ly of [-4,5]) s.face(wood,[[-10,ly-1.5],[10,ly-1.5],[10,ly+1.5],[-10,ly+1.5]].map(p => [...put(p),7.5]),[0,0,1]);
   });
   wildEdges(s,all,at,k);
@@ -1164,7 +1269,7 @@ export function grounds() {
   const rails = follow(lines(track)[0]);
   s.place(height,true);
   s.ribbon(rails,-30,30,1.7,ROAD,3);
-  for (const [x,y,turn] of paces(rails,22)) s.fill([oblong(x,y,7,50,turn)],2.5,SLEEPER);
+  for (const [x,y,turn] of paces(rails,22)) s.fill([oblong(x,y,7,50,turn)],2.5,TIMBER);
   for (const side of [-1,1]) s.ribbon(rails,side*11-1.5,side*11+1.5,4,STEEL,0,[-1,1],true);
   each('platform',(x, y, i, turn, w, h) => {
     const slab = oblong(x,y,w*k,h*k,turn);
@@ -1204,56 +1309,17 @@ export function grounds() {
   return s;
 }
 
-// The castle as the films build it: ranges under slate between round towers,
-// the broader the tower the taller, joined by stone bridges over paved
-// courts. The covered bridge keeps to one floor.
+// Alternate exterior with its own shoreside landing, kept out of the
+// book's underground arrival route and cutaway geometry.
 export function film() {
-  const s = shapes(), k = 1/campus.scale, all = standing(true);
-  const at = (x, y) => [(x-campus.x)*k,(y-campus.y)*k];
+  const s=shapes(68000), k=1/campus.scale, all=standing(true);
+  const at=(x,y)=>[(x-campus.x)*k,(y-campus.y)*k];
+  filmArchitecture(s,all);
+  s.place(lakeLevel*k);
   for (const [x,y,turn,w,h,kind] of all.house) {
-    if (kind) {
-      s.place(lakeLevel*k);
-      dwelling(s,...at(x,y),w*k,h*k,turn,kind,0);
-      s.place();
-    } else {
-      s.ring(oblong(...at(x,y),w*k,h*k,turn),footing,0,RUBBLE+.1,true);
-      s.shed(...at(x,y),w*k,h*k,turn,(Math.min(w,h)<40 ? 1 : 3)*storey,STONE,SLATE);
-    }
+    if (kind==='pier') dwelling(s,...at(x,y),w*k,h*k,turn,kind,0);
   }
-  for (const [x,y,,r] of all.tower) {
-    const top = (3+Math.round(r/15))*storey;
-    s.ring(circle(...at(x,y),r*k),footing,0,RUBBLE+.1,true);
-    s.drum(...at(x,y),r*k,0,top);
-    s.cone(...at(x,y),r*k*1.15,top,r*k*2.2);
-  }
-  for (const [x,y,,tx,ty,wide] of all.span) {
-    const a = at(x,y), b = at(tx,ty), turn = Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI;
-    const length = Math.hypot(b[0]-a[0],b[1]-a[1]), put = frame((a[0]+b[0])/2,(a[1]+b[1])/2,turn);
-    const deck = oblong(...put(0,0),length,wide*k,turn);
-    const spans=Math.ceil(length/130);
-    for (let i=0;i<=spans;i++) {
-      const pier=oblong(...put(length*(i/spans-.5),0),16,wide*k-6,turn);
-      s.ring(pier,footing,0,RUBBLE+.1,true);
-    }
-    s.ring(deck,0,26,RUBBLE+.1,true);
-    s.fill([deck],26,PATCH,7);
-    for (const edge of [-1,1]) {
-      const parapet = oblong(...put(0,edge*(wide*k/2-3)),length,6,turn);
-      s.ring(parapet,26,36,RUBBLE+.1,true);
-      s.fill([parapet],36,RUBBLE+.1);
-    }
-  }
-  // A paved court within a low wall, about a basin of water.
-  for (const [x,y,,w,h] of all.court) {
-    const [left,top] = at(x,y), yard = [[left,top],[left+w*k,top],[left+w*k,top+h*k],[left,top+h*k]];
-    const basin = r => circle(left+w*k/2,top+h*k/2,r,16);
-    s.ring(yard,footing,0,RUBBLE+.1,true);
-    s.fill([yard],.4,PATCH,7);
-    s.ribbon([...yard,yard[0]],-5,5,16,RUBBLE+.1,0,[-1,1],true);
-    s.ring(basin(44),0,9,RUBBLE+.1,true);
-    s.fill([basin(44),basin(37)],9,RUBBLE+.1);
-    s.fill([basin(37)],6,WATER);
-  }
+  s.place();
   // The standing stones. Their tone tells the shader to leave them bare of turf and snow.
   all.stone.forEach(([x,y], i) => {
     s.place(surface(x,y)*k);
@@ -1349,24 +1415,7 @@ const projection = `${inputs}
 uniform mat4 view;
 out vec3 at, facing, stuff;
 void main() { at = point; facing = normal; stuff = kind; gl_Position = view*vec4(point,1.); }`;
-const surfaces = `#version 300 es
-precision highp float;
-precision highp sampler2DShadow;
-precision highp sampler2DArray;
-uniform vec3 eye;
-uniform float cut, base, indoors, sunk;
-uniform mat4 light, wide;
-uniform sampler2DShadow shade, range;
-uniform sampler2DArray skin;
-in vec3 at, facing, stuff;
-out vec4 colour;
-const vec3 SUN = normalize(vec3(${sun}));
-const float STOREY = ${storey}., EAVES = ${eaves}.;
-const float WATERLINE = ${lakeLevel/campus.scale}.;
-${SKINS.map((name, i) => `const float ${name.toUpperCase()} = ${i}.;`).join(' ')}
-
-
-float hash(vec2 p) {
+const noiseFunctions=`float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx)*.1031);
   q += dot(q,q.yzx+33.33);
   return fract((q.x+q.y)*q.z);
@@ -1381,6 +1430,26 @@ float fbm(vec2 p) {
   for (int i = 0; i < 4; i++) { sum += gain*noise(p); p = p*2.03+17.; gain *= .5; }
   return sum;
 }
+`;
+const surfaces = `#version 300 es
+precision highp float;
+precision highp sampler2DShadow;
+precision highp sampler2DArray;
+uniform vec3 eye;
+uniform float cut, base, indoors, sunk, night, snow, airScale;
+uniform highp sampler3D hearths;
+uniform mat4 light, wide;
+uniform sampler2DShadow shade, range;
+uniform sampler2DArray skin;
+in vec3 at, facing, stuff;
+out vec4 colour;
+const vec3 SUN = normalize(vec3(${sun}));
+const float STOREY = ${storey}., EAVES = ${eaves}.;
+const float WATERLINE = ${lakeLevel/campus.scale}.;
+${SKINS.map((name, i) => `const float ${name.toUpperCase()} = ${i}.;`).join(' ')}
+
+
+${noiseFunctions}
 // Noise through space, from two sheets of the flat kind.
 float cloud(vec3 p) {
   float z = floor(p.z), f = fract(p.z);
@@ -1452,91 +1521,19 @@ const coordinates=`
   vec3 face = outside || dot(flat_,eye) > 0. ? flat_ : -flat_;
   vec3 n = face, c, glow = vec3(0);
   float gloss = 0., occlusion = 1., height = at.z-base;`;
-const masonry=`
-  if (m < 1.5 || m > 5.5) {
-    c = faced(ASHLAR,vec2(112,96))*vec3(.98,.96,.91);
-    c *= mix(.85,1.09,fbm(q/110.));
-    if (!level) {
-      c *= .9+.1*noise(vec2(u/6.,v/170.));
-      // Moss gathers at the foot of the outer walls. Rooms are limewashed.
-      float damp = (1.-smoothstep(0.,60.,height))*smoothstep(.3,.65,fbm(q/37.+9.))*(1.-indoors);
-      c = mix(c,vec3(.38,.42,.28),damp*.5);
-      c = mix(c,vec3(.9,.86,.76),.55*indoors);
-      occlusion = mix(.5,1.,smoothstep(0.,mix(46.,30.,indoors),height));
-    }
-    if (m < .5) {
-      // A plinth, a string course at every floor and the shadow beneath it.
-      float line = abs(fract(at.z/STOREY+.5)-.5)*STOREY, under = step(.5,fract(at.z/STOREY));
-      c *= 1.-.2*step(height,13.);
-      c = mix(c,vec3(.85,.79,.67),(1.-smoothstep(1.6,2.4+grain,line))*step(13.,height));
-      c *= 1.-.26*under*(1.-smoothstep(2.4,7.,line));
-      if (stuff.z > 0.) {
-        // A lancet set back in a dressed surround, with a sill.
-        float x = (fract(stuff.y)-.5)*stuff.z*1.12, y = (fract(at.z/STOREY)-.5)*62.;
-        float arch = 6.*(1.-pow(clamp((y-8.)/11.,0.,1.),1.7)), jamb = 8.8*(1.-pow(clamp((y-8.)/13.6,0.,1.),1.7));
-        float pane = (1.-smoothstep(-soft,soft,abs(x)-arch))*smoothstep(-14.-soft,-14.+soft,y);
-        float frame = max((1.-smoothstep(-soft,soft,abs(x)-jamb))*smoothstep(-14.-soft,-14.+soft,y),
-          (1.-smoothstep(-soft,soft,abs(x)-10.5))*(1.-smoothstep(-soft,soft,abs(y+15.8)-1.8)));
-        c *= 1.-.28*(1.-smoothstep(-soft,soft,abs(x)-10.5))*(1.-smoothstep(0.,4.5,-17.6-y))*step(y,-17.6);
-        c = mix(c,vec3(.86,.81,.7)*(.94+.12*noise(q)),frame);
-        // The reveal shades the glass along the top and on the side towards the sun.
-        float side = dot(SUN.xy,along.xy) > 0. ? arch-x : arch+x;
-        float recess = smoothstep(0.,3.2,side)*smoothstep(0.,3.4,arch-abs(x)+max(0.,8.-y)*9.);
-        float lead = min(1.,step(.4,abs(fract((x+y)/3.4)-.5))+step(.4,abs(fract((x-y)/3.4)-.5)))*clamp(1.5-grain*2.,0.,1.);
-        vec3 glass = mix(vec3(.11,.13,.16),vec3(.36,.48,.64),.15+.49*pow(1.-max(dot(face,eye),0.),2.));
-        glass *= (1.-.55*lead)*(.3+.7*recess);
-        float lamp = step(.946,hash(floor(vec2(stuff.y,at.z/STOREY))));
-        glass = mix(glass,c*.9,(1.-smoothstep(.5,.9+soft,abs(x)))*step(grain,1.2));
-        c = mix(c,glass,pane);
-        glow = pane*lamp*vec3(1.,.66,.3)*(.9-.5*lead)*(.45+.55*recess);
-        gloss = pane*.5;
-        occlusion = mix(occlusion,1.,pane);
-      }
-    }
-    if (m > 5.5 && m < 6.5) {
-      // Oak planks under a pointed arch, strapped with iron.
-      float x = stuff.y*stuff.z, y = at.z;
-      float arch = 28.*(1.-pow(clamp((y-46.)/34.,0.,1.),2.)), jamb = 33.*(1.-pow(clamp((y-46.)/39.,0.,1.),2.));
-      float leaf = 1.-smoothstep(-soft,soft,abs(x)-arch), frame = 1.-smoothstep(-soft,soft,abs(x)-jamb);
-      vec3 oak = skinned(PLANKS,vec2(x/26.,y/60.),vec2(sx.x*stuff.z/26.,ax.z/60.),vec2(sy.x*stuff.z/26.,ay.z/60.))*vec3(1.05,.8,.6);
-      oak = mix(oak,vec3(.07,.07,.08),step(abs(fract(y/26.-.2)-.5),.045));
-      oak *= (1.-.7*step(abs(x),.5))*(.45+.55*smoothstep(0.,6.,arch-abs(x)+max(0.,46.-y)*9.));
-      c = mix(c,vec3(.86,.81,.7)*(.94+.12*noise(q)),frame);
-      c = mix(c,oak,leaf);
-    }
-  } else {
-    // Slate, with lichen where the damp lingers.
-    c = faced(SLATE,vec2(84,96));
-    c = mix(c,vec3(.44,.47,.36),.2*smoothstep(.55,.75,fbm(q/46.)));
-    c *= mix(.8,1.08,fbm(q/120.+3.));
-    gloss = .22;
-  }`;
-const exposure=`
-  float sunny = max(dot(n,SUN),0.)*sunlight(at,face);
-  vec3 sky = mix(vec3(.36,.32,.27),vec3(.62,.72,.8),n.z*.5+.5)*occlusion;
-  vec3 lit = pow(c,vec3(2.2))*(vec3(1.55,1.4,1.14)*sunny+sky*.8);
-  lit += gloss*sunny*pow(max(dot(n,normalize(SUN+eye)),0.),40.)*vec3(1.,.95,.85);
-  // What lies flat stops a shade short of solid, so the page can tell it from what stands.
-  float solid = ((m > 19.5 && m < 23.5) || m>28.5 ? .98 : m > 8.5 && m < 26.5 || m == 4. ? .992 : 1.)*edge;
-  vec3 ink = pow(lit+glow,vec3(.4545));
-  // Aerial perspective follows the viewer, even when the village or
-  // forest is in the foreground and the castle is on the horizon.
-  float haze = smoothstep(1.04,1.68,1./gl_FragCoord.w);
-  ink = mix(ink,vec3(.728,.773,.808),.33*haze);
-  colour = vec4(ink*solid,solid);`;
-
-// Use the same masonry as the exterior, in a pass without transparent
-// cutouts or landscape branches for the wings below an opened floor.
+// Opaque walls and roofs go first. A pass without discards lets the GPU
+// reject hidden fragments before shading the many layers of stone.
 const backdrop = [projection,`${surfaces}
 void main() {
-  float m=stuff.x, edge=1.;
+  float m=floor(stuff.x+.05), edge=1.;
   vec3 flat_=normalize(facing);
 ${coordinates}
-${masonry}
+${stonework}
 ${exposure}
 }`];
 
 const painter = [projection,`${surfaces}
+uniform vec2 boatLamps[3];
 ${terrainMaterials}
 // Paint for doors, window frames and shop fronts.
 vec3 dye(float hue) {
@@ -1561,7 +1558,7 @@ void main() {
 ${coordinates}
   if (m < 2.5 || m > 5.5 && m < 8.5) {
     if (m > 7.5 && at.z > EAVES+8. && fract(u/26.) > .56) discard;
-${masonry}
+${stonework}
   } else if (m < 3.5) {
     c = vec3(.19,.13,.09)*(.8+.4*noise(at.xy*.9));
   } else if (m < 4.5) {
@@ -1649,7 +1646,7 @@ ${masonry}
       c = vec3(.035,.03,.028)*(1.+y);
     }
     c = mix(c,pane,glass);
-    glow = glass*lamp*warm*(.45+.4*y);
+    glow=glass*lamp*warm*(.37+.36*y+night*.22);
     gloss = max(gloss,glass*.5);
   } else if (m < 16.5) {
     // A fir bough or a spray of leaves, cut out of its photograph. Along a bough the
@@ -1686,6 +1683,22 @@ ${masonry}
     c = terrain(n,occlusion,gloss);
   } else if (m < 22.5) {
     c = water(n,gloss);
+    if (night>.5 && abs(at.z-WATERLINE)<2.) {
+      // The glint below each bow lantern stretches towards the eye.
+      vec2 dir=eye.xy/(length(eye.xy)+.0001);
+      float wave=noise(at.xy*.57)+noise(at.xy*.18)-1.;
+      float reflection=0.;
+      for (int i=0;i<3;i++) {
+        vec2 d=at.xy-boatLamps[i];
+        float side=dot(d,vec2(-dir.y,dir.x));
+        float along=dot(d,dir);
+        float spread=11.+.06*max(along,0.);
+        float ray=exp(-abs(side+16.*wave)/spread-abs(along-42.)*.012);
+        reflection+=ray*smoothstep(-5.,11.,along)*smoothstep(-.08,.54,wave);
+      }
+      glow+=vec3(1.,.464,.085)*reflection;
+      glow+=vec3(.114,.237,.33)*smoothstep(.48,.78,wave)*.35;
+    }
   } else if (m < 23.5) {
     // Ground that is tended: mown lawn, a crop in rows, sand, a shingle beach,
     // a painted line, tilled earth, the turf of the pitch, paving and trodden earth.
@@ -1726,34 +1739,7 @@ ${masonry}
     c=mix(c,tip,smoothstep(.67,1.,stuff.z));
     n=normalize(face+vec3(0,0,.72));
   } else if (m > 27.5) {
-    vec2 d=stuff.yz;
-    float r=length(d);
-    if (r>1.) discard;
-    float tick=abs(fract(atan(d.x,d.y)*1.90986+.5)-.5);
-    float hands=min(length(d-vec2(.56,.4)*clamp(dot(d,vec2(.56,.4))/.4736,0.,1.)),
-                    length(d-vec2(-.31,.32)*clamp(dot(d,vec2(-.31,.32))/.1985,0.,1.)));
-    float brass=max(step(.85,r),max(step(hands,.04),step(.62,r)*step(tick,.065)));
-    c=mix(vec3(.12,.17,.17),vec3(.93,.71,.38),brass);
-    glow=vec3(.42,.24,.07)*brass;
-  } else if (m > 26.5) {
-    // The Great Hall's three lights share a pointed head. A quatrefoil
-    // and leaded diamonds only resolve when the eye is close.
-    float x = stuff.y, y = stuff.z;
-    float w = 1.-pow(max(0.,(y-.7)/.3),1.75);
-    if (abs(x)>w) discard;
-    float inner = w-.14-abs(x);
-    float vertical = abs(fract((x+.84)/.56)-.5)*.56;
-    float tip = .72+.055*(1.-pow(clamp(vertical/.28,0.,1.),2.));
-    float light = step(.037,y)*step(y,tip)*step(vertical,.23)*step(.012,abs(y-.42));
-    float rosette = length(vec2(x,(y-.853)*4.8));
-    light = max(light,step(rosette,.26)*step(.026,abs(x))*step(.006,abs(y-.853)));
-    light *= smoothstep(0.,.025,inner);
-    float lead = max(step(.42,abs(fract((x+y*3.)*4.)-.5)),step(.42,abs(fract((x-y*3.)*4.)-.5)));
-    lead *= clamp(1.-grain*.48,0.,1.);
-    vec3 pane = mix(vec3(.13,.19,.22),vec3(.48,.32,.17),1.-smoothstep(.2,.84,y));
-    c = mix(vec3(.72,.67,.56)*(.8+.2*noise(q)),pane,light);
-    glow = vec3(1.,.57,.17)*light*(.28+.24*y)*(.94-.54*lead);
-    gloss = light*.35;
+${glazing}
   } else if (m > 25.5) {
     c = bedrock(n);
   } else {
@@ -1763,6 +1749,7 @@ ${masonry}
       index < 6.5 ? vec3(.7,.4,.28) : index < 7.5 ? vec3(.3,.31,.33) : index < 8.5 ? vec3(.4,.06,.06) :
       index < 9.5 ? vec3(.9,.85,.7) : index < 10.5 ? vec3(.5,.56,.26) : vec3(.2,.15,.11);
     gloss = index < 4.5 ? .5 : 0.;
+    if (index>11.5) glow=vec3(1.78,.8,.19);
   }
 
 ${exposure}
@@ -1772,12 +1759,12 @@ ${exposure}
 // cannot shine through it. Keep the alpha mask for picking unchanged.
 const candlelight=[`${inputs}
 uniform mat4 view;
-uniform float scale;
+uniform float scale, power;
 out vec3 radiance;
 void main() {
   gl_Position=view*vec4(point,1.);
   gl_PointSize=normal.x*scale/max(.1,gl_Position.w);
-  radiance=kind*normal.y*smoothstep(2.,10.,gl_PointSize);
+  radiance=power*kind*normal.y*smoothstep(2.,10.,gl_PointSize);
 }`,`#version 300 es
 precision highp float;
 in vec3 radiance;
@@ -1798,14 +1785,32 @@ void main() {
 }`,`#version 300 es
 precision highp float;
 uniform sampler2D picture;
+${contactShade}
 out vec4 colour;
+${noiseFunctions}
+${skyLight}
 float luma(vec3 c) { return dot(c,vec3(.25,.62,.13)); }
 void main() {
   vec2 texel=1./vec2(textureSize(picture,0));
   vec2 p=gl_FragCoord.xy*texel;
   vec4 mid=texture(picture,p);
   colour=mid;
-  if (mid.a<.9) return;
+  if (mid.a<.96) {
+    float show=max(max(snow,night),1.-smoothstep(.36,.56,eye.z));
+    if (show>0.) {
+      float a=show*(1.-mid.a)*.992;
+      colour+=vec4(skyAt(p)*a,a);
+      colour.a=min(colour.a,254./255.);
+    }
+    return;
+  }
+  if (scale>0. && mid.a>.994) colour.rgb*=contact(p,texel);
+  if (night>.5) {
+    vec3 small=textureLod(picture,p,3.).rgb;
+    vec3 halo=textureLod(picture,p,5.).rgb;
+    float shine=max(0.,small.r-small.b-.08)+max(0.,halo.r-halo.b-.045);
+    colour.rgb+=vec3(.39,.206,.071)*shine;
+  }
   float nw=luma(textureOffset(picture,p,ivec2(-1,1)).rgb);
   float ne=luma(textureOffset(picture,p,ivec2(1,1)).rgb);
   float sw=luma(textureOffset(picture,p,ivec2(-1,-1)).rgb);
@@ -1818,12 +1823,12 @@ void main() {
   vec4 b=textureLod(picture,p+stepUV*.5,0.)+textureLod(picture,p-stepUV*.5,0.);
   vec3 soft=(a.rgb+b.rgb)/max(a.a+b.a,.01);
   if (luma(soft)<low || luma(soft)>high) soft=a.rgb/max(a.a,.01);
-  colour.rgb=mix(mid.rgb,soft*mid.a,.82);
+  colour.rgb+=.82*(soft*mid.a-mid.rgb);
 }`];
 
 // Resolves to null where there is no WebGL 2 or a photograph is missing: the page then only tips the map.
 export async function createModel(canvas) {
-  const gl = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true });
+  const gl = canvas.getContext('webgl2', { antialias: false, depth: false, preserveDrawingBuffer: true });
   // A route can restore a 3D view while the browser still owns a lost
   // context. Wait for webglcontextrestored before compiling any shaders.
   if (!gl || gl.isContextLost()) return null;
@@ -1843,8 +1848,8 @@ export async function createModel(canvas) {
       gl.deleteShader(shader);
     }
     gl.linkProgram(program);
-    const at = {};
-    return { program, set: name => at[name] ??= gl.getUniformLocation(program,name) };
+    const at=Object.create(null);
+    return {program,set:name=>name in at ? at[name] : at[name]=gl.getUniformLocation(program,name)};
   };
   const cast=build(caster), paint=build(painter), under=build(backdrop);
   const rooms=build(interiors), lamps=build(candlelight), finish=build(smoothEdges);
@@ -1867,7 +1872,23 @@ export async function createModel(canvas) {
     gl.drawArrays(mode,first,count);
   };
   for (let i = 0; i < 3; i++) gl.enableVertexAttribArray(i);
-  const outside = new Float32Array(castle().faces), body = load(outside), scene = load(grounds().faces), stage = load(film().faces);
+  const architecture=mesh=>{
+    const sorted=new Float32Array(mesh.length);
+    let front=0, back=mesh.length;
+    for (let i=0;i<mesh.length;i+=27) {
+      const opaque=mesh[i+6]<2.5;
+      if (!opaque) back-=27;
+      sorted.set(mesh.subarray(i,i+27),opaque ? front : back);
+      if (opaque) front+=27;
+    }
+    return {...load(sorted),opaque:front/9};
+  };
+  const {faces:outside, lights:mainLamps, pools:mainPools}=castle(), body=architecture(outside);
+  const {faces:ground, lights:lampsByLake, pools:lakePools, boatLamps}=grounds(), scene=load(ground);
+  const {faces:screen, lights:filmLamps, pools:filmPools}=film(), stage=architecture(screen);
+  const glowMain=load([...mainLamps,...lampsByLake]), glowFilm=load([...filmLamps,...lampsByLake]);
+  gl.useProgram(paint.program);
+  gl.uniform2fv(paint.set('boatLamps[0]'),boatLamps);
 
   // A depth map for the sun to look into, left bound to its own texture unit.
   const sundial = (slot, size, matrix) => {
@@ -1907,21 +1928,52 @@ export async function createModel(canvas) {
   for (const [key,value] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],
     [gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D,key,value);
 
+  // The two exteriors share one small lighting volume. Refill it only
+  // when the reader switches castles in winter or after dark.
+  gl.activeTexture(gl.TEXTURE5);
+  gl.bindTexture(gl.TEXTURE_3D,gl.createTexture());
+  gl.texStorage3D(gl.TEXTURE_3D,1,gl.R8,...fieldSize);
+  for (const key of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D,key,gl.LINEAR);
+  let lastPools;
+  // Keep depth beside colour until the final pass. The browser surface
+  // needs no second depth buffer and retains the original picking alpha.
+  const frame=gl.createFramebuffer(), depth=gl.createTexture();
+  gl.activeTexture(gl.TEXTURE6);
+  gl.bindTexture(gl.TEXTURE_2D,depth);
+  for (const [key,value] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],
+    [gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST]]) gl.texParameteri(gl.TEXTURE_2D,key,value);
   const picture=gl.createTexture();
   gl.activeTexture(gl.TEXTURE3);
   gl.bindTexture(gl.TEXTURE_2D,picture);
   for (const [key,value] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],
     [gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D,key,value);
   let previousWidth=0,previousHeight=0;
-  function resolve() {
+  function target() {
+    gl.bindFramebuffer(gl.FRAMEBUFFER,frame);
     if (canvas.width!==previousWidth || canvas.height!==previousHeight) {
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,canvas.width,canvas.height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,picture,0);
+      gl.activeTexture(gl.TEXTURE6);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,canvas.width,canvas.height,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,depth,0);
+      gl.activeTexture(gl.TEXTURE3);
       previousWidth=canvas.width;
       previousHeight=canvas.height;
     }
-    gl.copyTexSubImage2D(gl.TEXTURE_2D,0,0,0,0,0,canvas.width,canvas.height);
+  }
+  function resolve(eye,night,snow,width,height,reach,scale) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,night ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+    if (night) gl.generateMipmap(gl.TEXTURE_2D);
     gl.useProgram(finish.program);
     gl.uniform1i(finish.set('picture'),3);
+    gl.uniform1i(finish.set('depths'),6);
+    gl.uniform1f(finish.set('focal'),reach*ratio);
+    gl.uniform1f(finish.set('scale'),scale*ratio);
+    gl.uniform1f(finish.set('night'),night);
+    gl.uniform1f(finish.set('snow'),snow);
+    gl.uniform3fv(finish.set('eye'),eye);
+    gl.uniform2f(finish.set('field'),width/reach,height/reach);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
     gl.drawArrays(gl.TRIANGLES,0,3);
@@ -1963,7 +2015,15 @@ export async function createModel(canvas) {
   return {
     // matrix takes plan units to pixels of the canvas box, as the page's own
     // 3D transform does. cut is the floor laid open, or null for the castle of the films.
-    draw(matrix, width, height, reach, cut) {
+    draw(matrix, width, height, reach, cut, scenery='day') {
+      const night=Number(scenery==='night'), snow=Number(scenery==='snow');
+      const pools=cut===null ? filmPools : mainPools;
+      if ((night || snow) && lastPools!==pools) {
+        gl.activeTexture(gl.TEXTURE5);
+        gl.texSubImage3D(gl.TEXTURE_3D,0,0,0,0,...fieldSize,gl.RED,gl.UNSIGNED_BYTE,lightField([...pools,...lakePools]));
+        gl.activeTexture(gl.TEXTURE3);
+        lastPools=pools;
+      }
       ratio = Math.min(devicePixelRatio,2);
       if (canvas.width !== Math.round(width*ratio) || canvas.height !== Math.round(height*ratio)) {
         canvas.width = Math.round(width*ratio);
@@ -1989,15 +2049,21 @@ export async function createModel(canvas) {
         shaded = cut ? cut.id : cut;
         cast_(cut);
       }
+      target();
       gl.viewport(0,0,canvas.width,canvas.height);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       // Leave enough depth in front of the camera to see the near lawn
       // from a low office window on a tall, narrow screen.
       const view = new DOMMatrix([2/width,0,0,0, 0,-2/height,0,0, 0,0,-.32/reach,0, -1,1,.68,1]).multiply(matrix);
       const look = Math.hypot(matrix.m13,matrix.m23,matrix.m33), z = cut ? cut.z : 1e9;
+      const eye=[matrix.m13/look,matrix.m23/look,matrix.m33/look];
       const camera=pass=>{
         gl.useProgram(pass.program);
-        gl.uniform3f(pass.set('eye'),matrix.m13/look,matrix.m23/look,matrix.m33/look);
+        gl.uniform3fv(pass.set('eye'),eye);
+        gl.uniform1f(pass.set('night'),night);
+        gl.uniform1f(pass.set('snow'),snow);
+        gl.uniform1i(pass.set('hearths'),5);
+        gl.uniform1f(pass.set('airScale'),Math.min(1,reach/(look*4100)));
         gl.uniformMatrix4fv(pass.set('view'),false,view.toFloat32Array());
         gl.uniformMatrix4fv(pass.set('light'),false,light);
         gl.uniformMatrix4fv(pass.set('wide'),false,wide);
@@ -2017,7 +2083,7 @@ export async function createModel(canvas) {
       gl.uniform1f(paint.set('sunk'),z < 0 ? 1 : 0);
       gl.uniform1f(paint.set('base'),0);
       gl.uniform1f(paint.set('indoors'),0);
-      if (z > 0 && cut !== null) {
+      if (z > 0) {
         // Where a cap of the castle lies in the plane of the open floor, the floor wins.
         gl.enable(gl.POLYGON_OFFSET_FILL);
         gl.polygonOffset(1,1);
@@ -2027,26 +2093,35 @@ export async function createModel(canvas) {
           send(floor.mass,0,floor.mass.count);
           camera(paint);
           send(floor.details,0,floor.details.count);
-        } else send(body,0,body.count);
+        } else {
+          const castle=cut===null ? stage : body;
+          camera(under);
+          gl.disable(gl.BLEND);
+          send(castle,0,castle.opaque);
+          gl.enable(gl.BLEND);
+          camera(paint);
+          send(castle,castle.opaque,castle.count-castle.opaque);
+        }
         gl.disable(gl.POLYGON_OFFSET_FILL);
         gl.uniform1f(paint.set('cut'),1e9);
       }
-      if (cut === null) send(stage,0,stage.count);
       send(scene,0,scene.count);
       gl.uniform1f(paint.set('base'),cut ? z : 0);
       gl.uniform1f(paint.set('indoors'),1);
       if (cut) send(floor,floor.indoorCount,floor.count-floor.indoorCount);
-      if (cut && floor.lights.count) {
+      const lights=cut ? floor.lights : cut===null ? glowFilm : glowMain;
+      if (lights.count) {
         gl.useProgram(lamps.program);
         gl.uniformMatrix4fv(lamps.set('view'),false,view.toFloat32Array());
         gl.uniform1f(lamps.set('scale'),look*ratio);
+        gl.uniform1f(lamps.set('power'),cut ? 1 : night ? .96 : .27);
         gl.depthMask(false);
         gl.blendFuncSeparate(gl.ONE,gl.ONE,gl.ZERO,gl.ONE);
-        send(floor.lights,0,floor.lights.count,gl.POINTS);
+        send(lights,0,lights.count,gl.POINTS);
         gl.blendFuncSeparate(gl.ONE,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ZERO);
         gl.depthMask(true);
       }
-      resolve();
+      resolve(eye,night,snow,width,height,reach,cut ? 0 : look);
     },
     // Whether something standing, and not only the ground or a shadow, covers a point of the canvas box.
     hit(x, y) {

@@ -6,6 +6,16 @@
 
 运行 `./start.sh`，打开[本地地图](http://127.0.0.1:8000/)。拖动、缩放，点地名或房间就能在地图上看图。全图有 **103 处地点**，其中 **81 处**收录了七卷小说中的 **100 条情节**。每个地点都能直接打开。
 
+### 在黑湖上看城堡
+
+点地图下方的「城堡夜景」，从船灯和水洞往上看，崖壁上依次是石拱、灯火通明的长廊和五座塔楼。右上角的太阳、月亮或雪花可以切换白天、夜景和雪景，镜头留在原位。点眼睛可以暂时收起地名。
+
+![从黑湖望向亮着灯的石廊、彩窗和塔群](docs/screenshots/map-lake-night.webp)
+
+切到「电影建筑」，选「湖上」能看到船屋、崖壁上的灯和悬索木桥。再选「钟楼」看木廊桥的交叉支架，选「高架桥」看桥拱和礼堂外的飞扶壁，选「回廊」俯看入口庭院。主图的室内楼层和入校路线仍按小说布局。两套外观的参考画面见[城堡外景说明](docs/castle-and-lake.md#影视画面与外观)。
+
+[城堡正门](docs/screenshots/map-gate-3d.webp) · [冬日城堡](docs/screenshots/map-film-snow.webp) · [船屋与悬索桥](docs/screenshots/map-film-shore.webp) · [钟楼与木廊桥](docs/screenshots/map-film-clock.webp) · [高架桥](docs/screenshots/map-film-viaduct.webp) · [入口庭院](docs/screenshots/map-film-cloister.webp) · [手机夜景](docs/screenshots/map-lake-night-mobile.webp)
+
 ### 在地图上看原著景点
 
 - **看景点**　红色书签标出部分精选地点。点「原著景点」可以按书名、区域或楼层筛选，也可以直接搜索「守护神」「飞车」或「分院帽」。
@@ -62,6 +72,7 @@ v2.2 起，场地的方位和城堡各层房间的位置参照 [LukeGki 的霍�
 
 ### 链接与语言
 
+- 选择固定的 3D 外观视角后可以复制地址分享，例如 `?view=lake&light=night` 和 `?view=film&light=snow`。手动平移、旋转或缩放后，地址会移除这个固定视角。
 - 首页和 `#map` 打开全境。`?place=great-hall&book=4&chapter=16` 打开大礼堂的火焰杯选拔。旧的地点链接依然有效。浏览地图不记录到访次数，也不从旧的故事存档恢复场景。
 - 原浏览器里曾经保存过的附言可以在搜索面板下方展开查看。只读取旧附言，保留 `hogwarts.walk.1` 的原始数据。
 - 通过地球图标切换[简体中文](https://tianxingyang.github.io/hogwarts_map/?lang=zh-CN)、[繁體中文](https://tianxingyang.github.io/hogwarts_map/?lang=zh-TW)和 [English](https://tianxingyang.github.io/hogwarts_map/?lang=en)。显式语言选择保存在当前浏览器的 `hogwarts.lang` 中。地图原地更新文字，保留当前地点和章节。英文采用英国楼层编号。
@@ -257,6 +268,9 @@ hogwarts_map/
 │   ├── terrain-materials.js # 地表和水面的贴图、法线与着色
 │   ├── castle-plan.js      # 同一坐标系下的屋顶、楼层平面及通行路线
 │   ├── castle-model.js     # 城堡、地形与室内的 WebGL 绘制
+│   ├── masonry.js          # 塔尖、扶壁、尖拱、花窗与灯具
+│   ├── film-castle.js      # 电影建筑层的楼群、庭院和桥梁
+│   ├── castle-light.js     # 室外材质、光照、天空与积雪
 │   ├── interiors.js        # 当前楼板、回廊、挑空和房间陈设
 │   ├── interior-*.js       # 室内建筑、家具、材质与灯光
 │   ├── destinations.js     # 图谱条目、景点数据与跨语言检索

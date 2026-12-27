@@ -2720,7 +2720,7 @@ async function runMapPass(cdp) {
     if (resources.some(url => url.endsWith('.webp') && !paper.some(path=>url.endsWith(path)))) {
       throw Error('Artwork downloaded before a place was selected');
     }
-    if (resources.some(url=>/\/(castle-model|terrain-mesh|terrain-materials|interiors?|interior-[a-z]+)\.js$/.test(url))) {
+    if (resources.some(url=>/\/(castle-model|castle-light|film-castle|masonry|terrain-mesh|terrain-materials|interiors?|interior-[a-z]+)\.js$/.test(url))) {
       throw Error('Loaded the 3D renderer on the flat map');
     }
   });
@@ -2899,6 +2899,22 @@ async function runMapPass(cdp) {
   await click('#labels');
   await expect('#map-names:not([hidden]) .landmark[data-pin=event-harry-patronus]');
 
+  // The northern spire extends past the wall footprint onto the lake
+  // drawing. Hit the actual ink with a pointer, not the castle label.
+  const spire=await evalJs(cdp,async()=>{
+    await Promise.all(document.querySelector('#map-sheet').getAnimations().map(a=>a.finished));
+    const tops=[...document.querySelectorAll('#castle-roof use[href="#ink-spire"]')]
+      .map(e=>e.getBoundingClientRect()).filter(r=>r.width>16);
+    const r=tops.sort((a,b)=>a.left-b.left || a.top-b.top).find(a=>a.top<innerHeight/3);
+    if (!r) throw Error('Missing paper castle spire');
+    return {x:r.left+r.width/2,y:r.top+r.height*.45};
+  });
+  for (const type of ['mousePressed','mouseReleased']) {
+    await cdp.send('Input.dispatchMouseEvent',{type,...spire,button:'left',clickCount:1});
+  }
+  await expect('#map-sheet[data-region="1f"] [data-room=hall]');
+  await click('[data-layer=world]');
+
   // A zoom is not an invitation to cut open the model. Keep the last
   // bearing and scale, even after turning to the opposite facade.
   await cdp.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'reduce'}]});
@@ -2909,6 +2925,8 @@ async function runMapPass(cdp) {
   await expect('.map-levels[hidden]');
   await click('[data-view=lake]');
   await expect('[data-view=lake][aria-pressed=true]');
+  await expect('#light:not([hidden])');
+  await expect('#visit-castle[hidden]');
   const lakeCamera=await camera();
   const north=()=>evalJs(cdp,()=>document.querySelector('#world').style.getPropertyValue('--north'));
   const lakeNorth=await north();
@@ -3070,9 +3088,34 @@ async function runMapPass(cdp) {
   await setViewport(cdp,1440,900);
   await click('[data-layer=film]');
   await expect('[data-pin=cove]',false);
+  await expect('#map-sheet:not(.solid)[data-region=film]');
+  await click('#solid');
+  await expectModel();
+  await expect('#viewpoints:not([hidden]) [data-view=film][aria-pressed=true]');
+  await expect('#cutaway[hidden]');
+  await expect('[data-pin=movie-viaduct]:not(.outside)');
+  await capturePng(cdp,path.join(screenshotDir,'map-film-3d.png'));
+  for (const key of ['shore','clock','viaduct','cloister']) {
+    await click('[data-view='+key+']');
+    await expect('[data-view='+key+'][aria-pressed=true]');
+    await evalFn(cdp,view=>{
+      if (new URL(location.href).searchParams.get('view')!==view) throw Error('Missing exterior link: '+view);
+    },key);
+  }
+  const quadCamera=await camera();
+  const landingFloor=await evalJs(cdp,()=>document.querySelector('#map-floor').value);
+  await click('[data-layer=castle]');
+  await expect('#map-sheet.solid[data-region="'+landingFloor+'"]');
+  await click('#exterior');
+  await expect('[data-view=cloister][aria-pressed=true]');
+  if (quadCamera!==await camera()) throw Error('Lost the film courtyard on returning from the floor plan');
+  await click('#closer');
+  await expect('#map-sheet.solid[data-region=film]');
+  await evalJs(cdp,()=>{
+    if (new URL(location.href).searchParams.has('view')) throw Error('Stale camera after zooming');
+  });
   await click('[data-layer=grounds]');
   await expect('[data-pin=cove]');
-  await click('#solid');
   // A route may start and finish while WebGL is unavailable. In particular,
   // restoring its saved camera must not compile shaders on the lost context.
   await evalJs(cdp,async()=>{
@@ -3087,6 +3130,7 @@ async function runMapPass(cdp) {
     loss.loseContext();
     await wait(true);
     if (!document.querySelector('#window-view').hidden) throw Error('Lost WebGL still offers window views');
+    if (!document.querySelector('#light').hidden) throw Error('Lost WebGL still offers lighting');
     document.querySelector('#arrive').click();
     if (!document.querySelector('#map-route .ink')) throw Error('Lost the route on the tilted map');
     document.querySelector('#leave-route').click();
@@ -3102,6 +3146,79 @@ async function runMapPass(cdp) {
   await expect('#map-sheet[data-region=towers] [data-room=gryffindor-tower].chosen');
   await expect('[data-pin=gryffindor-tower][aria-pressed=true]:not(.outside)');
   await expect('#research[href="atlas.html?place=gryffindor-tower"]');
+  await click('#dismiss');
+  await click('[data-layer=world]');
+  await expect('#visit-castle:not([hidden])');
+  await click('#visit-castle');
+  await expectModel();
+  await expect('#world.night [data-view=lake][aria-pressed=true]');
+  const nightCamera=await camera();
+  const lighting=async (preset,light)=>evalFn(cdp,(view,mode)=>{
+    const canvas=document.querySelector('#map-model'), gl=canvas.getContext('webgl2');
+    const params=new URL(location.href).searchParams;
+    if (params.get('view')!==view || (params.get('light')||'day')!==mode ||
+        document.querySelector('#light-pick').value!==mode) throw Error('Scenery link mismatch '+location.search);
+    const pixels=new Uint8Array(canvas.width*canvas.height*4);
+    gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+    let warm=0,lit=0,solid=0,frost=0;
+    for (let j=0;j<pixels.length;j+=4) {
+      const r=pixels[j],g=pixels[j+1],b=pixels[j+2];
+      if (pixels[j+3]===255) {
+        solid++;
+        lit+=g;
+        if (r>166 && r>b*1.5 && g>b) warm++;
+      }
+      if (pixels[j+3]===250 && b>165 && g>145 && b>=r) frost++;
+    }
+    if (gl.getError()!==gl.NO_ERROR || solid<15000) throw Error('Missing lit castle '+mode);
+    return {warm,solid,brightness:lit/solid,frost};
+  },preset,light);
+  const night=await lighting('lake','night');
+  await capturePng(cdp,path.join(screenshotDir,'map-lake-night.png'));
+  await click('#arrive');
+  await change('#choose-stop','2');
+  await expect('#world.night #route-marks [aria-current]');
+  await evalJs(cdp,()=>{
+    const luminance=colour=>{
+      const [r,g,b]=colour.match(/[\d.]+/g).map(x=>x/255)
+        .map(c=>c<=.04045 ? c/12.92 : ((c+.055)/1.055)**2.4);
+      return .2126*r+.7152*g+.0722*b;
+    };
+    for (const label of document.querySelectorAll('#route-marks span')) {
+      const {color,backgroundColor}=getComputedStyle(label);
+      const a=luminance(color),b=luminance(backgroundColor);
+      if ((Math.max(a,b)+.05)/(Math.min(a,b)+.05)<4.5)
+        throw Error('Low contrast on a night route: '+label.textContent);
+    }
+  });
+  await click('#leave-route');
+  await change('#light-pick','day');
+  const daylight=await lighting('lake','day');
+  await change('#light-pick','snow');
+  const snow=await lighting('lake','snow');
+  if (nightCamera!==await camera() || night.solid!==daylight.solid || snow.solid!==daylight.solid)
+    throw Error('Lighting changed the camera or picking mask');
+  if (night.warm<500 || night.brightness>=daylight.brightness*.82 || snow.frost<daylight.frost+5000)
+    throw Error('Expected lit windows and snow on the ground: '+JSON.stringify({night,daylight,snow}));
+  await click('#cutaway');
+  await expect('#light[hidden]');
+  await click('#exterior');
+  await lighting('lake','snow');
+  await setViewport(cdp,390,844);
+  await load('&view=film&light=snow');
+  await expectModel();
+  await expect('#map-sheet.solid[data-region=film]');
+  await lighting('film','snow');
+  await selectLanguage(cdp,'en');
+  await expectText(cdp,'#light span','Winter');
+  await evalJs(cdp,()=>{
+    const rect=q=>document.querySelector(q).getBoundingClientRect();
+    if (rect('#map-tools').top!==rect('.map-search').top || rect('.map-guide').right>rect('.map-zoom').left)
+      throw Error('The scenery and viewpoint controls do not fit the phone');
+  });
+  await selectLanguage(cdp,'zh-CN');
+  await setViewport(cdp,1440,900);
+  console.log('  OK: castle night shortcut, three light conditions, film viewpoints, mobile shared view and picking mask');
   await cdp.send('Emulation.setEmulatedMedia',{features:[]});
   console.log('  OK: 3D presets, both window views, compass, portrait pan and reset, both arrivals and route exit');
   await load('&place=great-hall&book=4&chapter=16');

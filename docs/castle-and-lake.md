@@ -2,6 +2,25 @@
 
 打开[地图](../index.html)，点「3D」后可以从湖上、门前或上空看城堡。要在手机上看完整的入校过程，先点「入校路线」，再按箭头或点站名选站。两条路线都可以中途切换平面和立体视图。
 
+## 影视画面与外观
+
+点「城堡夜景」可从黑湖上看主堡。切到「电影建筑」能沿桥看另一套楼群。两者共用山地和湖岸，只有主图能剖开楼层。影视画面用来观察建筑与光线，具体比例、朝向、装饰和灯位由本项目设计。站点没有打包或在线加载影视截图。
+
+| 参考画面 | 地图里的对应细节 |
+| --- | --- |
+| [《魔法石》渡湖剧照](https://www.harrypotter.com/features/every-single-thought-we-had-on-our-harry-potter-and-the-philosophers-stone-rewatch)和[电影、剧版的夜景与雪景对照](https://thedirect.com/article/hbo-harry-potter-castle-scenes-daniel-radcliffe-movie-version-exterior) | 主图把镜头放低。夜里看船灯的碎倒影、岸边薄雾和塔窗透光，雪天看积雪在斜屋面、林地和车道上的差别。 |
+| [船屋布景照](https://www.harrypotterfanzone.com/harry-potter-filmmakers-on-why-snapes-death-scene-was-changed/)与[船屋模型的近景](https://www.pinterest.com/pin/97460779409883941/) | 在「电影建筑」选「湖上」。船屋的石拱下，木栈台之间留了一条水道。七段石阶从水边接到崖顶的侧门，上方的悬索木桥从黑塔一侧通向中央塔。 |
+| [电影里的礼堂、钟楼和庭院](https://blog.bigbigwork.com/archives/202410281)及[不同电影的城堡外景](https://scifi.stackexchange.com/questions/129604/what-changes-have-been-made-to-hogwarts-throughout-the-series) | 左侧方钟楼接木廊桥。圆形楼梯塔从低屋脊间升起，礼堂高窗外有分段的石扶壁。高架桥的拱洞可以从侧面看穿。 |
+| [HBO 预告里的石廊](https://hypebeast.com/2026/3/hbo-harry-potter-series-adaptation-teaser-stream-release-date-info-announcement)与[剧版的礼堂外墙](https://mugglenet.com/2026/11/hbo-harry-potter-new-hogwarts-castle-25-days-of-hogwarts/) | 石柱、拱腹和檐口分开建模，阳光能穿过柱间。石墙上有垂藤、凸窗和层层收窄的尖顶。 |
+
+![从木廊桥沿着钟塔广场、入口庭院和高架桥看电影建筑](screenshots/map-film-3d.webp)
+
+同一个全景机位切到[夜景](screenshots/map-film-night.webp)，可以沿着灯火辨认桥面和入口。切到[雪景](screenshots/map-film-snow.webp)，可以看到积雪沿屋脊分布，陡峭的塔尖仍露着青瓦。
+
+![从湖上看电影建筑的船屋、石阶和悬索木桥](screenshots/map-film-shore.webp)
+
+主图的地址参数 `view` 可用 `lake`、`gate`、`above`，电影建筑可用 `film`、`shore`、`clock`、`viaduct`、`cloister`。省略 `light` 为白天，`night` 为夜景，`snow` 为雪景。本地运行时可直接打开[原著湖上夜景](http://127.0.0.1:8000/?view=lake&light=night)、[电影船屋夜景](http://127.0.0.1:8000/?view=shore&light=night)和[电影城堡雪景](http://127.0.0.1:8000/?view=film&light=snow)。选择室内近景后使用原有的 `room` 链接，点「返回外观」会恢复相应的外景。WebGL 2 不可用时，仍能浏览倾斜平面图。
+
 ## 地形与方向
 
 [LukeGki 的场地图](https://hogwartslukegki.wordpress.com/floor-plan-maps/grounds-hogsmeade/)画出了临湖的高崖、上坡车道和林缘小屋。[模型页](https://hogwartslukegki.wordpress.com/3d-models/)展示了多个方向的城堡和场地。这里比较的是作者公开展示的图像。山脊、湖湾、房屋、墙体与窗饰都由本项目的数据和代码生成，仍使用本地贴图。
@@ -22,11 +41,11 @@
 
 | 项目 | 调整前 | 当前示意 | 参考估算 |
 | --- | ---: | ---: | ---: |
-| 短边 | 63.5 | 65.4 | 63.6 |
-| 主楼檐口 | 43.5 | 25.5 | 25.0 |
-| 最高塔尖 | 83.5 | 54.9 | 54.5 |
+| 短边 | 63.5 | 67.3 | 63.6 |
+| 主楼檐口 | 43.5 | 25.2 | 25.0 |
+| 最高塔尖 | 83.5 | 57.3 | 54.5 |
 
-现有网格的水平包围盒为 1318.5 × 862，包含外挑小塔和塔冠。八层檐口高 336，天文塔尖高 724。调整前的数字取自改动前的主图网格。对照只用于判断建筑轮廓。
+主图网格从门槛向上的水平包围盒约为 1331.5 × 895.5，包含外挑小塔、塔冠和临湖矮墙。八层檐口高 336，天文塔尖高 763。表中第一列比例是初次按场地图重排前的历史值。对照只用于判断建筑轮廓。
 
 [首层说明](https://hogwartslukegki.wordpress.com/floor-plan-maps/ground-floor/)采用了门厅两层、礼堂三层的解释。本图从二楼的回廊俯看门厅，从二楼和三楼俯看长桌。厨房与礼堂同位，卡片可切换上下层对照。六楼级长浴室仍在礼堂翼上方，八楼格兰芬多公共休息室仍在门厅上方。各翼的屋顶和可走楼板按[同一套逐层轮廓](../js/castle-plan.js)绘制。
 
@@ -42,11 +61,13 @@
 
 在项目根目录执行 `node tests/arrival.test.mjs` 可复算。测试从格兰芬多塔顶层四个窗位向打人柳树冠的 60 个叶片三角形重心逐一连线，检查是否先与城堡三角网格相交。四个窗位各有 60 条线通过。采样点间并不独立，计数不能换算成可见面积。另从两个实际取景点分别向海格小屋屋顶和球场中圈连线，同时检查城堡与场地遮挡。
 
-同一测试还核对了水路、车道、楼梯、门洞和长桌的位置。执行 `python3 tests/verify_app.py` 可运行完整的离线资源、几何与无头浏览器回归。
+同一测试还核对了水路、车道、楼梯、门洞和长桌的位置。电影建筑另测高架桥的桥洞、桥墩与桥面，船屋的入水口与栈台，沿崖石阶的平台标高，以及悬索木桥下方的净空。执行 `python3 tests/verify_app.py` 可运行完整的离线资源、几何与无头浏览器回归。
 
 ## 浏览器复核
 
-在本机无头 Chromium 中，按简体中文、繁體中文和英文分别检查了 20 种视口。平面图逐一打开两条路线的 20 个站点，检查站名、轨迹、可点击标记和操作区。3D 检查外观工具栏与缩放按钮的位置。小屏长文卡片保留内部滚动，竖屏宽度在 700 像素以内时，卡片最多占屏幕高度的一半。
+这次在无头 Chromium 中检查了平面全境、湖上夜景和电影建筑。每个视图都用简体中文、繁體中文和英文测试 17 种视口，合计 153 组。检查内容包括工具栏是否溢出或互相遮挡，以及可见控件的中心能否点击。另在 390 × 844 的触控模拟中禁用了 WebGL，确认倾斜图仍能切换楼层和电影平面图。
+
+此前的入校路线检查使用 20 种视口，平面图逐一打开两条路线的 20 个站点，检查站名、轨迹、可点击标记和操作区。小屏长文卡片保留内部滚动，竖屏宽度在 700 像素以内时，卡片最多占屏幕高度的一半。
 
 此前的首页对照使用 `043de0e` 与 `4cf32e9`，在 1440 × 900 和 390 × 844 下各加载三次。使用相同的本地 HTTP 服务并给文本资源启用 gzip，平面首页传输量从 1745.2 KiB 降至 368.7 KiB，约减少 79%。其中纸张与罗盘两张图片从 1561.7 KiB 降至 188.9 KiB。打开 3D 时才请求渲染模块与贴图，点开景点时才请求对应插画。这组历史数字只衡量当时的首页传输量。
 

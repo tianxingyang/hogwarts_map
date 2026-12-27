@@ -458,14 +458,17 @@ function towerPlan() {
   return { pins, drawing };
 }
 
-// x, y, length, depth, turn, last occupied storey and ridge rise.
+// x, y, length, depth, turn, last occupied storey, ridge rise and optional hip inset (0 for gables).
 export const roofs = [
-  [261,185,467,143,90,8,66], [261,185,309,113,0,8,55], [570,72,113,131,90,4,53],
-  [261,612,269,40,0,8,18], [118,652,339,191,0,5,78], [457,652,73,83,0,5,36],
-  [882,185,550,352,90,8,110], [1105,72,335,223,90,8,85], [1105,123,216,180,0,4,74],
-  [882,501,408,119,0,6,54], [882,620,333,220,0,6,96], [830,735,120,105,0,6,46],
+  [261,185,467,143,90,8,89], [261,185,309,113,0,8,68], [570,72,113,131,90,4,74],
+  [261,612,269,40,0,8,18], [118,652,339,191,0,5,118,0], [457,652,73,83,0,5,36],
+  [882,185,550,352,90,8,119], [1105,72,335,223,90,8,134,0], [1105,123,216,180,0,4,98],
+  [882,501,408,119,0,6,54], [882,620,333,220,0,6,143,0], [830,735,120,105,0,6,46],
   [1215,620,106,130,0,3,48],
 ];
+// Projecting stair turrets: centre, foot, eaves, radius and roof height.
+export const oriels = [[572,183,192,357,24,87],[880,181,175,362,24,86],
+    [882,72,142,350,26,116],[1105,72,139,350,26,116],[567,733,135,346,26,93],[812,734,174,347,19,75]];
 export const spires = [
   [128,195,58], [128,833,62], [1321,123,48], [1321,750,48], [1215,840,48], [457,843,48],
   [1000,352,52], [690,640,56], [392,690,60], [866,806,64],
@@ -481,8 +484,8 @@ export const towers = spires.map(([x,y,r]) => {
   return [x,y,r,courses*storey,key];
 });
 export const towerTops=towers.filter(t=>t[4]).map(([x,y,,top,key])=>({
-  key,x:campus.x+(x-(key==='tower'?14:0))*campus.scale,y:campus.y+(y-(key==='tower'?13:0))*campus.scale,
-  altitude:(top+({tower:136,'gryffindor-tower':149,'ravenclaw-tower':149,owlery:69,'north-tower-divination':75})[key])*campus.scale,
+  key,x:campus.x+(x-(key==='tower'?17:0))*campus.scale,y:campus.y+(y-(key==='tower'?14:0))*campus.scale,
+  altitude:(top+({tower:175,'gryffindor-tower':255,'ravenclaw-tower':161,owlery:97,'north-tower-divination':212})[key])*campus.scale,
 }));
 
 // The camera pivots on z=0. Intersect the window-to-subject ray with
@@ -502,31 +505,99 @@ export function windowView(key) {
     tilt:Math.atan2(Math.hypot(dx,dy),z)*180/Math.PI,bearing:Math.atan2(dx,dy)*180/Math.PI};
 }
 
-// Keep the same perimeter when the map crosses the indoor zoom threshold.
+// An oblique ink drawing for the paper map. The foot of each tower,
+// the court and the threshold stay on the floor grid. Only the masonry
+// above them is foreshortened to keep the valley visible behind it.
 export function castleRoof() {
-  const ridge = (x,y,w,h,turn=0) => {
-    const e=Math.min(h/2,w/3);
-    return at(x,y,`<path d="${rect(0,0,w,h)}" fill="url(#slates)"/>
-      <path d="M0 ${h}L${e} ${h/2}H${w-e}L${w} ${h}Z" fill="#624029" opacity=".28"/>
+  const ridge=(x,y,w,h,turn=0,last,rise,hips)=>{
+    const e=hips ?? Math.min(h/2,w/3), count=rise<40 ? 0 : Math.floor((w-1.3*e-24)/62);
+    const dormers=repeat(count,i=>{
+      const u=e*.65+12+(w-1.3*e-24)*(i+.5)/count;
+      return at(u,0,`<path d="M-12 0V13L0 26 12 13V0Z" fill="#ebd4a1"/>
+        <path d="M-6 0V10H6V0" fill="#604630" stroke-width="2"/>`);
+    });
+    return at(x,y,`<path d="${rect(0,0,w,h)}" fill="${last===4?'#91a092':'#8a9d9d'}"/>
+      <path d="M0 ${h}L${e} ${h/2}H${w-e}L${w} ${h}Z" fill="#40515b" opacity=".58"/>
+      <path d="${rect(0,0,w,h)}" fill="url(#slates)" stroke-width="3"/>
       <path d="M0 0L${e} ${h/2}H${w-e}L${w} 0M0 ${h}L${e} ${h/2}M${w} ${h}L${w-e} ${h/2}"/>
-      ${repeat(Math.max(0,Math.floor((w-2*e)/62)),i=>`<path d="M${e+i*62+13} ${h}v-17l11-10 11 10v17Z" fill="#f1dca3"/>`)}`,turn);
+      <path d="M${e} ${h/2-3}h${w-2*e}" stroke="#ebd09a" stroke-width="3"/>
+      ${dormers}<g transform="translate(0 ${h}) scale(1 -1)">${dormers}</g>`,turn);
   };
-  const cone = (x,y,r) => at(x,y,`<circle r="${r+7}" fill="#c9bc91"/>
-    <circle r="${r}" fill="#89979a"/>
-    <path d="M0 0L${-r} 0A${r} ${r} 0 0 0 ${r} 0Z" fill="#3e3732" opacity=".28"/>
-    <path d="${repeat(16,i=>`M0 0L${Math.round(r*Math.cos(i*Math.PI/8))} ${Math.round(r*Math.sin(i*Math.PI/8))}`)}" stroke-width="1.8"/>
-    <circle r="9" fill="#dfb36f"/>
-    ${x===128 && y===833 || x===866 ? `<circle r="${r-6}" stroke-width="13" stroke-dasharray="14 9" stroke="#dfcea3"/>
-      <circle r="${r-14}" fill="${x===866?'#9c9c82':'#e1d1b3'}"/>${x===866?'<circle cx="15" r="22" fill="#687774"/>':row('pier',2,-20,0,40,0)}` : ''}`);
-  return `<defs><pattern id="slates" patternUnits="userSpaceOnUse" width="12" height="9">
-    <rect width="12" height="9" fill="#b3b5a4"/><path d="M0 1H12M6 1V9" stroke="#747b6e" stroke-width="1.7"/>
-    </pattern></defs>
+  const cap=(x,y,r,h,patina=false)=>`<use href="#ink-spire"
+    transform="translate(${x} ${y}) scale(${r/50} ${h/100})" color="${patina?'#43847c':'#435c6c'}"/>`;
+  const small=(x,y,r)=>at(x,y,`<path d="M${-r} 0V-42h${r*2}V0Q0 22 ${-r} 0Z" fill="url(#ink-wall)"/>
+    <path d="M0-30v23" stroke-width="8"/>${cap(0,-45,r+6,2.45*r)}`);
+  const cone=(x,y,r,top,key)=>{
+    const elevated=key==='gryffindor-tower';
+    const h=Math.round(top*.29+(elevated ? -15 : 20)), rows=Math.max(1,Math.floor(h/42));
+    const rim=(y,w=r+6)=>`<path d="M${-w} ${y}q${w} 38 ${2*w} 0v11q${-w} 38 ${-2*w} 0Z" fill="#e1bd7e" stroke-width="4"/>`;
+    const wall=`<ellipse rx="${r+16}" ry="29" cx="15" cy="7" fill="#3b251f" opacity=".27" stroke="none"/>
+      <path d="M${-r} -${h}H${r}V0Q0 40 ${-r} 0Z" fill="url(#ink-wall)"/>
+      ${repeat(rows,i=>repeat(4,j=>`<use href="#ink-light" x="${(j-1.5)*r*.47}" y="${-h+60+i*(h-48)/rows-(j%3===0?8:0)}"/>`))}
+      ${rim(-10,r+2)}${rim(1-h)}`;
+    let crown;
+    if (key==='tower' || key==='owlery') {
+      crown=`<ellipse rx="${r+6}" ry="20" fill="#a68b65"/>
+        <ellipse rx="${r+5}" ry="20" stroke="#ecce8a" stroke-dasharray="10 8" stroke-width="9"/>
+        ${key==='tower' ? small(-23,-8,25)+
+          '<path d="M0-6L55-34" stroke-width="16"/><path d="M0-6L55-34" stroke="#e8b34d" stroke-width="8"/>' :
+          '<use href="#ink-loft"/>'+cap(0,-37,r*.92,53,true)}`;
+    } else if (x===1321 && y===750) {
+      crown=cap(0,-42,r+6,78,true)+
+        '<path d="M-41-40h82v74h-82Z" fill="url(#ink-wall)"/><circle r="27" fill="#353f44" stroke="#f4cd73"/>'+
+        '<path d="M-14-12L0 0 17-9" stroke="#f4cd73" stroke-linecap="round"/>';
+    } else {
+      const rise=key==='gryffindor-tower'?155 : key==='north-tower-divination'?134 : Math.round(1.72*r);
+      const flag=key==='gryffindor-tower' || key==='north-tower-divination';
+      crown=cap(0,0,r+10,rise,key==='ravenclaw-tower' || x===1000)+
+        (flag || x===1000 ? small(-r+6,2,15)+small(r-4,14,16) : '')+
+        (flag ? at(0,-rise,'<path d="M0 4V-50M0-48Q21-58 36-49T73-48L47-32L58-19Q32-31 0-24Z" fill="#a53c31"/>') : '');
+    }
+    return at(x,elevated?y-89:y,wall+at(0,-h,crown));
+  };
+  const frontage=(x,y,w,n)=>at(x,y,`<path d="M0 0v-76h${w}V0Z" fill="#d7b580"/>
+    <path d="M0-71h${w}M0-8h${w}" stroke-width="7"/>
+    ${repeat(n,i=>at((i+.5)*w/n,-14,'<use href="#ink-arch"/>'))}`);
+  return `<defs><pattern id="slates" patternUnits="userSpaceOnUse" width="24" height="21">
+    <path d="M0 1H24M0 11H24M6 1V11M18 11V21" stroke="#344b54" opacity=".54" stroke-width="2"/>
+    </pattern>
+    <linearGradient id="ink-wall"><stop stop-color="#b08b64"/><stop offset=".3" stop-color="#f8e1ae"/>
+      <stop offset=".58" stop-color="#e7c893"/><stop offset="1" stop-color="#936848"/></linearGradient>
+    <g id="ink-spire" stroke-width="4" stroke-linejoin="round">
+      <path d="M-50 0Q-29-23 0-100Q29-23 50 0Q0 33-50 0Z" fill="currentColor"/>
+      <path d="M0-96Q-24-24-44-1L-17 9Z" fill="#efe6c2" opacity=".33" stroke="none"/>
+      <path d="M0-96L12 11L44-1Q26-29 0-96" fill="#132734" opacity=".46" stroke="none"/>
+      <path d="M-28-32Q0-17 28-32M-39-13Q0 7 39-13M0-96L-14 9" stroke="#26373c" stroke-width="2.5"/>
+      <circle cy="-99" r="5" fill="#ffcf66"/>
+    </g>
+    <path id="ink-light" d="M-5 0v-13l5-6 5 6V0Z" fill="#384653" stroke-width="3"/>
+    <path id="ink-arch" d="M-12 0V-30L0-44 12-30V0ZM0-40V0" fill="#687c7a" stroke-width="4"/>
+    <g id="ink-loft" fill="#efd6a3"><path d="M-51 0V-38H51V0Q0 34-51 0Z"/>
+      ${repeat(4,i=>`<use href="#ink-arch" transform="translate(${i*23-34} 6) scale(.7 .82)"/>`)}
+    </g></defs>
+    <path d="${outline}" transform="translate(20 26)" fill="#523919" opacity=".27" stroke="none"/>
     <path d="${outline}" fill="#ead9b3" stroke="#57391f" stroke-width="15"/>
     ${quad(261,298,269,314)}
-    <path d="${rect(578,80,296,97)}" fill="#ead9b3" stroke="#57391f" stroke-width="5"/>
     <path d="${rect(890,415,215,86)}" fill="#c2cda3" stroke="#798162" stroke-width="3"/>
-    <g fill="none" stroke="#543a25" stroke-width="5" stroke-linejoin="round">
-      ${roofs.map(args=>ridge(...args)).join('')}${spires.map(args=>cone(...args)).join('')}
+    <g fill="none" stroke="#553d2c" stroke-width="5" stroke-linejoin="round">
+      <g transform="translate(0 -63)">
+      ${ridge(574,73,302,114,0,1,46)}${ridge(169,122,282,69,0,1,24)}
+      ${roofs.map(args=>ridge(...args)).join('')}
+      <path d="M637 185L726 294 815 185ZM637 735L704 641 775 735Z" fill="#778f97"/>
+      <path d="M726 185V294M704 641V735" stroke="#e3bd72"/>
+      ${oriels.map(([x,y,,,r])=>small(x,y,r)).join('')}
+      ${small(1050,730,26)}
+      </g>
+      ${frontage(255,298,282,7)}${frontage(118,843,339,7)}
+      ${frontage(1105,303,216,5)}${frontage(882,407,223,5)}
+      ${frontage(1215,750,106,2)}${frontage(830,840,385,7)}
+      ${frontage(530,735,352,8)}
+      ${repeat(5,i=>at(954+54*i,837,'<path d="M-6-63H6V16H-6Z" fill="#f1d69b"/>'))}
+      <path d="M646 735V662L708 598 770 662V735Z" fill="#e7c993"/>
+      <path d="M676 735V692Q678 672 708 659Q739 672 740 692V735ZM708 663V735" fill="#6a412e"/>
+      <circle cx="708" cy="637" r="14" fill="#48747e"/>
+      <path d="M708 625V649M696 637H720" stroke="#e1b152" stroke-width="4"/>
+      ${towers.slice().sort((a,b)=>a[1]-b[1]).map(args=>cone(...args)).join('')}
       ${outsideStairs()}
     </g>`;
 }

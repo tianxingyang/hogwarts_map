@@ -2,11 +2,11 @@
 // Check their common anchors and the sight lines in the real mesh.
 import assert from 'node:assert/strict';
 import { arrivals } from '../js/arrival.js';
-import { castle, grounds, storey, towers, trace, windowView } from '../js/castle-model.js';
+import { castle, film, grounds, storey, towers, trace, windowView } from '../js/castle-model.js';
 import { castlePlan, doors, outlineAt, roofs } from '../js/castle-plan.js';
 import { byKey } from '../js/destinations.js';
 import { approaches, course, forecourt, forecourtLevel, harbour, lakeLevel, steps, surface } from '../js/relief.js';
-import { campus, shore, sites, standing } from '../js/survey.js';
+import { campus, shore, shoreSteps, sites, standing } from '../js/survey.js';
 
 const close=(a,b,tolerance=.001)=>assert.ok(Math.abs(a-b)<=tolerance,a+' should equal '+b);
 const inside=(loop,px,py)=>loop.reduce((odd,[x,y],i)=>{
@@ -157,3 +157,37 @@ for (const [key,target] of [['dormitory',hut],['office',pitch]]) {
 }
 assert.ok(!clear([918,841,storey*2.5],pitch),'Control ray should hit the neighbouring tower');
 console.log('  OK: arrival paths, doorways, floor setbacks, willow samples',samples,'and both window rays');
+
+// Trace across a real viaduct bay. The vault is open below its roadway
+// and the neighbouring pier reaches the ground, even from the back.
+const stage=film().faces;
+const [x0,y0,,x1,y1]=standing(true).span.find(v=>v[6]==='viaduct');
+const angle=Math.atan2(y1-y0,x1-x0), cs=Math.cos(angle), sn=Math.sin(angle);
+function openSpan(along,z) {
+  const x=(x0-campus.x)/campus.scale+cs*along,y=(y0-campus.y)/campus.scale+sn*along;
+  return clear([x-46*sn,y+46*cs,z],[x+46*sn,y-46*cs,z],stage);
+}
+assert.ok(openSpan(350,10),'the viaduct vault must be open');
+assert.ok(!openSpan(350,90),'the viaduct must carry a deck');
+assert.ok(!openSpan(313,10),'the viaduct needs its piers');
+
+// A boat can enter the arch but not pass through the quay. Every stair
+// landing on the film sheet should have a floor at the surveyed height.
+const modelPoint=(x,y,z)=>[(x-campus.x)/campus.scale,(y-campus.y)/campus.scale,z/campus.scale];
+const filmSurvey=standing(true);
+const [dockX,dockY,,dockW,dockH]=filmSurvey.house.find(h=>h[5]==='boathouse');
+const throughDock=(dx,h)=>clear(modelPoint(dockX+dx,dockY-dockH*.72,lakeLevel+h),
+  modelPoint(dockX+dx,dockY,lakeLevel+h),stage);
+assert.ok(throughDock(0,8),'boat slip is blocked');
+assert.ok(!throughDock(dockW*.38,2),'no wood quay beside the boat slip');
+for (const [x,y,z] of shoreSteps) {
+  assert.ok(!clear(modelPoint(x,y,z+1),modelPoint(x,y,z-1),stage),'missing landing at '+[x,y,z]);
+}
+const [ax,ay,,bx,by]=filmSurvey.span.find(s=>s[6]==='suspension');
+const deck=(t,z)=>modelPoint(ax+(bx-ax)*t,ay+(by-ay)*t,z);
+for (const t of [.2,.5,.8]) {
+  const h=(231-144*t*(1-t))*campus.scale;
+  assert.ok(!clear(deck(t,h+4),deck(t,h-4),stage),'wooden bridge has no deck');
+  assert.ok(clear(deck(t,12),deck(t,h-7),stage),'suspended deck rests on a pier');
+}
+console.log('  OK: open viaduct, boathouse slip, cliff stair and suspension bridge');

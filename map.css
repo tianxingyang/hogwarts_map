@@ -88,7 +88,7 @@ html[lang=en] {
   transform-origin: 0 0;
 }
 .land { display:block; position:absolute; inset:0; width:100%; height:100%; overflow:visible }
-#castle-roof { cursor: zoom-in; pointer-events: bounding-box }
+#castle-roof { cursor: zoom-in; pointer-events: visiblePainted }
 .close-up #castle-roof, #map-sheet:not(.close-up) #building { opacity: 0; pointer-events: none }
 #map-sheet:not(.close-up) #building * { pointer-events:none }
 #map-sheet > :is(img,canvas) { position:absolute; top:-440px; left:-440px; pointer-events:none }
@@ -273,9 +273,9 @@ html[lang=en] .map-pin.area-name span { letter-spacing: .03em }
 #window-view { display: flex; position: relative; align-items: center; padding: 0 11px; min-height: 44px; gap: 7px }
 #room-view { position: relative; gap: 9px; padding: 0 17px; min-height: 48px; color: var(--seal); font-weight: 600 }
 #room-name { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; max-width: min(22vw,250px) }
-#window-view::after, #room-view::after { content: ""; flex: none; width: 5px; height: 5px; margin-bottom: 3px; border: solid; border-width: 0 1px 1px 0; rotate: 45deg }
-#window-pick, #room-pick { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font: 16px var(--serif) }
-#window-view:focus-within, #room-view:focus-within { outline: 2px solid var(--seal); outline-offset: -3px }
+#window-view::after, #room-view::after, #light::after { content: ""; flex: none; width: 5px; height: 5px; margin-bottom: 3px; border: solid; border-width: 0 1px 1px 0; rotate: 45deg }
+#window-pick, #room-pick, #light-pick { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font: 16px var(--serif) }
+#window-view:focus-within, #room-view:focus-within, #light:focus-within { outline: 2px solid var(--seal); outline-offset: -3px }
 #viewpoints [aria-pressed=true], #window-view.active { color: var(--seal); font-weight: 700; background: #88292110; border-radius: 4px }
 #world:has(#map-place:not([hidden])) :is(.map-guide,#journey), .travelling .map-guide { display: none }
 #arrive { color: var(--seal); font-weight: 600; padding: 2px 16px; min-height: 48px; white-space: nowrap }
@@ -463,7 +463,20 @@ dialog::backdrop { background: #29160842 }
 #picture button { position: absolute; top: 10px; right: 10px; color: #fff9e9; background: #281809b0; border-radius: 50% }
 #picture button:focus-visible { outline-color: var(--paper) }
 #picture img { display: block; max-width: 96vw; max-height: 94dvh }
-#notice:not(:empty) { position: fixed; inset: auto auto 16px 50%; translate: -50% 0; background: var(--paper); padding: 10px; z-index: 4 }
+#notice:not(:empty) {
+  position: fixed;
+  inset: auto auto 16px 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  background: var(--paper);
+  text-align: center;
+  padding: 10px 15px;
+  border-radius: 6px;
+  box-shadow: 0 2px 12px #38271340;
+  pointer-events: none;
+  z-index: 4;
+}
 @media (prefers-reduced-motion:no-preference) {
   #map-place, dialog[open], #map-model { animation: reveal var(--t-fast) var(--ease-out) }
   #solid[aria-busy=true]::after { animation: loading 1s linear infinite }
@@ -662,3 +675,63 @@ dialog::backdrop { background: #29160842 }
   #stop-summary, html[lang=en] #stop-summary { font-size: 14px; line-height: 1.5; margin-top: 7px }
   .place-links { clear: both; margin-top: 7px; font-size: 13px }
 }
+
+/* The flat map has a shortcut to the view from the lake. Once the
+   model is open, the sun/moon control changes only the illumination. */
+#visit-castle {
+  color: var(--paper);
+  background: #243948;
+  box-shadow: 0 1px 3px #35271950, 0 3px 16px #38271325;
+  border-radius: 6px;
+  min-height: 48px;
+  font-weight: 600;
+  padding: 0 16px;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+#world #visit-castle .icon { color: #f4cc80 }
+#world #visit-castle:hover { background: #324f63; color: white }
+#world #visit-castle:focus-visible { outline-color: #f4cc80 }
+#world #light { display: flex; align-items: center; gap: 6px; min-height: 44px; min-width: 44px; position: relative; padding-inline: 9px; color: #25435a }
+#world #light:hover { color: var(--seal) }
+@media (max-width:1100px) {
+  #light span { display: none }
+  #world #light { gap: 3px; padding-inline: 7px }
+}
+@media (max-width:415px) {
+  html[lang=en] #world:has(#light:not([hidden])) #landmarks span,
+  html[lang=en] #world:has(#light:not([hidden])) #landmarks::before { display:none }
+}
+@media (max-width:700px) {
+  #visit-castle { font-size: 14px; padding-inline: 11px; gap: 6px }
+  #world .map-guide:has([data-film-view]:not([hidden])) #viewpoints button { padding-inline: 5px }
+}
+@media (max-width:390px), (max-height:530px) {
+  #visit-castle { padding-inline: 8px; font-size: 13px }
+  html[lang=en] .map-guide:has(#visit-castle:not([hidden])) #arrive span { display: none }
+  html[lang=en] #world .map-guide:has([data-film-view]:not([hidden])) #viewpoints button { padding-inline: 3px }
+}
+@media (max-width:359px) {
+  #world .map-guide:has(#visit-castle:not([hidden])) #arrive { padding-inline: 7px }
+  html[lang=en] #world .map-guide:has(#visit-castle:not([hidden])) #arrive span { display:none }
+}
+/* Route markers, guide text and place cards retain their paper backgrounds. */
+#world.night :is(.map-bar,.map-zoom,.map-guide,#map-names,.map-brand) {
+  --pen: #f2e7cf;
+  --muted: #ded4bf;
+  --seal: #f7cc80;
+  --rule: #ddc39244;
+}
+#world.night :is(.map-layers,.map-search,#map-tools,.map-zoom,#viewpoints,#arrive) {
+  background: #112637ed;
+  box-shadow: inset 0 0 0 1px #d3bd835c, 0 3px 16px #020b144d;
+  color: var(--pen);
+}
+#world.night :is(#arrive,#light,#solid) { color: var(--seal) }
+#world.night #viewpoints :is([aria-pressed=true],.active) { background: #f4cc8017 }
+#world.night :is(.map-pin,.map-brand) { color: #f6e8cd }
+#world.night :is(.map-pin[aria-pressed=true],.map-pin[data-pin=castle]) { color: #ffdc93 }
+#world.night :is(.map-pin span,.map-pin small,.map-brand) { -webkit-text-stroke-color: #0e202e }
+#world.night .map-brand img { mix-blend-mode: screen; filter: invert(1) sepia(.75) }
+#world.night :is(.map-pin,#landmarks) .bookmark { background: #882921 }
+#world:has(.solid + #map-model[hidden]) ~ #notice:not(:empty) { bottom: 30% }

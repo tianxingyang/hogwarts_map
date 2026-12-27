@@ -75,15 +75,22 @@ export const sites = {
   'hogs-head': [2152,1604,2], 'dervish-banges': [2781,1485,2], 'stile-end-road': [2942,1316,1],
 };
 
-// Buildings, bridges and courtyards drawn as a second interpretation of the site.
+// Buildings, bridges and courtyards drawn as a second interpretation of
+// the site. The third coordinate anchors labels to the 3D architecture.
 export const filmSites = {
-  'movie-entrance-courtyard': [1549,886], 'movie-moving-staircases': [1561,699],
-  'movie-quad-courtyard': [1717,720], 'movie-viaduct': [1741,934],
-  'movie-stone-bridge': [1372,910], 'movie-clock-tower': [1278,817],
-  'movie-covered-bridge': [1170,792], 'movie-stone-circle': [1065,779],
-  'movie-central-tower': [1715,557], 'movie-long-gallery': [1380,653],
-  'movie-bridge-24': [1506,535], 'movie-dark-tower': [1304,540],
+  'movie-entrance-courtyard': [1549,886,49], 'movie-moving-staircases': [1561,699,291],
+  'movie-quad-courtyard': [1717,720,4], 'movie-viaduct': [1741,934,37],
+  'movie-stone-bridge': [1372,910,43], 'movie-clock-tower': [1278,817,224],
+  'movie-covered-bridge': [1170,792,72], 'movie-stone-circle': [1065,779,12],
+  'movie-central-tower': [1715,557,333], 'movie-long-gallery': [1380,653,93],
+  'movie-bridge-24': [1498,512,101], 'movie-dark-tower': [1304,540,268],
 };
+// Steps from the film jetty, in survey coordinates, rising to the door
+// of the cliff wing. The book route still enters the rock below them.
+export const shoreSteps = [
+  [1370,425,-128],[1418,425,-101],[1478,432,-68],[1494,458,-57],
+  [1542,465,-30],[1586,482,-5],[1586,513,2],[1586,550,2],
+];
 const repeat = (n, draw) => Array.from({length:n}, (_,i)=>draw(i)).join('');
 const at = (x,y,angle,art) => `<g transform="translate(${x} ${y}) rotate(${angle})">${art}</g>`;
 const tau = Math.PI*2;
@@ -154,9 +161,9 @@ function contours(cx,cy,rx,ry,angle,n) {
   return at(cx,cy,angle,`<path d="${repeat(n,i=>curve(.25+.75*i/n))}" fill="none" stroke="#ac8251" opacity=".43" stroke-width="1.45"/>`);
 }
 
-function house(x,y,w,h,a=0,kind) {
+function house(x,y,w,h,a=0,kind,wing) {
   const u=w/2, v=h/2, j=Math.min(v,u)*.75;
-  mark('house',x,y,a,w,h,kind);
+  mark('house',x,y,a,w,h,kind,wing);
   return at(x,y,a,`<path d="M${-u+3} ${-v+4}h${w}v${h}h-${w}Z" fill="#654227" opacity=".27"/>
     <path d="M${-u} ${-v}h${w}v${h}h-${w}Z" stroke="#5e3821" stroke-width="2.8" fill="url(#land-roof)"/>
     <path d="M${-u} ${-v}L${j-u} 0H${u-j}L${u} ${-v}M${-u} ${v}L${j-u} 0H${u-j}L${u} ${v}" stroke-width="1.8" stroke="#754a30" fill="none"/>
@@ -458,7 +465,8 @@ export function cacheSurvey(image) {
 // [x, y, turn, size] for trees, reeds, peaks and pumpkins, [x, y, turn, width,
 // depth, kind] for buildings and likewise for the yards and beds, [x, y]
 // for the cave, [x, y, turn, height] for hoops, [x, y, turn, radius] for towers and the pavilion,
-// [x, y, 0, x, y, width] for the film bridges, [x, y, half width, half depth]
+// Film records end with the architectural role of each wing, tower or court.
+// [x, y, 0, x, y, width, role] for the film bridges, [x, y, half width, half depth]
 // for woods and [path, width, paved] for roads.
 export function standing(film) {
   record = Object.fromEntries(('oak pine reed peak wood house stand hoop glass ship tower boat road pitch patch ' +
@@ -470,35 +478,63 @@ export function standing(film) {
 }
 
 export function filmPlan() {
-  const tower = (x,y,r) => mark('tower',x,y,0,r+3) ?? at(x,y,0,`<circle r="${r+3}" fill="#60442e"/>
-    <circle r="${r-2}" fill="#b1b5a0" stroke="#efdfbe" stroke-width="3"/>
-    <path d="${repeat(18,i=>`M0 0L${Math.cos(tau*i/18)*(r-4)} ${Math.sin(tau*i/18)*(r-4)}`)}"
-      fill="none" stroke="#53594b" stroke-width="1.2"/><circle r="7" fill="#786343"/>`);
-  const bridge = (from,to,wide) => {
+  const wing = (role,x,y,w,h,turn=0) => {
+    const roof=house(x,y,w,h,turn,undefined,role);
+    if (role!=='hall' && role!=='bridge') return roof;
+    const hall=role==='hall';
+    return at(x,y,turn,`<rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" fill="#8ca1a2" stroke="#5c4231" stroke-width="3"/>
+      <path d="M${-w/2} 0h${w}v${h/2}h${-w}Z" fill="#334956" opacity=".53"/>
+      <path d="M${-w/2} 0h${w}" stroke="#f6d897" stroke-width="2"/>
+      ${hall ? repeat(8,i=>`<path d="M${-82+i*24} 23v23h6V23Z" fill="#e7cc95" stroke="#745332" stroke-width="2"/>`)
+        : repeat(3,i=>`<circle cx="${i*62-62}" r="6" fill="#46545a" stroke="#edce8e" stroke-width="2"/>`)}`);
+  };
+  const tower = (role,x,y,r) => {
+    mark('tower',x,y,0,r+3,role);
+    const square=role==='clock' || role==='dark' || role==='central';
+    const a=r*(role==='dark' ? .61 : .8);
+    const turret=(x,y)=>`<circle cx="${x}" cy="${y}" r="10" fill="#506773" stroke="#ead3a2" stroke-width="3"/>`;
+    return at(x,y,0,`<circle r="${r+3}" fill="#60442e"/>
+      <circle r="${r-2}" fill="#819697" stroke="#efdfbe" stroke-width="3"/>
+      <path d="${repeat(16,i=>`M0 0L${Math.cos(tau*i/16)*(r-4)} ${Math.sin(tau*i/16)*(r-4)}`)}"
+        fill="none" stroke="#354955" stroke-width="1.3"/>
+      ${square ? `<path d="M${-a} ${-a}h${a*2}v${a*2}h${-a*2}Z" fill="#708390" stroke="#684929" stroke-width="3"/>
+        <path d="M${-a} ${-a}l${2*a} ${2*a}h${-2*a}l${2*a} ${-2*a}" fill="#405868" stroke="#785c42" stroke-width="2"/>
+        ${repeat(4,i=>at(0,0,i*90,turret(a,a)))}` : ''}
+      ${role==='stairs' ? repeat(3,i=>at(0,0,i*120,turret(0,r*.73))) : ''}
+      <circle r="6" fill="#e3b466" stroke="#61452a" stroke-width="2"/>`);
+  };
+  const bridge = (role,from,to,wide) => {
     const d=`M${from}L${to}`;
-    mark('span',...from.split(' ').map(Number),0,...to.split(' ').map(Number),wide);
+    mark('span',...from.split(' ').map(Number),0,...to.split(' ').map(Number),wide,role);
     return `<g fill="none"><path d="${d}" stroke="#52341f" stroke-width="${wide+5}"/>
       <path d="${d}" stroke="#f4e5c3" stroke-width="${wide}"/>
       <path d="${d}" stroke="#957249" stroke-width="${wide-5}" stroke-dasharray="1 6"/></g>`;
   };
-  const court = (x,y,w,h) => mark('court',x,y,0,w,h) ?? at(x,y,0,`<path d="M0 0H${w}V${h}H0Z" stroke="#ad8661" stroke-width="12" fill="#eddcbb"/>
+  const court = (role,x,y,w,h) => mark('court',x,y,0,w,h,role) ?? at(x,y,0,`<path d="M0 0H${w}V${h}H0Z" stroke="#ad8661" stroke-width="12" fill="#eddcbb"/>
     <path d="M0 0H${w}V${h}H0Z" fill="none" stroke="#5b311b" stroke-width="9" stroke-dasharray="5 11"/>
     <circle cx="${w/2}" cy="${h/2}" r="22" fill="#9dbdb4" stroke="#886140" stroke-width="4"/>`);
-  return `${group(1355,441,186,()=>house(0,0,63,29,0,'boathouse')+house(15,17,12,40,0,'pier'))}
-    ${bridge('1313 539','1716 535',22)}${bridge('1281 817','1509 948',29)}
-    ${bridge('1549 884','1853 956',39)}${bridge('1065 779','1278 817',24)}
-    ${bridge('1278 818','1561 697',20)}
-    ${court(1296,560,230,220)}${court(1580,588,269,246)}
-    ${court(1468,824,161,112)}${court(1209,735,148,142)}
-    ${house(1307,644,224,66,90)}${house(1410,570,199,54)}
-    ${house(1407,676,171,43,-11)}${house(1539,643,212,53,90)}
-    ${house(1463,782,242,62)}${house(1707,587,294,75)}
-    ${house(1831,722,291,70,90)}${house(1585,749,167,48,90)}
-    ${house(1721,825,261,47)}${house(1764,684,158,47,90)}
-    ${house(1167,797,188,27,10)}
-    ${tower(1304,540,51)}${tower(1278,817,46)}${tower(1561,699,67)}
-    ${tower(1715,557,74)}${tower(1834,591,33)}${tower(1829,835,38)}
-    ${tower(1468,818,31)}${tower(1628,818,29)}${tower(1849,955,20)}
+  const climb='M'+shoreSteps.map(([x,y])=>x+' '+y).join('L');
+  return `<g fill="none" stroke-linejoin="round">
+      <path d="${climb}" stroke="#754a30" stroke-width="15"/>
+      <path d="${climb}" stroke="#f0dfa9" stroke-width="11"/>
+      <path d="${climb}" stroke="#866344" stroke-width="10" stroke-dasharray="1 4"/>
+    </g>
+    ${group(1355,430,180,()=>house(16,30,12,39,0,'pier')+house(0,0,45,56,0,'boathouse')+
+      '<circle cy="13" r="10" fill="#465968" stroke="#dfbd7b" stroke-width="2"/>')}
+    ${bridge('suspension','1332 510','1665 514',16)}${bridge('stone','1281 817','1509 948',29)}
+    ${bridge('viaduct','1549 884','1853 956',39)}${bridge('timber','1065 779','1278 817',24)}
+    ${bridge('crossing','1278 818','1561 697',20)}
+    ${court('garden',1296,560,230,220)}${court('quad',1580,588,269,246)}
+    ${court('entrance',1468,824,161,112)}${court('clock',1209,735,148,142)}
+    ${wing('abbey',1307,644,224,66,90)}${wing('north',1410,570,199,54)}
+    ${wing('gallery',1407,676,171,43,-11)}${wing('library',1539,643,212,53,90)}
+    ${wing('chapter',1463,782,242,62)}${wing('cliff',1707,587,294,75)}
+    ${wing('east',1831,722,291,70,90)}${wing('gate',1585,749,167,48,90)}
+    ${wing('hall',1721,825,261,47)}${wing('cloister',1764,684,158,47,90)}
+    ${wing('bridge',1167,797,188,27,10)}
+    ${tower('dark',1304,540,51)}${tower('clock',1278,817,46)}${tower('stairs',1561,699,67)}
+    ${tower('central',1715,557,74)}${tower('spire',1834,591,33)}${tower('belfry',1829,835,38)}
+    ${tower('south',1468,818,31)}${tower('east',1628,818,29)}${tower('watch',1849,955,20)}
     ${repeat(9,i=>mark('stone',1065+46*Math.cos(tau*i/9),779+46*Math.sin(tau*i/9),i*40) ??
       `<ellipse cx="${1065+46*Math.cos(tau*i/9)}" cy="${779+46*Math.sin(tau*i/9)}" rx="8" ry="5" stroke="#5c4c3d" stroke-width="1.7" fill="#9f9682"/>`)}`;
 }
